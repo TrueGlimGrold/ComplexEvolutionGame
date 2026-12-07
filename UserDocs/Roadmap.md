@@ -1,0 +1,778 @@
+# Complex Evolution Game â Full Roadmap
+
+Every step is small enough to build and test on its own. Steps are numbered in the order I'd do them.
+`[x]` = already done (as of 2026-11-30), `[ ]` = still to do.
+
+Guiding rules (from what's worked so far):
+- The simulation runs on numbers. Physics is only used in short **trials**, whose results are cached per body form.
+- Every new stat needs a benefit **and** an upkeep cost, or evolution will exploit it.
+- Meshes and animations are for display only and are never part of the sim's math.
+
+---
+
+## Phase 0 â Foundations (done)
+
+1. [x] Unity 6 project, Built-in render pipeline, orbit camera.
+2. [x] `TissueMaterial`: per-material properties (density, hardness, elasticity, absorption, senses, chemical resistance, thermal values).
+3. [x] `LayerStats`: mass, surface area, upkeep and heat derived from geometry plus material.
+4. [x] Trees built from layers (roots / bark / leaves) with a skeleton and a mesh.
+5. [x] Evolution sim on a 1 m grid: light and water competition, life stages, reproduction, mutation.
+6. [x] Hazards: storms, pests, toxins, drought, trunk buckling.
+7. [x] Lineage tracking and simulation logs.
+8. [x] Creatures: gut / muscle / skin layers, 1â3 joints, skinned mesh.
+9. [x] Gait race: 10 walking variants Ã 10 s of real physics, with the winner saved as a looping animation and a speed.
+10. [x] Creatures eat trees, reproduce and mutate, and each new form runs a gait race.
+11. [x] HUD and gait-trials viewer.
+
+---
+
+## Phase 1 â Background trials and trial framework
+
+> Done 2026-12-01: `Assets/Scripts/Creatures/Trials/` (ITrial, GaitTrial, TrialQueue, TrialPhysics). Test: Evolution â Run Background Trial Test.
+
+12. [x] Write a generic `ITrial` interface (input: body form; output: a cached result struct).
+13. [x] Move the gait race onto that interface without changing its behaviour.
+14. [x] Add a trial queue: new forms are added to the queue instead of racing immediately.
+15. [x] Run queued trials a few physics steps per frame (time-sliced) so the sim never stutters.
+16. [x] While a form waits for its trial, its creatures use the parent form's cached results.
+17. [x] Run trials in a separate physics scene so they can never touch the main world.
+18. [x] Add a trial cache keyed by a hash of the body, so identical bodies never re-run a trial.
+19. [x] Show queue length and trials per second on the HUD.
+20. [x] Add a test: 50 forms queued at once, and the frame time stays under budget.
+
+## Phase 2 â Compact genomes ("seeds")
+
+> Done 2026-12-01: plain-data `Tissue`, `CreatureGenome` / `TreeSeedGenome` (base seed + changed genes), `PopulationFile` save/load. See `UserDocs/Genomes.md`. Test: Evolution â Run Genome Test.
+
+21. [x] Define a `CreatureGenome` struct: body-plan numbers plus tissue numbers, with no Unity objects.
+22. [x] Build `CreatureBody` from a genome (no ScriptableObjects needed at runtime).
+23. [x] Do the same for trees (`TreeDNA` turned into a pure struct if it isn't one already).
+24. [x] Store genomes as base seed + mutation list so that one int plus a few deltas rebuilds any creature.
+25. [x] Save and load a whole population to a file from genomes.
+26. [x] Add a test: genome â body â genome round-trip gives identical stats.
+27. [x] Only create `TissueMaterial` assets for display or inspection, on demand.
+
+## Phase 3 â Environment
+
+> Done 2026-11-30: `Assets/Scripts/World/` procedural world generator (WorldScene) and named, saveable biomes (`Biomes/` folder) with sliders for every setting.
+> Done 2026-12-01: the evolution sim runs on the generated world (`SimWorld`, `EvolutionSim.Environment.cs`): sun path and seasons, water cells, tree nutrient uptake, decomposition, temperature for trees and creatures. See `UserDocs/Environment.md`. Test: Evolution â Run Environment Test.
+
+28. [x] Add a temperature map per cell (base value from latitude/altitude noise). *(World generator, 2026-11-30)*
+29. [x] Add a day/night sun cycle: light per cell changes over the day.
+30. [x] Add seasons: sun strength and temperature change over the year.
+31. [x] Add a height map for the ground (hills and valleys) and show it as terrain.
+32. [x] Water flows downhill: wet valleys, dry hilltops.
+33. [x] Add surface water cells (ponds, rivers) that can't hold trees.
+34. [x] Creatures need to drink: add a water need and let them drink at water cells.
+35. [x] Add per-cell nutrients (nitrogen, phosphorus, potassium, calcium, magnesium, iron, sulfur, sodium, trace minerals) from ground materials (rock, sediment, water, ice; no soil yet).
+36. [x] Trees use soil nutrients according to their root absorption values, and nutrients deplete and regrow.
+37. [x] Dead organisms return nutrients to the soil (decomposition).
+38. [x] Temperature affects organisms: heat loss vs metabolic heat, using thermal conductivity and surface area.
+39. [x] Too cold or too hot causes damage, which selects for insulation, size and surface area.
+40. [x] Temperature affects tree growth rate (with a cold-dormant season).
+41. [x] Show environment overlays on the HUD (temperature, water, nutrients, light).
+42. [ ] Balance pass: different regions should favour visibly different tree forms. *(Started 2026-12-01: REGIONS report in the headless test. Seed 3 shows different lines and heights on cold vs warm ground; other seeds only small differences.)*
+
+## Phase 4 â Food types and nutrition
+
+> Done 2026-12-01: per-nutrient digestion, balanced-diet effects, evolvable fruit (seeds carried by creatures), carcasses, diet breakdown. See `UserDocs/Food.md`. Test: Evolution â Run Food Test. Creatures still die out in long runs (see Food.md, "Known results").
+
+43. [x] Give every food source a nutrient profile (leaves, bark, roots, fruit/seeds, meat, bone). *(Every tissue now has a composition and per-trait nutrient needs: see TissueNutrition.md. Fruit uses the tree's leaf profile; meat the dead creature's body.)*
+44. [x] The gut digests each nutrient by its absorption values instead of using one energy number.
+45. [x] Creatures need a balanced diet: missing protein, calcium etc. slows growth and healing.
+46. [x] Trees can grow fruit/seeds as an evolvable trait (it costs energy, and seeds eaten by creatures get spread).
+47. [x] Carcasses stay in the world as meat for a while and then decompose.
+48. [x] Show a diet breakdown per creature form on the HUD.
+
+## Phase 5 â Body plan expansion
+
+> Done 2026-12-01: optional layers, per-segment shapes, limbs (legs, arms, tails) with a branching skeleton that walks in the gait race, organs, mouth types and weapons. See `UserDocs/BodyPlan.md`. Test: Evolution â Run Body Plan Test.
+
+49. [x] Allow a variable number of layers per body (a mutation adds or removes a layer).
+50. [x] Allow new tissue types in creatures: bone, chitin, cartilage, fat (insulation and storage).
+51. [x] Split the body into segments, each with its own layer thicknesses.
+52. [x] Add limbs: a segment can sprout a child chain of segments (legs, arms, tails).
+53. [x] Add mutations that add, remove, duplicate or resize limbs.
+54. [x] Add organs as body parts: mouth, eyes, nose, brain, heart/lungs. Each one costs energy and can be damaged.
+55. [x] Add mouth types from geometry plus hardness (grinding, tearing, piercing).
+56. [x] Add weapons as geometry: spikes, claws, horns (a hard, sharp outer layer at a point).
+57. [x] Update the mesh builder and rig for branching skeletons.
+58. [x] Update the gait race for limbs (legs, not just inchworm).
+59. [x] Add a test: random body plans always build a valid skeleton and mesh. *(Body Plan Test: 200 random plans with layers, limbs and weapons.)*
+60. [x] Balance pass: each new part has upkeep, and no part is free. *(Layers, limbs, claws, weapons and organs all have mass and upkeep, checked by the Body Plan Test; 150-year runs in BodyPlan.md.)*
+
+## Phase 6 â Combat and durability trials
+
+> Done 2026-12-01: durability per layer and damage type, damage profiles, attack trials, the combat resolver, wounds and healing. See `UserDocs/Combat.md`. Test: Evolution â Run Combat Test. (Creatures start attacking each other in Phase 8.)
+
+61. [x] Durability trial, part 1: per layer, calculate resistance to **bludgeoning** (density, elasticity, thickness).
+62. [x] Durability trial, part 2: per layer, calculate resistance to **piercing** (hardness, tensile strength, thickness).
+63. [x] Durability trial, part 3: add **slashing** (hardness plus thickness of the outer layer).
+64. [x] For each body part, calculate the damage per type needed to disable it (organ stops working).
+65. [x] Calculate the damage per type needed to kill (vital organs or total health).
+66. [x] Cache the results as a `DamageProfile` per form.
+67. [x] Attack trial: for each weapon/mouth, run a short physics test of strike speed, impact energy and damage type.
+68. [x] Pick the best attack animation out of N variants, like the gait race.
+69. [x] Cache the results as an `AttackProfile` per form (damage per hit, hits per second, reach, animation).
+70. [x] Write the abstract combat resolver: attacker profile vs defender damage profile â parts disabled â death. No physics at runtime.
+71. [x] Disabled parts change abilities (a broken leg means a slower gait, blinded eyes mean a shorter sense range).
+72. [x] Add healing of damaged parts over time (costs energy and protein).
+73. [x] Add unit tests for the combat resolver (an armoured body survives piercing better, and so on).
+
+## Phase 7 â Senses and behaviour
+
+> Done 2026-12-01: sight (eye size and placement, looking trial), hearing, smell, touch, detection, camouflage, new states (flee, hunt, fight, rest, mate), evolvable dispositions, fight-or-flee from combat profiles, herding, state tags. See `UserDocs/Behaviour.md`. Test: Evolution â Run Behaviour Test. (Hunts end without attacks until Phase 8.)
+
+74. [x] Looking trial: from eye placement and size, calculate field of view and sight range. Pick the best look-around animation.
+75. [x] Smell, hearing and touch ranges from the senses already in the tissues.
+76. [x] Detection check: can creature A notice B (range, angle, B's size and camouflage)?
+77. [x] Behaviour states: wander, seek food, drink, flee, hunt, fight, mate, rest.
+78. [x] Simple evolvable behaviour weights (aggression, fear, hunger threshold, curiosity) in the genome.
+79. [x] Decide fight or flee by comparing cached combat profiles (with some noise).
+80. [x] Herding/grouping weight: creatures can evolve to stay near their own form.
+81. [x] Show each creature's current state with an icon on the HUD.
+
+## Phase 8 â Creature interaction and ecology
+
+> Built 2026-12-01: attacks and kills, killers eat their kills, scavenging, skin toxin and spikes, competition at trees, tree thorns and leaf toxin, food web. See `UserDocs/Interaction.md`. Test: Evolution â Run Interaction Test. Step 90 is open: no specialist predators evolve yet.
+
+82. [x] Creatures can attack other creatures using the combat resolver.
+83. [x] Killed creatures become carcasses (Phase 4 meat).
+84. [x] Predators evolve: a meat-digesting gut plus weapons pays off.
+85. [x] Prey defences evolve: armour, speed, spikes, toxins (a chemical layer that harms whoever eats it).
+86. [x] Competition over food: creatures can chase others off a tree.
+87. [x] Scavengers: carcass eating without hunting.
+88. [x] Trees evolve defences against creatures (thorns, toxic leaves, hard bark already partly exist).
+89. [x] Food-web view: who eats whom, by form.
+90. [ ] Balance pass: run 500+ years and check that predators and prey both persist (no collapse). *(Run 2026-12-01: creatures and forests persist 500 years on all 4 seeds, with kills, prey toxins and tree thorns evolving, but no specialist predator lineage yet: scavenging is easier. See Interaction.md.)*
+
+## Phase 9 â Reproduction and speciation
+
+> Built 2026-12-02: mate finding with the senses, babies mixing both parents' genes, genome distance and species, life stages with growth, a baby-size gene (litters), species tracker, family-tree view and biodiversity metrics. See `UserDocs/Reproduction.md`. Test: Evolution â Run Reproduction Test.
+
+91. [x] Sexual reproduction: two parents of compatible forms mix genomes.
+92. [x] Compatibility = genome distance below a threshold, which defines species automatically.
+93. [x] Mate finding uses the senses, plus a mating cost.
+94. [x] Life stages for creatures (baby / juvenile / adult / elder, like trees), with babies using scaled trial results.
+95. [x] Parental investment trait: few big babies vs many small ones.
+96. [x] Species tracker: count species, when each split off, and when each went extinct.
+97. [x] Phylogenetic tree view (a family tree of species over time).
+98. [x] Biodiversity metrics on the HUD (species count, Shannon diversity, niche spread).
+
+## Phase 10 â Performance and scale
+
+> Built 2026-12-02: spatial grids, a profiler and stress tests, Burst jobs for the tree tick and the creatures' senses, level of detail and GPU instancing for drawing, soil chunks and bigger worlds, fast-forward. See `UserDocs/Performance.md`. Tests: Evolution â Run Performance Check / Run Performance Test / Run Stress Test.
+
+99. [x] Spatial hash grid for creatures and trees (replaces the full-list searches). *(Also fruit and carcasses; same results to the last digit.)*
+100. [x] Profile a 1,000-creature run and record the baseline. *(132 ms per simulated day before, 18 after; see Performance.md.)*
+101. [x] Convert creature data to struct arrays (struct-of-arrays). *(Partly: the hot numbers of creatures and trees are copied into flat arrays for the jobs each update; the Creature class itself stays.)*
+102. [ ] Move creature ticks into Unity Jobs + Burst. *(Partly: the sensing pass (who could notice whom) runs as a Burst job on all cores. Decisions, eating, fighting, breeding and moving are still plain C#, one creature after another, because they change shared things in order; they are now the main cost at 10,000 creatures.)*
+103. [x] Move tree ticks into Jobs + Burst. *(Light, water, nutrients and soil; ageing and reproduction stay plain C#, about 1 ms.)*
+104. [x] Level of detail: only animate and render creatures near the camera, and draw distant ones as instanced dots or impostors.
+105. [x] GPU instancing for trees and creatures that share a form. *(Near trees per variant and stage, distant trees and creatures as shared low-poly impostors, each with its own tint.)*
+106. [x] Bigger world: chunked grid, so only active chunks tick at full rate. *(Worlds up to 1,024 cells; idle soil chunks step every 8th tick; trees and creatures always tick.)*
+107. [x] Fast-forward mode: no rendering, maximum ticks per second. *(Max button or F key.)*
+108. [x] Stress test target: 10,000 creatures and 20,000 trees at a playable frame rate. *(Drawing about 30 fps over the whole world, 60 near the ground; the simulation itself takes about 160 ms per simulated day at that size, so it runs at about 5â9 days per second there.)*
+
+## Phase 11 â Player experience
+
+> Built 2026-12-02: main menu and world setup, time controls (pause, Watch, 1Ã, 10Ã, 100Ã, 1000Ã, Max), inspector tabs (body, trials, family, history), follow camera, graphs, a creature and tree designer, god tools, whole-world saves with autosave, and seed strings. See `UserDocs/PlayerGuide.md`. Test: Evolution â Run Player Experience Test.
+
+109. [x] Main menu: new world (seed, size, settings), load, quit. *(Plus Continue from the autosave.)*
+110. [x] World setup screen (climate sliders, starting species). *(Seed, size, biome, latitude, season swing, temperature, rain, sunlight, storms; tree lines; creatures on/off, arrival, count, founder from a seed string or the designer.)*
+111. [x] Time controls: pause, 1Ã, 10Ã, 100Ã, max. *(1Ã = one simulated day per second; also Watch and 1000Ã; keys Space, 1-5, F.)*
+112. [x] Click a creature or tree to see its stats, layers, trial results, family and history. *(Five tabs; creatures keep a 40-entry diary.)*
+113. [x] Follow camera for a selected creature. *(Zooms in, optional "from behind"; C key.)*
+114. [x] Graphs: population per species, average traits over time. *(Species, tree lines, 15 creature traits, 10 tree traits, god-tool marks; saved with the world.)*
+115. [x] Creature/tree designer: the player builds a body, runs its trials, and drops it into the world.
+116. [x] God tools: change climate, add food, start a disaster, cull a species. *(Wildfire, meteor, great storm, drought, cold snap, heat wave, plague.)*
+117. [x] Save/load whole worlds (using Phase 2 genomes). *(Load list with descriptions, F5/F9, autosave, camera view and graphs kept.)*
+118. [x] Export/import a single creature as a shareable seed string. *(Trees too: EVO-C1:â¦ / EVO-T1:â¦)*
+
+## Phase 12 â Visuals and audio
+
+> Built 2026-12-02: a natural ground view (soil type, grass, dry gold, salt, patchy snow) with its own shader, see-through animated water that freezes, day/night sky light with a moon, seasonal leaves and snowy crowns, skin colour as two evolvable genes that set how well camouflage works, attack/eat/death animations from the trial clips, particles, and sound made in code. See `UserDocs/VisualsAndSound.md`. Test: Evolution â Run Visuals and Sound Test; screenshots: Evolution â Render Visuals Screenshots.
+
+119. [x] Terrain textures by soil type, moisture and temperature (snow, sand, grass). *(Natural ground view; Evolution/Ground shader adds detail noise and lays snow in patches.)*
+120. [x] Water rendering for ponds and rivers. *(Depth tint, moving waves, shore foam, soft edges; ponds freeze below -3 C, rivers below -8 C.)*
+121. [x] Day/night lighting and seasonal colour (leaves change, snow). *(Warm dawn/dusk sun, blue night with a moon, trilight sky light; autumn reds/oranges/yellows in cool places, dull winter crowns, fresh spring green, snow on crowns and ground.)*
+122. [x] Creature colouring from tissues (skin colour as an evolvable trait, which also feeds camouflage). *(Skin hue and shade genes; camouflage works fully only on matching ground (snow, grass, sand, soil). Setting Skin Colour: off = runs identical to Phase 11.)*
+123. [x] Attack, eat, die and look animations driven by the cached trial clips. *(Fighting plays the attack trial's winning strike, eating its bite, resting the look trial; dying runs the walk down, rolls over and sinks.)*
+124. [x] Particles for bites, hits, decomposition. *(Blood and dust for hits, crumbs coloured by food, flies and rot over carcasses, dust at deaths, sparkles at births.)*
+125. [x] Ambient sound and simple creature sounds. *(All generated in code: wind, leaves, water, birds, crickets; creature calls, grunts, thuds, cries, peeps, crunches, deeper for bigger bodies.)*
+
+## Phase 13 â Polish and release
+
+126. [ ] Settings menu (graphics, simulation speed caps, audio).
+127. [ ] In-game help / tutorial explaining layers, trials and evolution.
+128. [ ] Long-run stability tests (1,000+ simulated years without crash or extinction cascade).
+129. [ ] Final balance pass across all climates.
+130. [ ] Build for Windows, test on a clean machine.
+131. [ ] Store page assets (screenshots, trailer of evolution over time).
+132. [ ] Release.
+
+---
+
+# Part 2 â The open-ended world (added 2026-12-02 from the design vision)
+
+The goal of Part 2:
+
+- **One body model.** One kind of body for every living thing, so a tree could evolve into a fox and back.
+- **Abilities from trials.** Every physical ability is measured once in a physics trial, then replayed as a number plus an animation.
+- **A huge world.** A varied world, updated in blocks.
+- **Fast and slow lives.** Short-lived and long-lived life simulated at different speeds.
+- **Swappable looks.** The look changes by editing a few values.
+
+Extra guiding rules for Part 2:
+- **One body model.** Trees, worms, foxes, kelp and octopuses are all *sections* (capsules between two points) wrapped in *overlapping tissue layers*, sometimes split by *joints*. No organism type gets special code. "Tree" and "creature" become just names for what evolved.
+- **Every ability is a trial.** If a body could plausibly do something (run, climb, swim, fly, jump, dig, grab, strike, sense), it runs that trial once per new body form. A result of 0 is a valid, cached answer ("this tree runs at 0 m/s").
+- **The sim never runs physics.** It reads `ability = number` and `animation = clip`. Physics only happens inside trials.
+- **No kinds, only species** (2026-12-02). Everything with a body is a creature. No code asks "is it a plant / prey / fruit / mate?"; behaviour works on the same numbers for every target (Phase 16). The only grouping is species (genetic distance), in the sim and in the UI.
+- **Every ability needs a body cost.** Flying needs light, strong wings that cost upkeep; climbing needs grip, which costs nutrients. Nothing is free.
+- **Big things are made of the same small things.** A redwood and a fruit fly use the same section, tissue, joint and trial code, at different sizes and time scales.
+- **Looks come last and are swappable.** Meshes are built from the section graph by a "style", which can be swapped (realistic, low poly, toy/blocky) without touching the sim.
+
+Suggested order:
+
+1. The body model (Phase 14) and the trial suite (Phase 15) come first, because everything else depends on them.
+2. Then the universal activities (Phase 16) and the 3D world (Phases 17â18).
+3. Then the new kinds of life and interaction (Phases 19â22).
+4. Then scale (Phases 23â24).
+5. Then looks and inspection (Phases 25â26).
+
+> Phases 18 onward were rewritten on 2026-12-03 (Part 3, below). Where Part 3's rules differ from these, Part 3 wins. In particular, nothing imitates real life: foxes, octopuses and trees are not goals.
+
+---
+
+## Phase 14 â One body model for all life
+
+Today trees (`TreeDNA` / `StageBody`) and creatures (`CreatureForm` / `CreaturePlan`) are separate systems. This phase merges them.
+
+133. [x] **Section graph.** A body is a tree-shaped graph of *sections*. Each section is a capsule from point A to point B, with a start radius and an end radius. A section can have child sections at any point along it, at any angle. This covers worm chains, branching trees, radial octopus arms and limbs. *(`BodyGraph`: tube, blob and cone sections with a parent, an attach point and any direction. A build check refuses missing tissue, zero thickness and tubes that run through each other.)*
+134. [x] **Overlapping tissue layers per section.** Each section lists its layers from the inside out, for example bone â muscle â fat â skin â fur, or heartwood â bark â leaves. *(`SectionLayer`: shells listed inside â out, each with an outer edge, a fill (a leaf clump is 0.2% leaf) and a cover share. Layers point into one tissue table, so a tissue gene changes every layer made of it.)*
+   - Each layer has a thickness.
+   - A layer can cover only part of a section's length or surface ("leaves only at branch tips", "fur only on top").
+   - Each layer is a `Tissue`: the existing combination of traits.
+135. [x] **New tissues from existing traits.** Bone, cartilage, fat, chitin, fur/feathers, scales, wood, leaf, root, gut and gland are all just trait mixes. Add the traits still missing so all of these can be expressed: *(New traits: insulation (sulfur), buoyancy (nitrogen), slickness (water), stored elastic energy and contractility (protein; nitrogen in plants). Each has a squared upkeep. Fur, Scale and Gland are new tissue kinds. Photosynthesis and soil uptake are the existing sunlight and water absorption, counted by where the tissue sits (step 138). All new traits start at 0, cost nothing and add no genes, so old genomes and runs are unchanged.)*
+   - **Insulation:** air trapped in fur or feathers; a cheaper way to lower conductivity.
+   - **Buoyancy:** gas or oil content.
+   - **Photosynthesis:** light â energy. Today only leaves do this, by type.
+   - **Soil uptake:** water and minerals taken in by contact. Today only roots do this, by type.
+   - **Slickness:** low friction, the opposite of grip; bark that climbers slip on.
+   - **Stored elastic energy:** for tongues and jumping.
+   - **Contractility:** muscle strength per area. Today this is implied by the muscle layer.
+
+   Each new trait gets one nutrient (the 10-nutrient rule) and an upkeep cost that grows with its square.
+136. [x] **Joints anywhere.** Any link between sections can become a joint: a hinge with an axis, a ball joint, or a stiff or flexible link. *(Hinge, ball and flexible joints. The split mutation turns one section into two. The bend limit comes from the layers it crosses, as for creatures. Any layer that pulls (muscle, or any tissue with contractility) powers a joint, and its torque matches the old creature model exactly.)*
+   - A joint appears by mutation that divides a section: one capsule becomes two, with a joint between them.
+   - How far a joint bends comes from the elasticity of the layers it crosses (as now).
+   - Muscle layers crossing a joint power it.
+137. [x] **Anchoring as a trait, not a type.** A section that touches the ground and has soil-uptake tissue and grip can *anchor* (be rooted). *(The `anchor` gene, 0â1. A body is rooted when anchor > 0.5 and it has water-absorbing tissue below the ground.)*
+   - Anchoring gives soil water and minerals, and resistance to storms, but the body can't move.
+   - It is a gene (anchor strength, 0 to 1), so a rooted plant can evolve to let go, and a crawler can evolve to settle down.
+138. [x] **Energy from any tissue that can get it.** *(Light is caught by sunlight-absorbing surface tissue above the ground. Soil uptake comes from water-absorbing surface tissue below it. Eating needs a Mouth on a section lined with gut. A body is classed by what it can do (rooted producer, drifting or mobile producer, sessile or mobile eater), not by a type.)*
+   - Photosynthesis comes from any light-absorbing tissue on the surface.
+   - Soil uptake comes from any absorbing tissue touching soil.
+   - Eating needs a mouth section: gut tissue plus an opening.
+
+   All three can exist in one body, such as a carnivorous plant, or an animal with algae in its skin.
+139. [x] **Growth by section.** Life stages scale the whole graph, as now. Branching bodies can also add sections as they grow (trees adding branches), following growth rules in the genome. *(Each section has the life stage it appears at, and `AtStage` drops later sections and scales the rest. A converted tree's twigs and their leaves appear at the adolescent stage.)*
+140. [x] **Unified genome.** One `BodyGenome` (base seed plus changed genes) replaces `TreeSeedGenome` and `CreatureGenome`. Its mutations: *(`BodyGenome`: the flat genes of a graph, plus a creature's brain genes, as compact text against a built-in tree or worm. 17 mutation operators: resize, add and remove a section; split and fuse a joint; change a joint; add, remove and thicken a layer; trait change; new tissue; duplicate, mirror and radial repeat a branch; anchoring; add and remove a feature. **Not done:** the running world still evolves trees and creatures through `TreeSeedGenome` and `CreatureGenome`. `BodyConvert.ToTree` and `ToCreature` already fit any graph back into those engines. Living bodies switch over when Phase 15's trials can measure any body.)*
+   - resize, add or remove a section;
+   - split a section with a joint, or fuse a joint away;
+   - add, remove or thicken a layer;
+   - change a tissue trait;
+   - duplicate a branch (repeated segments, extra limbs);
+   - mirror a branch (bilateral symmetry) or repeat it around the body (radial symmetry).
+141. [x] **Port today's species.** Express the default tree and the default worm as section graphs. Check that their stats come out within a few % of the old systems, and that the 150-year runs behave the same. *(The default tree matches exactly: mass, cost, upkeep, water, turnover, height and crown are all +0.0%, and graph â tree gives back bit-identical genes. The worm is within 0.6% on mass, cost and upkeep, and exact on joint bend and torque. A boned, legged, spiked creature is within 0.5%. 150-year runs on seeds 1 and 2 are identical, year by year, to the code before Phase 14.)*
+142. [x] **Reachability test.** An automated check that: *(`BodyModelTests`: 1,163 random mutations, all buildable and measurable, with every operator used. Tree â mobile took 5 viable mutations (split the trunk, let go of the ground in steps, contractile bark) and back took 2. Tree â an eating, moving animal took 22.)*
+   - a chain of single mutations, each one viable, leads from the default tree to a mobile body and back (tree â fox is possible in principle);
+   - every mutation keeps the body buildable (no zero-thickness or self-intersecting sections).
+143. [x] **Save format v3**, with a converter from current saves. Old EVO-C1/T1 seed strings still import. *(`PopulationSave` version 3: every genome base also carries its body as an `EVO-B1` seed string. Version 1 saves still load and are converted. `BodyGenome.TryImport` reads EVO-B1, EVO-T1 and EVO-C1 strings.)*
+
+## Phase 15 â The universal trial suite (benchmarks)
+
+Every new body form runs every trial once in the background trial queue (the Phase 1 framework). The results (ability numbers plus animation clips) are cached by body hash. Trees run the trials too, and mostly score 0.
+
+144. [x] **Run race** (exists for creatures; extend it to all bodies). On flat ground, the best of N gait variants gives the run speed, the energy per metre and the run clip. Add a **walk vs run** pair: a cheap slow gait and a costly fast one. *(Any body: 5 random wave movements (`DriveGenome`) for 5 s; the fastest is the run, the cheapest per metre the walk. Run clip. The default worm runs 0.06 m/s. The creature gait race is still what the running world uses.)*
+145. [x] **Climb trial.** *(Done as slopes: gravity tilted to 30Â°, 60Â°, 90Â° and 180Â° (a ceiling) on flat ground, each angle with a moving lane and a still, gripping lane. Climb speed, steepest hold, energy per metre, clips. No stairs. The 99 kg default worm holds 60Â°; with the same sticky skin a 5 cm worm holds 90Â° where a 1.4 m one stops at 60Â°.)* Three courses:
+   - stairs/slope at 30Â°, 60Â° and 90Â°;
+   - a vertical wall;
+   - an overhang (a ceiling).
+
+   Whether the body holds on comes from its grip tissues against the surface's friction. Results:
+   - climb speed at each angle (0 if it slides off);
+   - the steepest angle it can hold;
+   - energy per metre;
+   - the climb clip.
+146. [x] **Grip / cling trial.** Hang from a horizontal branch and from a vertical trunk, each with a set slickness. Results: the most slickness it can stick to, and how long it can hang. Used for tree-to-tree landings (Phase 20). *(A bar above and a trunk beside the body, at slickness 0, 0.4 and 0.8. Adhesion is stick-slip (holds against pulling off and sliding, up to stress Ã contact Ã gripÂ²). A 5 cm sticky worm hangs from a bar at 0.4; a 1.4 m one can't at 0.)*
+147. [x] **Swim trial.** *(Buoyancy from volume (buoyant tissue displaces extra water) and drag per segment, split into wide, thin and lengthwise parts. A limp lane tells floats/sinks; two submerged lanes and one at the surface. The gait variants are random waves; jet pulses and fin sculling get no special code. Default worm 0.24 m/s, sinks; buoyant tissue floats.)* A water tank with buoyancy and drag (a simple fluid force on each section). The gait variants include undulation, paddling, jet pulses (octopus) and fin sculling. Results:
+   - speed at the surface and submerged;
+   - whether it floats, sinks or holds a depth (buoyancy);
+   - energy per metre;
+   - the swim clip.
+148. [x] **Fly trial.** *(Skipped at once when all the body's surfaces at 20 m/s couldn't lift it. Flat sections act as wings (lift about 2Ï per radian up to a stall near 17Â°, and a centre of pressure that moves with the angle). Glides are launched along the nose at the body's own flying speed, and the glide ratio uses the height lost counting speed as height. A test glider (heavy head, flat 4Â° wings, small tail) glides 4.2:1. **Not yet shown:** no body built to flap or hover has been tried.)* Lift and drag come from each section's area and angle. Three tests:
+   - a flapping take-off from the ground;
+   - a glide from a 20 m drop;
+   - hovering.
+
+   Results:
+   - take-off: yes or no;
+   - flight speed and glide ratio;
+   - hover: yes or no;
+   - energy per metre;
+   - flap, glide and hover clips.
+149. [x] **Jump trial.** The longest horizontal jump, the highest vertical jump, and the landing impact the body survives. Results: jump distance and height, and the jump clip. Used for tree-to-tree leaps and for pouncing. *(Crouch-then-snap movements with elastic storage released at the snap: height, distance, landing speed against the safe impact speed, clip. **Not yet shown:** no test body built to jump has been tried; the default worm scores 0.)*
+150. [x] **Burrow trial.** Dig into soft soil, sand and hard soil; the hardness and toughness of the leading sections decide how fast. Results: dig speed per soil type, and the digging clip. *(Soft, sand and hard soil (hardness 0.5, 1.5, 4): drag that scales with hardness plus a yield stress, and a hard tip helps pushing forwards. A 5 cm worm digs 0.072 m/s in soft soil and 0.057 in hard; the 99 kg worm barely digs.)*
+151. [x] **Load / crush trial.** Press a growing weight on the body until a section fails; that weight is the **crush mass** (Phase 20). Also stand weight on it, to find how much it can carry. *(Crush mass is worked out (each weight-bearing rigid part: its layers' strength over its side area), not pressed in physics. Carry: the best run with 0.5â4Ã its own mass on its back, counted while it keeps 30% of its run speed.)*
+152. [x] **Fall trial.** Drop the body from increasing heights to find the safe fall height. Small bodies survive any fall; big ones break. *(Limp drops from 1, 3, 10 and 30 m, stopping at touch-down. Safe if the impact speed is under 6 m/s Ã â(toughness/5) Ã size^(âÂ¼). Safe from 30 m counts as any fall. 5 cm worm: 3 m; 99 kg worm: 1 m.)*
+153. [x] **Righting and stability trial.** Push the body over and see if it gets up. Push it with wind and see if it holds on. Results: stability against storms, and against being knocked over in fights. *(Righting: starts upside down, 3 movements. Wind: rises 10 m/s every second until the body is blown over or its roots tear (default tree 56 m/s, worm 27 m/s).)*
+154. [x] **Sense trials, one per sense:** *(One turning trial gives the scan speed. Range and field of view come from the body: eyes (size, placement, how high they are held), nose, and sensory tissue for hearing, vibration and touch. **Not done:** separate smell-tracking and sound-tracking runs.)*
+   - **Look** (exists): sweep the eye height.
+   - **Smell:** turn towards a scent source.
+   - **Hear:** turn towards a sound.
+   - **Touch:** probe with sensory sections.
+   - **Electric/vibration** (optional): for water and burrows.
+
+   Results: range and field of view per sense, search speed (how fast it scans), and one search clip per sense.
+155. [x] **Attack trials, one per damage source.** *(Every damage source: bite (mouth), every cone (horn, spike, claw: piercing or slashing by sharpness), the free tip of every jointed chain (whips and elastic reaches), and a body slam. Each gets damage, reach, speed, cooldown, energy, the heaviest target it can hold, squeeze damage for chains of 3 or more joints, and a clip. The card keeps the best by damage per second. Holding and squeezing are estimated, not simulated by wrapping.)* This exists for weapons; extend it to:
+   - bite;
+   - each horn, spike and claw;
+   - tail whip;
+   - body slam (mass Ã speed);
+   - holding and squeezing (wrap around a cylinder; needs many joints);
+   - fast reaches with any long, elastic section (what a tongue would be).
+
+   Results for each attack: damage, reach, speed, the heaviest target it can hold, damage over time while holding, duration and cooldown, energy, and an attack clip. The sim only uses the body's best attack: Phase 16 has a single **Attack** activity. (Remember that everything, including claws and horns are just sections made of tissue like everything else.)
+   
+156. [x] **Reach trials.** How high and how far the mouth and grabbing parts reach. Used by Eat and Attack (Phase 16): which parts of a target are within reach. *(The highest and farthest the mouth gets across all lanes, plus the eye height.)*
+157. [x] **Ability card.** *(`AbilityCard`: every result above plus clips, cached by the body's gene hash, with its own random numbers (the same body always gets the same card). The running world doesn't read it yet: Phase 16 switches over. `SimSettings.abilityCards` (off by default) already gives every new creature body a card in its own queue (`CreatureForm.ability`). With it off, a 150-year run on seed 2 is identical to one made with the pre-Phase-14 code. See `UserDocs/Trials.md`.)* One record per form holds every result: `run`, `climb[angle]`, `swim`, `fly`, `glide`, `jump`, `dig[soil]`, `crushMass`, `safeFall`, `senses[]`, `attacks[]` and `reach`, plus the clips. The sim reads only this card.
+158. [x] **Trial budget.** *(Running first, then all other stages side by side in one physics world; early exits (fall stops at touch-down, wind at failure, righting once it is up, cling once everything has fallen off; fly is skipped without lift, movement when rooted); lanes are built and removed one per step; pooled physics worlds; part state read once per step. Test bodies average about 300 ms a card against the ~540 ms allowed at 10Ã speed with 4 ms of trials a frame. A 10-part legged body takes 0.6â1 s, so bursts of complex bodies make the queue lag. 99% of steps are under 2 ms.)* All the trials together must fit in the current frame budget at 10Ã speed. Three ways to get there:
+   - a priority order: movement first, then senses, then attacks, then the rest;
+   - cheap early exits: no fins or flat sections means the fly trial is skipped and records 0;
+   - a shared pool of physics scenes.
+
+## Phase 16 â A few universal activities, many targets (revised 2026-12-02)
+
+Today's states are Wandering, Seeking leaves/bark/fruit/meat, Eating, Drinking, Fleeing, Hunting, Fighting, Resting, Mating and Courting. Several of them name a kind of food or partner ("leaves", "fruit", "meat", "a mate"). That only works if the simulation knows what a leaf or a fruit is. Once every living thing is a body (Phase 14), it doesn't.
+
+The rule for this phase: **no activity names a kind of target.** There are only a few activities, and every one of them can be aimed at *anything*: any body of any species (one's own included), a carcass, water, or a place. Complex behaviour comes from *which* target is picked and *under which conditions*, not from a long list of named behaviours. Whether something like "plants" or "grazers" appears is up to evolution. Nothing in the code assumes it will.
+
+> Done 2026-12-03. See `UserDocs/Activities.md`. Test: Evolution â Run Activity Test (plus the updated Behaviour, Interaction, Reproduction and Food tests).
+>
+> **Before and after** (150 years, same session; mean trees / mean creatures / creatures arrived / died out):
+>
+> | Seed | Before (Phase 15) | After (Phase 16) |
+> |---|---|---|
+> | 1 | 341 / 95.3 / year 16 / 0 times â PASS | 150 / 66.0 / year 16 / 0 times â PASS |
+> | 2 | 150 / 54.8 / year 28 / 0 times â PASS | 69 / 12.8 / year 89 / 0 times â PASS |
+> | 3 | 283 / 64.8 / year 17 / 0 times â PASS | 55 / 21.3 / year 16 / 0 times â PASS |
+> | 4 | 371 / 33.4 / year 68 / 0 times â PASS | 116 / 46.5 / year 34 / 0 times â PASS |
+>
+> All four still pass, but the forest is smaller and thinner. Its lowest points were 4, 9, 3 and 36 trees, against 181, 81, 46 and 20 before. Creature numbers are lower on three seeds (higher on seed 4).
+>
+> Why:
+> - **Seed dispersal.** Creatures no longer carry tree seeds in fruit to free ground. In the old world creatures *added* trees (seed 1: 341 trees with them, 306 without).
+> - **Reshuffled tree evolution.** Removing the fruit gene changes every tree's random mutation sequence. Without creatures, forests are now 47% smaller on seed 2 and five times bigger on seed 4.
+> - **Faster growth.** Asexual reproduction lets numbers grow faster, so populations run in boom-and-bust cycles with the forest.
+>
+> Tuning needed to get there:
+> - Distance as travel time.
+> - Water worth something only when thirsty, and drunk only at real water.
+> - A founder brain with no random neurons (each costs 39 connections a day).
+> - Offspring with a reserve of twice their body.
+> - A browsing refuge for badly grazed trees.
+>
+> Known limits:
+> - Trees and creatures are still separate engines.
+> - The oxygen input is fixed at 1.
+> - Only six trees are scored per decision.
+> - `FoodKind.Fruit` stays in the enum, unused.
+> - Ability-card clips play only when their parts match the creature's bones.
+
+159. [x] **The activities.** *(`CreatureActivity`; states Idle/Moving/Acting; rooted bodies masked; clips from the card.)* Eight, and no more unless a real need shows up:
+
+   | Activity | Aimed at | What happens |
+   |---|---|---|
+   | **Approach** | any body, carcass, water or place | Move towards it. Chasing, following, herding and going back to shelter are all this |
+   | **Avoid** | any body or place | Move away from it. Fleeing and keeping your distance are this |
+   | **Eat** | any body (alive or dead) or water | Bite what's within reach of the mouth. What you get comes from the target's tissues against your mouth and gut (as now with bark and leaves). Drinking is eating water. Grazing, browsing, filter feeding and scavenging are all just eating different targets |
+   | **Attack** | any body | Use the body's best attack from its attack trial: damage, reach, speed, how much it can hold, and the clip. A tongue, a constriction or a horn is just a body whose best attack has those numbers |
+   | **Reproduce** | â | Asexual: make one offspring (step 162) |
+   | **Rest** | â | Stay still at the lowest upkeep. Sleeping, hiding, waiting in ambush, playing dead and torpor are all resting. What the rest is good for comes from the body: camouflage hides a resting body, fat carries it through a cold spell |
+   | **Warm up** | the warmest reachable spot | Go to it (sun, shelter, a burrow), or stay there |
+   | **Cool down** | the coolest reachable spot | Go to it (shade, water, a cave), or stay there |
+
+   Light, soil and dead-matter feeding are passive: a body gets them whenever its tissues sit in the right place (Phase 14, step 138). A rooted body does the same activities, but it can't Approach or Avoid, and it can only Eat or Attack what is within reach.
+
+   Each activity plays its clip from the ability card: the attack clip, the bite clip, the move clip of the mode in use, the rest pose.
+160. [x] **What a creature sees of each target.** *(15 numbers for every target: tree, body, carcass, water or place. Distance is travel time for this body.)* The brain scores candidate targets the senses picked up (Phase 7 detection). Every target is described by the *same* few numbers, whatever it is:
+   - distance, and whether it is coming closer;
+   - its size relative to me;
+   - relatedness: same species, how close genetically (kin), or none (water, a place);
+   - **food value to me**: what my mouth and gut would get from what I can reach on it, after its toxins, thorns and hardness;
+   - **danger to me**: my chance of losing a fight with it (today's `CombatOdds`), and whether its best attack reaches me;
+   - whether it is alive, moving or anchored;
+   - for places and water: temperature, light, shelter, oxygen.
+
+   No target has a type, so "leaf", "prey", "predator" and "mate" never appear in the code. A creature that "grazes" is one whose brain learned that low, anchored, non-dangerous, high-food-value targets are worth eating.
+161. [x] **The brain picks an (activity, target) pair; the body picks how to move.** *(31 inputs, 8 outputs, one pass per target, masks, +0.3 stickiness; `brain.v` = 2, older brains load as the founder brain; dispositions removed.)*
+   - The network runs once per candidate pair. Its inputs are the target's numbers (step 160) plus the creature's own state: energy, each nutrient store, water, oxygen, body temperature, health, age, and whether it is ready to reproduce.
+   - The highest-scoring pair wins. The *conditions* (the creature's own state) are what make behaviour rich: the same creature eats a carcass when starving and avoids it when full and wounded.
+   - Activities the body can't do are masked out (no mouth: no Eat, no joints: no Approach).
+   - Neurons and connections still cost energy, so brains stay as small as the job needs.
+   - This replaces today's fixed modes (SeekLeaves, SeekBark, SeekFruit, SeekMeat, Hunt, Flee, Drink, Rest, Wander) and the behaviour dispositions. It changes results, so it needs its own before and after runs.
+162. [x] **Asexual reproduction only.** *(`GiveBirth`: one offspring at birthSize, the parent pays 3 Ã birthSize; `Genetics.Cross`, mates, sexes and fruit removed; small bodies are swallowed whole, and acid-resistant ones pass through alive.)*
+   - A body with enough stored energy makes one offspring: a copy of itself, with mutations, at its baby size. Its cost and size come from the genes (`birthSize`, as now). There is no courting, no mating, no crossing of genes and no sexes.
+   - A seed and a baby are the same thing: a small offspring body. Where it ends up comes from its own abilities (a light, winged offspring glides further) or its parent's (dropped, carried, swum away).
+   - **No fruit.** Today's fruit piles (`fruitInvestment`) go away. If a body evolves a cheap, nutritious part that others eat, that is just a body part, not a special object. Offspring that are eaten die, unless their tissues resist digestion (a chemical-resistance trait), in which case they pass through and land somewhere new.
+   - Species stay as clusters of genetic distance (Phase 9). That works without mating.
+   - Today's mating code (`Genetics.Cross`, courting, the Courting and Mating states) is removed. This also changes results.
+163. [x] **Position modes and movement choice (the body's side).** *(`MoveMode` Ã 9 picked per step from the ability card (now on by default): fastest for Avoid and Attack, cheapest otherwise; fall damage from the fall trial; poses crossfade over 0.3 s.)*
+   - Modes: on the ground, climbing (a slope, wall, trunk or overhang), jumping, falling then landing, swimming (at the surface or under), flying (including gliding), burrowing, anchored, drifting.
+   - For every Approach or Avoid, the body picks the fastest or cheapest mode it has for the terrain on the way: walk on flat ground, climb a cliff, swim across water, fly over everything, or burrow under. Time and energy come from the ability card.
+   - Falling (it lost its grip or was knocked off) uses the fall trial's damage.
+   - Clips blend for take-off and landing, starting and stopping, and entering and leaving water.
+
+## Phase 17 â The 3D world: chunks, cliffs, caves and oceans
+
+Today the world is a single 64Ã64 grid of 1 m cells, each with a height. This phase gives it vertical structure.
+
+164. [x] **Chunks.** *(`chunkCells` = 32; per-chunk soil, trees, carcasses and save records (save version 4); `SaveChunk`/`LoadChunk`; generation stays one whole-map pass until Phase 23.)* The world becomes chunks (for example 32Ã32 m), each loaded, simulated and saved on its own. The world size then has no fixed limit; Phase 23 adds the block scheduler.
+165. [x] **Surfaces, not just ground.** *(`SurfacePatch` with 10 kinds, built per chunk on demand; creatures record the patch kind they are on.)* Every place life can live is a *surface patch*. Each patch has a position, an orientation (floor, wall or ceiling), a material, light, temperature and moisture. Patch kinds:
+   - ground;
+   - cliff faces and overhangs;
+   - cave floors, walls and ceilings;
+   - the sea floor;
+   - tree trunks and branches;
+   - the water surface.
+
+   Life anchors to any patch, and climbers move along patches.
+166. [x] **Cliffs and mountains.** *(Terraces, canyons and peaks in `WorldGenerator.Cliffs`; five new world settings; the coast never moves; the view draws the relief.)* Terrain generation adds steep faces (over 60Â°), ledges, canyons and mountain peaks. Slope decides which movement mode is needed: walk below about 30Â°, climb above that.
+167. [x] **Caves.** *(3D-noise tunnels and chambers with hillside mouths, light that fades in a few metres, the yearly-mean temperature, humid air; meshed with surface nets. Cave food: the film on cave floors, 2026-12-03; cave-going still off, see World3D.md.)* Underground spaces carved by noise (tunnels and chambers), with entrances on hillsides. Inside:
+   - light falls to 0 a few metres past the entrance;
+   - the temperature stays steady at about the yearly mean;
+   - the air is humid;
+   - the only food is what falls or washes in, decomposers, and rock minerals.
+
+   Expected result: blind, pale, slow creatures with long-range senses.
+168. [x] **Oceans.** *(Depth zones, sea floors, temperature with depth, salinity, currents that carry nutrients and drifting bodies, tides, beaches, rocky shores, tide pools and reefs.)* A body of water with:
+   - a depth for each column;
+   - a sandy, muddy or rocky sea floor;
+   - light that fades with depth (bright shallows, a dim twilight zone, a dark deep);
+   - temperature that changes with depth;
+   - salinity;
+   - simple currents that carry drifting bodies and nutrients.
+
+   Shores have beaches, tide pools and reefs.
+169. [x] **Lakes and rivers become 3D water** *(a bed and a surface per cell; lakes stir slowly, rivers flow downhill)* with depth (today they are flat cells) and their own life.
+170. [x] **Air layers.** *(Log wind profile, exposure on ridges, no wind underground, a slowly swinging prevailing wind; flyers gain from tailwinds.)* Wind gets stronger with height and on peaks, and air gets colder with altitude (altitude cooling exists). Flyers use the wind; tall trees take more storm load (as now).
+171. [x] **Oxygen and breathing** *(`Nutrient.Oxygen` = 17; `AirOxygen`/`WaterOxygen`; the tissue trait `waterBreathing`; plain skin breathes 2Ã its need in air; the breath lasts 30â60 min; death cause Suffocated)* (decided 2026-12-02: oxygen becomes the 11th nutrient).
+   - Air and water hold oxygen per cell. Water holds much less, deep or still water less again, and caves and burrows less than open air.
+   - Light-catching tissue releases oxygen; every tissue uses it in proportion to its upkeep.
+   - Bodies take it in through tissue that absorbs oxygen: from air or from water, by a trait of that tissue (lungs and gills are both just this).
+   - An oxygen store works like the other stores: air-breathers can hold their breath under water for a time set by their size, and water-breathers suffocate on land.
+   - Running out is a death cause.
+172. [x] **Pathfinding over 3D surfaces.** *(`NavGraph`: 4 m blocks, ground, water and cave nodes, links tagged Walk, Climb, Swim or Dig, A* with a per-body cost from the ability card. Creatures path round obstacles, and can walk cave floors and go in and out of mouths; cave-going is off by default (`creatureCaves`) until caves have food.)* A coarse navigation graph per chunk, with links between floor, wall, ceiling, water and air. Each link is tagged with the ability it needs (climb angle, swim, fly, dig), so movement choice (step 163) can cost each route.
+
+**Phase 17 results (2026-12-03, 150-year runs, 4 seeds, all PASS):**
+
+| Seed | Trees (Phase 16 → 17) | Creatures (Phase 16 → 17) |
+|---|---|---|
+| 1 | 150 → 268 | 66.0 → 52.4 |
+| 2 | 69 → 119 | 12.8 → 23.1 |
+| 3 | 55 → 286 | 21.3 → 28.7 |
+| 4 | 116 → 93 | 46.5 → 38.2 |
+
+Forests recovered in three seeds. Creatures persist in all four. Seed 3 died out once and was re-colonised.
+
+# Part 3 — Life that finds its own way (rewritten 2026-12-03)
+
+Phases 18 onward were rewritten on 2026-12-03, after the designer reviewed what has been built. They replace the old Phases 18–26. Anything dropped from those phases is listed at the end of this part, so it can still be found.
+
+**What success means.** Only three things matter:
+1. **It sustains life.**
+2. **The life changes.** It evolves, branches off, and becomes more complex and more distinct forms of life.
+3. **It can be read.** Someone looking at it can tell what is being simulated, and sliders adjust the simulation.
+
+A simulation that reaches diversity quickly and efficiently, and abstracts complex creatures well enough to run many of them, is a successful simulation.
+
+**Rules for Part 3.** Where they differ from Part 2's rules, these win.
+- **Nothing imitates real life.** No worms, trees, octopuses, cows, fruit, seeds or decomposers: not in code, templates, tests or docs. We build an environment that small creatures can survive in, and watch what they turn into.
+- **Every creature can evolve.** Every body is a section graph that mutates with the same operators: founders, bodies made in the Body Editor, and everything born. No body has code of its own.
+- **Few sections.** A body starts with as few sections as it can work with. For example, two sections with one joint between them, or one section that takes in soil, one that catches light and one that holds it up. Only mutation adds sections, and every section costs upkeep.
+- **Only what the designer asks for.** No features, tools or panels beyond what the designer requests. Ideas go into the roadmap as questions, not into the code.
+- **Bodies stay together.** Sections never come apart; they only bend at their joints. *(Done 2026-12-03; see [BodyEditor.md](BodyEditor.md).)*
+- **Movement comes only from joints.** A body moves only by bending its joints against the ground, water or air. Nothing may push it faster than its own muscles can.
+- **Everything is tissue.** Abilities come only from tissues and behaviour, evolving with the brain: no organs, no extras, no defined roles such as producer or eater. A body with no joints simply can't move. *(Added 2026-12-03.)*
+- **Colour comes from properties.** Nothing is coloured by hand. *(Added 2026-12-03.)*
+
+**Order:**
+1. Cut back (Phase 18).
+2. One engine for all life (Phase 19).
+3. Everything is tissue (Phase 20).
+4. The environment (Phase 21).
+5. The new trials: temperature, attacks and damage (Phases 22–23).
+6. Movement and climbing (Phase 24).
+7. Trials the designer can read and train (Phase 25).
+8. The game's look and its sliders (Phase 26).
+9. Diversity at scale (Phase 27).
+
+---
+
+## Phase 18 — Cut back
+
+Everything here is removed, not hidden: the code, its settings, its UI, its save fields, its tests and its docs. Old saves still load and ignore the removed fields. Each removal gets a 150-year run before and after, in the same session.
+
+173. [x] **No digging.** Remove:
+   - the burrow trial and its clips, and the dig speeds on the ability card;
+   - burrowing as a `MoveMode`, and the Dig links in `NavGraph`;
+   - cell hardness as "what slows digging";
+   - digging in the Body Editor and the docs.
+174. [x] **No wind.** Remove:
+   - the wind trial;
+   - the wind profile and the prevailing wind (step 170), and tailwinds for flyers;
+   - storm load and wind tearing on rooted bodies;
+   - the wind settings in the World Editor and in biomes.
+
+   Air still slows a body moving through it (the drag in the fly trial). That is how flying works; it isn't weather.
+175. [x] **No fruit or seeds.** Remove `FoodKind.Fruit`, what is left of fruit piles, seed dispersal, and the word "seed" for offspring. Every offspring is a small body made of sections. The seed *strings* that copy a genome are text, not living seeds, so they stay.
+176. [x] **No humidity.** Remove moisture and humidity from the world, the World Editor, caves ("humid air") and surface patches. Water in the soil comes from each day's rain instead (step 198).
+177. [x] **No food web.** Remove the tracking of who hunts whom, and its panel.
+178. [x] **No god tools.** Remove `EvolutionSim.God` and its panels.
+179. [x] **Fewer scenes.** Delete the World scene, the Tree scene and the Creature scene, together with their builders, their menu items and any scripts only they use. The World Editor scene becomes the reference look for the world (Phase 25).
+180. [x] **Tool audit.** List every remaining tool, panel, menu item and setting, each with one line on what it does. The designer marks what stays, and the rest is removed. Nothing new is added during the audit. *(Marked 2026-12-07, see [ToolAudit.md](ToolAudit.md). Removed: everything to do with screenshots, particles, all sound, shadows; one-off and test tools are out of the Unity menu (still runnable headless). Everything else kept. The same request also asked for: every panel reachable at 250% with menus that open and close, shorter seed strings (40–150 characters wanted), and cave kinds designed apart from biomes with a cave chance per biome.)*
+181. [x] **No fertility.** The fertility number is the scarcest of four soil nutrients compared with a "plenty" level, times one minus the salt. It is only shown (world view, World Editor, tree HUD), never used by the simulation. Remove it. Show the real nutrient amounts instead, and, from step 185, what the selected body would get there.
+
+   **Done 2026-12-03.** Notes:
+   - 173: hardness is still a ground property (World Editor) but nothing uses it now. `MoveMode` keeps its numbers (Anchored = 7, Drifting = 8) so old saves line up.
+   - 174: the ambient wind *sound* stays (it is sound, not weather). Tree storms and their settings are gone.
+   - 175: the tree genes still called seed dispersal and seeds per reproduction keep their names as save keys until Phase 19 replaces the tree engine; the UI says "offspring".
+   - 176: moisture is now `soilWater`, worked out from each cell's rain and nearby water; it can't be painted. Saved designs load it from their old `moisture` field.
+   - 178: `DeathCause` keeps Storm, Disaster and Culled only so old saves read.
+   - 180: the list is in [ToolAudit.md](ToolAudit.md). The designer marked it on 2026-12-07, and the removals are done (see step 180).
+   - 181: `RichSoilLevel` (was FertileLevel) stays as the reference for tree uptake and the nutrient view colours.
+   - Pre-existing, not from Phase 18: World3DTests' "cave mesh faces into the cave" check fails on the untouched copy too.
+   - 150-year runs, same session (mean trees / creatures): before 335/41.2, 113/22.2, 291/25.3, 135/48.9, all PASS; after 245/69.7, 63/13.9, 440/1.7 (**FAIL**, creatures died out 9 times), 217/31.8. The untouched copy with only tree storms switched off fails seed 3 the same way (468/2.0), so the cause is losing storms: they thinned the forest. Open balance question for the designer.
+
+## Built ahead of the plan (2026-12-07)
+
+The designer asked for these in the current game, before Phases 19–27:
+
+- **Strong muscles need protein, and protein comes only from meat.** Muscle stronger than plain muscle needs protein every day, more the stronger it is. Plain muscle and every other tissue use nitrogen instead. Protein can no longer be built from nitrogen: the only way to get it is to eat other creatures. Those with strong muscles hold the most.
+- **What a body gives when eaten.** Every creature has a nutrient profile, made from what its tissues are made of. Eating it (alive or as a carcass) gives those nutrients and that energy. The inspector shows the profile.
+- **Heat and cold cost energy, not health.** The further a body is outside its comfortable range, the faster it loses energy. Every 12 °C out costs its upkeep again, and the cost grows with the square of the degrees, so it climbs quickly. Running out of energy is what kills it (step 204 gives each body its own curve later).
+- **Only the outer layer changes colour.** See step 195.
+- **Water and rooted bodies.** See step 184.
+- **Remembering other lines.** A creature that is hurt by another remembers the attacker's line: its form and every form descended from it. So do the victim's relatives that see a kill. Its children are born with the same memories. The brain has an input that says how strongly the target's line is remembered (reading it costs no brain energy). Its founder weight is 0, so whether a line learns to avoid (or attack) a remembered line is up to evolution. Example: line 3452 is hurt by line 4254, which eats meat; every later 3452 descendant then knows every 4254 descendant, and may evolve to avoid them.
+
+## Phase 19 — One engine for all life
+
+182. [ ] **One engine; the trees go.** Everything alive is a body in one population, run by one engine.
+   - Remove the tree engine: `SimTree`, `TreeDNA`, `TreeSeedGenome`, `StageBody`, tree growth, tree drawing, the tree HUD and the tree tests.
+   - A body that sits still and catches light is just a body whose tissues do that.
+183. [ ] **No producers and eaters.** Nothing in the game defines what a body *is*. Remove `BodyKind` and every place that branches on tree or creature, plant or animal, producer or eater. What a body does comes only from its tissues, its shape and its brain, and that is all the simulation reads. *(Designer, 2026-12-03: "Why do we need to define things like producers and eaters?" We don't.)*
+184. [ ] **Rooted at birth, not anchored.** Remove the anchor gene and the Anchored movement mode.
+   - A body may be born with its root tissue in the ground. A body with no joints can't move, so it simply stays where it is.
+   - Staying put is rewarded by cost alone: moving costs energy, set so that sitting and taking in light and soil is cheaper, as long as there are nutrients and sunlight left where it is. When they run out, bodies that can move do better.
+   - **Water holds any body that can swim** *(designer, 2026-12-07)*: there is no rule that water can't hold rooted bodies. A body may root or live in water if its swim trial says it can swim; one that can't swim can't live there. (The rule is already in the tree engine: no tree there can swim yet, as none has joints.)
+185. [ ] **Growth from what the tissues take in.** A body grows only from what its own tissues take in, where it is:
+   - **light:** its light-catching tissue area times the light that reaches that tissue at its height (step 199);
+   - **soil:** its soil-taking tissue below the ground times the water and nutrients in that cell;
+   - **eating:** what its intake tissue gets from what it bites (step 209).
+
+   There is no fertility multiplier, and no growth that skips this. A body in poor ground grows slowly or not at all. The cell readout shows what the selected body would take in there.
+186. [ ] **Exact bodies only.** The simulation reads each body's section graph and ability card directly.
+   - First, find and fix why seed 3 collapsed with exact bodies on (see GameDesigner.md). Seed 3 also collapses without tree storms (Phase 18), so check both together.
+   - Then remove `BodyConvert.ToTree` and `ToCreature`, `CreatureGenome`, the gait race and the classic creature model.
+187. [ ] **Small founders.** The built-in founders have 1 to 3 sections. One example is a single section with root and light-catching tissue, born rooted; another is two sections with one joint and intake tissue. They are starting points, not imitations of anything.
+   - Remove the many-section default worm and tree bodies.
+   - Adding a section is a rarer mutation than resizing a section or changing a tissue. Every section costs upkeep, so bodies only become complex when it pays.
+   - The designer can still start a world with any saved body.
+188. [ ] **Dead bodies.** A body that dies stays as a carcass. Anything with intake tissue can eat it, and over time it releases its nutrients to the soil. This is a rule of the world, not a kind of life.
+189. [ ] **Evolvability test.** Checks that:
+   - every founder and every saved body can be released into a world and mutates;
+   - from a one-section founder, chains of single viable mutations reach bodies that move, that eat and that stay rooted, and back again.
+190. [ ] **Balance.** Run 4 seeds for 300 years from the small founders. Life never dies out, and over the first 100 years the number of species and the most complex body both keep rising.
+
+## Phase 20 — Everything is tissue
+
+Abilities come only from tissues, combined with behaviour, as the body and the brain evolve together.
+
+191. [ ] **No organs or extras.** Remove the section features (mouth, eyes, nose, heart, brain, thorns, toxin, camouflage, fruit), their upkeep rules, their mutations and the Body Editor's feature tools. Old saves load with each feature turned into the matching tissue ((steps 192–194)) where there is one, and dropped where there isn't.
+192. [ ] **Tissue that senses; sight only.** A tissue with a sight trait sees. Where it sits on the body and which way it faces decide where the body can see, and its area decides how far. It works like eyes without being an organ.
+   - Senses are simplified to sight alone for now. Remove hearing, smell and touch, and their brain inputs.
+193. [ ] **Tissue that takes in.** Eating is tissue plus behaviour. A tissue with an intake trait takes in whatever it touches: water and nutrients when it is in the ground (roots), a bite when the brain drives it against a body (a mouth). Remove mouth types and their food factors. How much a bite takes is measured in the trials (step 209).
+194. [ ] **Pointed, thin and flat tissue.** Weapons are hard tissue in a shape: pointed (a cone's tip), thin (an edge) or flat. Remove spikes, horns and claws as separate parts. What they do is measured by the attack trial (step 207).
+195. [ ] **Colour from properties.** Nothing can be coloured by hand. Remove the colour pickers for cell types and tissues and the skin colour genes.
+   - One rule turns properties into colour, for ground cells and tissues alike, so the same properties always give the same colour. For example, harder is darker; other properties each move the colour one fixed way, linked so the result makes sense to look at. The rule is written down with a legend, and the designer approves it.
+   - Colour then only changes when properties do. Camouflage is no longer a gene of its own: a body blends in when its outer tissue's properties look like the ground's.
+   - **The outer layer's colour can evolve** *(designer, 2026-12-07)*: the skin, bark or other outer layer is the only part whose colour can change, to blend in with the ground (or stand out). Every inner tissue keeps its colour from properties. This replaces "remove the skin colour genes": they become the outer tissue's colour. (Already true of today's drawing; tree leaves no longer carry their line colour.)
+196. [ ] **Tissue test.** Checks that:
+   - the World Editor and the Body Editor have no colour controls;
+   - two things with the same properties look the same, and harder looks darker;
+   - every founder still sees, eats and lives without features.
+
+## Phase 21 — The environment: temperature, rain and sunlight
+
+These are the only three weather values.
+
+197. [ ] **Temperature** per cell, through the day and the year. It comes from the biome, plus altitude and depth. Caves and deep water stay steady.
+198. [ ] **Rain per day.** Each cell gets an amount of rain each day. It comes from its biome's yearly rainfall and season, falling on some days and not on others.
+   - Rain fills the water in the soil (the soil water of step 176), and the soil drains at a rate set by its material. Rivers and lakes fill from the rain.
+   - **Rain animation:** rain falls where and when it is raining, and the sky darkens. Dry days are clear.
+199. [ ] **Sunlight per cell and height.** Light comes from the sun's angle (time of day, season, latitude) and is weaker on rainy days.
+   - Every body casts shade with its light-blocking tissue, at its height. The light at any height in a cell is the sunlight minus what everything above it in that cell blocks, so a tall body shades the short ones under it.
+   - It is kept as a few height layers per cell, updated as bodies grow and die.
+200. [ ] **No weather events.** There are no storms, blizzards or droughts as events. Dry and hot spells come from the rain and temperature values alone.
+201. [ ] **Biomes come from the World Editor.** A biome is ground, water, temperature, rain and sunlight. Ship a small set of starter biomes made in the World Editor; painted worlds (D3) mix them. Remove the built-in biome rules that name kinds of life (rainforest, kelp forest, reef).
+202. [ ] **Per-biome runs.** Every starter biome, and a painted world of several, keeps life going for 300 years from the small founders. This extends `LongRunTests`.
+
+## Phase 22 — Temperature trials
+
+203. [ ] **The temperature trial.** Simulate each body's heat: the heat its tissues make (from their upkeep), and the heat lost through its surface (from the section graph) and through its insulating layers. Find:
+   - its **comfort temperature:** the outside temperature at which it keeps a proper internal temperature at no extra cost;
+   - its **energy loss at 100 °C above** its comfort temperature;
+   - its **energy loss at 100 °C below** it.
+204. [ ] **Energy loss at any temperature.** Fit those three points into a curve, with one slope for hotter and one for colder. Every body pays its curve's loss at its cell's temperature, every tick. Too hot or too cold costs energy, and running out of energy kills it. *(Started 2026-12-07 for today's creatures: heat and cold no longer damage them. They lose energy instead, faster and faster the further the body is outside its comfortable range. The trial will give each body its own curve.)*
+205. [ ] **On the ability card and in the Body Editor.** During the trial, the body is coloured by its heat. This replaces frost resistance and the older heat code.
+206. [ ] **Climate test.** Run the same founder in a cold, a temperate and a hot world for 300 years. It passes if the comfort temperatures drift towards each world's temperature.
+
+## Phase 23 — Attacks and damage, measured in physics
+
+Damage comes from what the body can do just by moving its parts. Nothing is worked out from tables.
+
+207. [ ] **The attack trial.** An object hangs, centred and suspended, in front of the body. The body moves its parts to hit it, try after try, and each hit is measured:
+   - **force:** a long part hits harder because it is a longer lever, and faster muscles swing it faster;
+   - **sharp** (piercing and slashing are one type): a pointed or thin hard part puts the force into one point;
+   - **blunt:** a flat hard part spreads the force over its face.
+
+   Each hit scores both a blunt and a sharp damage number. The attack's type is whichever is higher.
+208. [ ] **Attacks are animations.** The best hit is saved as an attack clip with its **duration**, **reach**, **damage type** and **damage**. A body may keep a few clips, one per part that hits well. The simulation plays these clips and uses their numbers. Nothing else decides attack damage.
+209. [ ] **The bite trial.** The same suspended object, made of a tissue: the body drives its intake tissue against it, and what it removes per bite and per second is measured. This sets how fast it eats, in place of mouth types.
+210. [ ] **Blunt tolerance.** In the trial physics, drop heavy objects on the body, one after another (each with the same mass and drop height), until it is dead (step 211a). The number of drops is its blunt tolerance. A drop can crush a joint until it no longer works.
+211. [ ] **Sharp tolerance.** A sharp object stabs or slices into the body's tissues, a little deeper each time, until it is dead (step 211a). The number of hits is its sharp tolerance. A cut can go right through a section and sever it.
+211a. [ ] **Dead in the health trials: half the body cut off.** *(Designer, 2026-12-07.)* A body counts as dead when 50% or more of it (by mass) is no longer joined to its main part, either because joints were crushed until they stop working or because sections were cut off. The main part is the largest piece still joined together. This replaces "can no longer function".
+211b. [ ] **The wounded body.** The body as it is at half the hits it takes to die (50% of the way to dead) is saved with the health trial as its **wounded body**: the joints that no longer work, the sections that are cut off, and the cuts and dents in its tissue rings.
+211c. [ ] **Wounded trials.** Every action trial (moving, attacks, the bite, senses) runs again on the wounded body, to see how it behaves wounded. The results are a second, **wounded ability card** with its own clips. In the game, a creature that is 50% or more of the way to dead uses the wounded card: its speeds, reach, damage and clips.
+211d. [ ] **The wounded look.** In the wounded state the body is drawn with all of its damage: cut-off sections missing, broken joints hanging limp, and the cuts and dents in its rings. Its animations are the wounded clips, so it moves the way the wounded trials found it can. Shown in the trials, the Body Editor and the game.
+212. [ ] **Damage done** is the attacker's clip damage against the target's tolerance for that type.
+213. [ ] **Measured crush mass.** The heaviest object resting on the body that it survives is its crush mass. It replaces the worked-out value of step 151.
+214. [ ] **Shown in the trials:** the hanging object and each hit's damage and type, the falling objects, the stabs or cuts drawn into the tissue rings, and a hit counter. The wounded body and its wounded trials are shown too (step 211d).
+
+## Phase 24 — Movement: climbing, never flinging
+
+215. [ ] **Climb any surface or body it can hold.** A body may climb onto any surface or any other body, ground, rock, cave wall or another creature alike, when two things are true:
+   - **it can hold that surface:** its grip beats the surface's slickness (the cling trial, step 146) at that slope (the climb trial, step 145). The slickness of another body comes from its outer tissue;
+   - **it doesn't crush what it climbs:** its weight is under that body's crush mass (step 213).
+
+   The climb trial gives the speed and cost at each angle. No kind of surface or body is off limits by type: only slickness, slope and weight decide.
+216. [ ] **Standing on others.** A body that climbs or lands on a lighter one, beyond the lighter one's crush mass, crushes it: it is damaged and may die. Paths through low life get trampled.
+217. [ ] **No flinging.** Find and fix why bodies sometimes fly off in one direction at an absurd speed. The rules:
+   - in the trials, a try in which the body gains more energy of motion than its joint motors put in is thrown out, and the cause is logged;
+   - joint forces are limited by the muscle area that drives them;
+   - in the simulation, a body never moves faster than its card's speed for the mode it is using, and falls and knock-backs only reach speeds physics allows.
+
+   Tests: 1,000 random bodies run every trial, and no try breaks the energy rule. In a 150-year run, no body ever moves faster than its card.
+
+## Phase 25 — Trials the designer can read and train
+
+218. [ ] **Climbing that looks like climbing.** The view turns with the trial's gravity, so the slope is drawn as a slope, a wall or a ceiling, labelled with its angle. A height ruler and a trail show how far each try got. A try that slides off is marked.
+219. [ ] **Every trial shows its world:**
+   - the water for swimming;
+   - the hanging object for attacks and bites, and the falling objects and the blade for tolerance (Phase 23);
+   - the load on the back for carrying;
+   - the drop height with a ruler for falls;
+   - heat colours for temperature.
+220. [ ] **A label on each try:** what it is doing and its score so far. The winner is highlighted, with a short result line, such as "climbs 60° at 0.02 m/s; slides at 90°".
+221. [ ] **Train more.** In the Body Editor, a button runs another round of trials for the body, starting from its best so far. A result replaces the old one only if it is better. The designer can press it as often as they like and watch each round.
+222. [ ] **The network keeps learning.** The neural network that moves the body in its trials is saved with the body after every round. A child starts from its parent's saved network, so a slightly changed body goes on learning from what its parent learned instead of starting over.
+223. [ ] **Idle pose between animations.** Every body has an idle animation: a rest pose found by the trials. Before switching from one animation to another, it returns to idle, so switches are never physically jarring. This applies in the game, in the trials and in the Body Editor.
+224. [ ] **The same views in the game** for any creature (the ability viewer).
+
+## Phase 26 — The World Editor's look, and sliders
+
+225. [ ] **One world look.** The game draws the world the way the World Editor does, with every colour from properties (step 195). Old world drawing that the World Editor doesn't use is removed.
+226. [ ] **All life drawn as bodies:** from its sections and tissue colours, posed by its clips through its idle pose, rooted bodies included.
+227. [ ] **Simulation sliders.** One panel, live while the world runs:
+   - temperature shift;
+   - rainfall;
+   - sunlight;
+   - soil nutrients;
+   - mutation rate;
+   - how often sections are added;
+   - the cost of moving (step 184);
+   - world speed.
+
+   Each slider says what it changes.
+228. [ ] **Overlays:** temperature, today's rain, light at the ground, each nutrient, and species.
+229. [ ] **Readable at a glance.** A set of test screenshots for each biome. Someone looking at them should see life, rain, light and shade, and where each species lives.
+
+## Phase 27 — Diversity, quickly and at scale
+
+230. [ ] **Measure diversity.** Track every year, and graph in the HUD:
+   - species alive;
+   - distinct body plans (by number of sections and joints, and by tissue mix);
+   - the most complex body;
+   - how far species have drifted from their founders.
+231. [ ] **Tune for fast diversity.** Tune mutation rates and sizes, the cost of offspring, the cost of moving and the upkeep of sections, so a world started from one small founder reaches a target quickly without life dying out. The target is set with the designer; for example, 10 species and bodies of 5 or more sections within 100 years.
+232. [ ] **Cheap abstraction.** Trials are cached by body hash; near-identical bodies share a card; card results are scaled between sizes instead of re-run; the trial queue never falls behind at 10× speed.
+233. [ ] **Bigger worlds in blocks** (old Phase 23, trimmed). Regions are simulated in turn. Far-away regions are kept as population numbers that still evolve. Each region saves on its own.
+234. [ ] **Very small and very long lives** (old Phase 24 and the micro-life decision, trimmed). Bodies smaller than about 1 cm are kept as fields per cell, and long-lived and short-lived life run on different time steps. Only if the world-scale test needs it.
+235. [ ] **World-scale test.** A world 10 times today's size runs at 100× speed and keeps diversifying.
+
+## Dropped from the old Phases 18–26 (2026-12-03)
+
+- Biome lists that name kinds of life (rainforest, kelp forest, coral reef), weather events, and daily humidity and wind (old steps 173, 175 and 176).
+- Wall growers, kelp, plankton, decomposers and chemical energy as planned kinds of life (old steps 178–181). If evolution makes something like them, fine; nothing designs them.
+- Offspring spread by wind, fur and guts (old step 182).
+- Tree-to-tree jumping, holding attacks, toxins carried by attacks, carrying young or nest material, and collisions on paths (old steps 185–192). Crushing stays (steps 213 and 216), and so does slickness: a slick outer tissue still keeps climbers off (step 215).
+- Fur, blubber, antifreeze, torpor and huddling rules (old steps 194–198). The temperature trial replaces them.
+- Every "kind of creature" and its template (old Phase 22).
+- *(Added later on 2026-12-03)* Organs and extras, mouth types, separate weapon parts, hearing, smell and touch, the anchor gene, hand-picked colours and the camouflage gene. Tissues, the trials and the colour rule replace them (Phase 20).
+
+**Parked** (from the old plan; they come back only if the designer asks):
+- swappable looks and style profiles (old Phase 25);
+- the world atlas, biome browser, search and filters, individual history and time-lapse recorder (old Phase 26).
+
+## Designer tools (for the admin, not the player)
+
+D1. [x] **World editor** *(its own scene, `WorldEditorScene`; Evolution > Open World Editor; see [WorldEditor.md](WorldEditor.md); built 2026-12-03)*. Shows every cell of a biome as a block. The designer can:
+   - change heights, bedrock, the loose layer, water, nutrient pools, and the oxygen and carbon dioxide above each cell;
+   - set each cell's temperature, rain and moisture;
+   - design new cell types (hardness, density, porosity, drainage, nutrient holding, weathering, contents) and name them from their values (hardness no longer slows digging: digging goes in step 173);
+   - carve caves with overhangs;
+   - set the biome's sunlight, air and temperature through the day (wind and moisture go in steps 174 and 176).
+
+   Saved as a biome, its worlds have **the same kinds of things in a new layout** (decided 2026-12-03).
+D2. [x] **Body editor** *(its own scene, `BodyEditorScene`; Evolution > Open Body Editor; see [BodyEditor.md](BodyEditor.md); built 2026-12-03)*. Build any body by hand:
+   - draw sections out of other sections (tubes, balls, cones; flat for wings and fins), with left/right symmetry;
+   - choose where the joints are (hinge, ball, flexible);
+   - draw lines across each section and fill the rings between them with tissues;
+   - add organs.
+
+   Then run it through every ability trial the game runs (moving, climbing, swimming, flying, jumping, eating and attacking, carrying, falling, righting; digging and wind go in steps 173–174), and watch them live as they run.
+D3. [x] **Game designer** *(in the game itself; see [GameDesigner.md](GameDesigner.md); built 2026-12-03)*. Decided 2026-12-03:
+   - **Exact bodies:** creatures can live on their exact Body Editor body (setup screen: "Exact bodies"). Off by default: in 150-year runs seed 3 collapsed with it on (see GameDesigner.md). Every section counts, bodies mutate section by section, and they are drawn and animated from their own trial clips.
+   - **Painted worlds:** paint biomes onto a map of the world; each region has the same kinds of things as its biome in a new layout, and borders blend and wander.
+   - **Free camera and family tree:** glide over the land with WASD, or fly anywhere (V), caves included. The family tree browser shows the living species boldly, each family from one ancestor; click a species to go to it, copy it or edit it.
+   - **Bodies from the Body Editor:** a saved body brought into a world starts a family tree of its own. Editing a creature opens the Body Editor; "Release" puts the edited body back where the creature was, as a new branch of its family.
+   - **Whole games:** a save keeps the biomes its world was built from, so it loads the same even if a biome file changes. "Simulate ahead" runs a game 10 to 500 years with nothing drawn; `-simulate <save> <years>` does it from the command line.
+
+---
+
+## Designer decisions (answered 2026-12-02)
+
+- **Breathing:** there is oxygen. It becomes the **11th nutrient**, so the "exactly 10" rule becomes "exactly 11". See step 171.
+- **Cells and caves:** Valheim does not use voxels. Its ground is a heightmap: one height per grid point, and digging and building only raise or lower those heights. Its caves and dungeons are separate, pre-built interiors, not carved out of the terrain.
+
+  A heightmap can't hold overhangs or tunnels, but voxels everywhere aren't needed either. **Plan:** a 1 m heightmap per chunk for the open ground. Where there is a cave, an overhang or a cliff face, that chunk also gets a small voxel volume, meshed with marching cubes. Noise carves the caves into those volumes. That gives real, connected caves where they exist, at heightmap cost everywhere else.
+- **What counts as a creature:** everything with a body. The only grouping is species, in the sim and in the UI ("No kinds, only species" in the guiding rules). Descriptions such as "rooted, catches light" may be shown as text about what a species can do, but nothing ever branches on them.
+- **The smallest life:** life too small to animate or simulate one by one lives in **fields**:
+  - Each field cell holds a few representative genomes, each with a count.
+  - A field gets an evolution pass now and then, like everything else: its genomes mutate, and the counts follow how well each one does in that cell.
+  - It interacts with the big world through the same numbers: it is eaten, it eats, it uses and releases nutrients and oxygen, and it decomposes.
+  - The player can zoom in on any patch to see a rendered sample of its life and its environment.
+
+  This is step 234. (The plankton field of the old step 179 is dropped: see Part 3.)
+- **Order:** keep the planned order: body model, then trials, then activities, then the 3D world, and so on.

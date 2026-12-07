@@ -1,0 +1,105 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de53529810e9db54fb4b90ccaa51d3be, type: 3}
+  m_Name: Roots
+  m_EditorClassIdentifier: Assembly-CSharp::Evolution.Organism.TissueMaterial
+  type: 2
+  renderMaterial: {fileID: 2100000, guid: 903df8155bf41c44f962a8bcd120072d, type: 2}
+  density: 950
+  hardness: 2
+  toughness: 5
+  surfaceAreaMultiplier: 40
+  absorption:
+  - nutrient: 0
+    rate: 2
+  - nutrient: 5
+    rate: 0.05
+  - nutrient: 6
+    rate: 0.01
+  - nutrient: 7
+    rate: 0.03
+  - nutrient: 4
+    rate: 0.02
+  neutralization: 0.5
+  chemicalResistance:
+    acid: 0.4
+    alkali: 0.4
+    poison: 0.3
+    salt: 0.2
+    oxidizer: 0.3
+  elasticity: 0.04
+  tensileStrength: 15
+  grip: 0.85
+  sensory:
+  - sense: 2
+    strength: 0.8
+  - sense: 4
+    strength: 0.9
+  - sense: 5
+    strength: 0.6
+  - sense: 1
+    strength: 0.4
+  lifespanDays: 1500
+  regenerationRate: 0.03
+  thermalConductivity: 0.4
+  metabolicMaintenance:
+  - nutrient: 10
+    rate: 0.010110627
+  - nutrient: 0
+    rate: 0.036550876
+  - nutrient: 5
+    rate: 0.00001674
+  - nutrient: 6
+    rate: 0.0000041999997
+  - nutrient: 7
+    rate: 0.00008006399
+  - nutrient: 4
+    rate: 0.00000292608
+  - nutrient: 13
+    rate: 0.00000048
+  - nutrient: 16
+    rate: 0.0000028368001
+  - nutrient: 15
+    rate: 0.000008202
+  composition:
+  - nutrient: 10
+    rate: 8.055313
+  - nutrient: 0
+    rate: 0.75
+  - nutrient: 5
+    rate: 0.040087998
+  - nutrient: 6
+    rate: 0.006654
+  - nutrient: 7
+    rate: 0.049031995
+  - nutrient: 4
+    rate: 0.0093152
+  - nutrient: 13
+    rate: 0.001904
+  - nutrient: 16
+    rate: 0.000525312
+  - nutrient: 15
+    rate: 0.0197242
+  nutritionReport: "PLANT tissue (uses nitrogen where creatures use protein).\r\nEach
+    trait -> its nutrient, per kg of tissue per day:\r\n- Density: Iron 0 g\r\n-
+    Hardness: Calcium 960 \xB5g\r\n- Toughness: Sulfur 3 mg\r\n- SurfaceArea: Water
+    35.72 g\r\n- Mass: Sunlight 0.0021 energy\r\n- Absorption: Potassium 80.06 mg\r\n-
+    Neutralization: Iron 480 \xB5g\r\n- Elasticity: Water 230.4 mg\r\n- TensileStrength:
+    Nitrogen 540 \xB5g\r\n- Sensory: Sodium 2.84 mg\r\n- Lifespan: Phosphorus 4.2
+    mg\r\n- Grip: Sulfur 5.2 mg\r\n- Regeneration: Nitrogen 16.2 mg\r\n- ChemicalResistance:
+    Calcium 1.97 mg\r\n- ThermalConductivity: Water 600 mg\r\n- Insulation: Sulfur
+    0 g\r\n- Buoyancy: Nitrogen 0 g\r\n- Slickness: Water 0 g\r\n- ElasticStorage:
+    Nitrogen 0 g\r\n- Contractility: Nitrogen 0 g\r\n"
+  metabolicHeatPerKg: 0.010110627
+  energyUpkeepPerKg: 0.010110627
+  waterUpkeepPerKg: 0.034281433
+  buildCostPerKg: 8.055313

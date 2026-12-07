@@ -1,0 +1,948 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using Evolution.Organism;
+using Evolution.Creatures.Trials;
+using Evolution.Sim;
+using UnityEngine;
+
+namespace Evolution.Creatures
+{
+    /// <summary>Where a creature is in its current activity: nothing to do, on the way (or moving away), or doing it at the target.</summary>
+    public enum CreatureState { Idle, Moving, Acting }
+
+    /// <summary>
+    /// How the body is moving (roadmap step 163). Picked for each stretch of an Approach or Avoid from what the ability card
+    /// says the body can do on that terrain.
+    /// </summary>
+    public enum MoveMode { Ground, Climbing, Jumping, Falling, Swimming, Flying, Anchored = 7, Drifting = 8 }   // 6 was burrowing (removed, step 173); the numbers stay so old saves load
+
+    /// <summary>
+    /// What an activity is aimed at: a body (a tree or a creature), a carcass, water, or a place. The brain never sees which
+    /// of these it is, only the same numbers for every target (<see cref="CreaturePopulation.Describe"/>); the reference is
+    /// only for the body to act on (bodies of trees and creatures still live in separate engines until they share one).
+    /// </summary>
+    public struct Target
+    {
+        public SimTree tree;
+        public Creature body;
+        public Carcass carcass;
+        public bool water;
+        public bool hasPlace;
+        public Vector2 place;
+        /// <summary>Step 172: a place on a cave floor at height <see cref="y"/> (not on the top surface).</summary>
+        public bool underground;
+        public float y;
+        /// <summary>The film of microbes on the cave floor at <see cref="place"/> (food that needs no light).</summary>
+        public bool film;
+
+        public bool None => tree == null && body == null && carcass == null && !water && !hasPlace;
+        public object Ref => (object)tree ?? (object)body ?? carcass;
+        public Vector2 Pos => tree != null ? tree.pos : body != null ? body.pos : carcass != null ? carcass.pos : place;
+        public bool Same(Target o) => Ref != null ? Ref == o.Ref : o.Ref == null && water == o.water && film == o.film && hasPlace == o.hasPlace && underground == o.underground && (place - o.place).sqrMagnitude < 0.25f;
+        public static Target Place(Vector2 p) => new Target { hasPlace = true, place = p };
+        public static Target PlaceBelow(Vector2 p, float floorY) => new Target { hasPlace = true, place = p, underground = true, y = floorY };
+        public static Target Water(Vector2 p) => new Target { water = true, hasPlace = true, place = p };
+        public static Target Film(Vector2 p, float floorY) => new Target { film = true, hasPlace = true, place = p, underground = true, y = floorY };
+        public static Target Of(SimTree t) => new Target { tree = t };
+        public static Target Of(Creature c) => new Target { body = c };
+        public static Target Of(Carcass c) => new Target { carcass = c };
+    }
+
+    /// <summary>An eaten offspring whose tissues resist digestion: it passes through the gut and comes out alive somewhere else.</summary>
+    public struct Swallowed { public Creature body; public float timer; }
+
+    public class Creature
+    {
+        public int id;
+        public CreatureForm form;
+        public Vector2 pos;
+        public float heading;            // degrees, 0 = +Z
+        public CreatureState state;
+        /// <summary>What it is doing, and to what (roadmap step 161).</summary>
+        public CreatureActivity activity = CreatureActivity.Approach;
+        public Target aim;
+        /// <summary>How it is moving right now (step 163), and the score of the pair it picked.</summary>
+        public MoveMode moveMode;
+        /// <summary>The kind of surface patch it is on (step 165): ground, a cliff face, the water surface... Flying keeps the last one.</summary>
+        public Evolution.Sim.PatchKind surface;
+        /// <summary>Step 172: the height of the cave floor it stands on (NaN: on the open ground, the top surface).</summary>
+        public float caveY = float.NaN;
+        /// <summary>Step 172: its way over the navigation graph (node ids), the goal node, and the day it was worked out.</summary>
+        public List<int> path;
+        public int pathGoal = -1;
+        public float pathDay;
+        public float aimScore;
+        public bool eatingLeaves;
+        /// <summary>The body it last finished eating (it looks for another one next).</summary>
+        public object lastMeal;
+        public float energy, health = 1f, age;
+        public float gaitPhase, distance, eatTimer;
+        public float eatenKg, lastBiteKgPerDay;
+        public int children;
+        public bool dead;
+        public string deathCause;
+        /// <summary>kg of each <see cref="CreatureNutrition.Tracked"/> nutrient stored in the body.</summary>
+        public float[] stores;
+        /// <summary>The nutrient whose store is empty (and hurting the creature), or -1.</summary>
+        public int shortage = -1;
+        /// <summary>Health lost this step for lack of oxygen (step 171).</summary>
+        public float suffocation;
+        public float shortageDays;      // how long the current shortage has lasted
+        public float decisionTimer;
+        /// <summary>Body temperature, C (air plus its own body heat, plus any shivering).</summary>
+        public float bodyTemperature = 20f;
+        /// <summary>Eaten offspring on their way through its gut (only those that resist digestion).</summary>
+        public readonly List<Swallowed> gut = new List<Swallowed>();
+        /// <summary>What it ate (kg) by <see cref="FoodKind"/>.</summary>
+        public readonly float[] dietKg = new float[FoodKinds.Count];
+        public readonly float[] brainInputs = new float[CreatureBrain.Inputs];
+        /// <summary>The best score of each activity at its last decision (over every target), for the HUD.</summary>
+        public readonly float[] brainOutputs = new float[CreatureBrain.Outputs];
+        /// <summary>Damage per part of its form's damage profile (null = unhurt).</summary>
+        public float[] wounds;
+        /// <summary>Who killed it (in a fight, or by eating it).</summary>
+        public Creature killedBy;
+        /// <summary>Other lines it remembers (2026-12-07): born with its parent's, added to when it is hurt or sees a relative killed.</summary>
+        public System.Collections.Generic.List<LineMemory> memories;
+        /// <summary>What its wounds do to it (sight, smell, speed, bite multipliers).</summary>
+        public Wounds.Effects fx = Wounds.Effects.None;
+        /// <summary>The most dangerous creature it noticed at its last decision (for the HUD), and how dangerous.</summary>
+        public Creature threat;
+        public float threatLevel;
+        /// <summary>Days left in the current Avoid or Attack before it thinks again.</summary>
+        public float stateTimer;
+        /// <summary>How it noticed its threat (sight, hearing...), for the HUD.</summary>
+        public Detection.How threatSensed;
+        /// <summary>Its mass compared to a full-grown adult of its form (babies start at their form's birth size and grow; roadmap step 94).</summary>
+        public float growth = 1f;
+        /// <summary>Its index in the population list during the current update (for the spatial grid and the sense job).</summary>
+        public int slot = -1;
+        /// <summary>The creature that swallowed it, while it passes through that gut alive (null = out in the world).</summary>
+        public Creature insideOf;
+        /// <summary>Swallowed whole and digested: it leaves no carcass.</summary>
+        public bool eatenWhole;
+        /// <summary>Its parent's id (-1 = none: a founder, or a creature placed by the player), and the day it was born.</summary>
+        public int motherId = -1;
+        public float bornDay;
+        /// <summary>Its diary (roadmap step 112): bookkeeping only, never read by the simulation.</summary>
+        public List<LifeEntry> history;
+    }
+
+    /// <summary>One gait race, for the log and the HUD.</summary>
+    public class GaitRaceRecord
+    {
+        public float year;
+        public CreatureForm form;
+        public string reason;            // "founder", "new body", "re-race"
+        public float[] distances;
+        public string[] notes;
+        public int winner;
+        public float oldDistance = float.NaN, newDistance;
+        public bool changed;             // the walking animation changed
+        public float speedPerDay;
+
+        public string Summary()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            string best = newDistance.ToString("0.00", inv);
+            if (reason == "same body as before")
+                return $"reused the walk of an identical body: {best} m in 10 s";
+            if (reason == "founder")
+                return $"best of {distances.Length} walking variants went {best} m in 10 s";
+            if (reason == "new body")
+                return changed ? $"a new walk (variant {winner + 1}) beat the inherited one: {best} m vs {distances[0].ToString("0.00", inv)} m in 10 s"
+                               : $"the inherited walk still won: {best} m in 10 s";
+            return changed ? $"found a better walk: {oldDistance.ToString("0.00", inv)} -> {best} m in 10 s"
+                           : $"no better walk found (still {best} m in 10 s)";
+        }
+    }
+
+    /// <summary>
+    /// Tree-eating creatures. They run on continuous time (any number of days per update), separate from the
+    /// trees' 10-day ticks, so their crawling can be watched in close to real time. Their movement is never
+    /// physics: each body form replays the walk that won its gait race.
+    /// </summary>
+    public partial class CreaturePopulation
+    {
+        public readonly CreatureForm founder;
+        public readonly List<CreatureForm> forms = new List<CreatureForm>();
+        public readonly List<Creature> creatures = new List<Creature>();
+        public readonly List<int> popHistory = new List<int>();
+        /// <summary>Living species at the end of each year.</summary>
+        public readonly List<int> speciesHistory = new List<int>();
+        public readonly List<GaitRaceRecord> races = new List<GaitRaceRecord>();
+        public event Action<GaitRaceRecord> OnRace;
+        public bool arrived;
+        public int born, starved, oldAge, malnourished, gaitImprovements, froze, overheated, killed;
+        /// <summary>Deaths from running out of oxygen (step 171).</summary>
+        public int suffocated;
+        public int fights, flights, standoffs, huntsEnded, rests, births, swallowed, passedThrough, poisoned, thorned, chasedOff, gaveWay;
+        public float killedKgEaten, scavengedKg, thornDamage;
+        public float hpHealed;
+        /// <summary>Malnutrition deaths per tracked nutrient.</summary>
+        public readonly int[] malnutritionDeaths = new int[CreatureNutrition.Count];
+        public float treeKgEaten, meatKgEaten, waterKgDrunk;
+
+        public const float BarkDigestibility = 0.6f;
+
+        readonly EvolutionSim _sim;
+        /// <summary>The world it lives in (views read the ground height from it).</summary>
+        public SimWorld World => _sim.world;
+        readonly System.Random _rng;
+        int _nextId, _nextFormId = 1;
+
+        /// <param name="founderRace">The founder's gait race, if it was already run (e.g. shown on screen before the simulation). Otherwise it is raced now.</param>
+        public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed, RaceResult founderRace = null)
+        {
+            _sim = sim;
+            _rng = new System.Random(seed ^ 0x5eed);
+            _attackSeed = seed ^ 0x47ac;
+            // Exact bodies (designer tool 3): the founder runs on its exact body graph.
+            if (sim.settings.exactBodies && !founder.Exact) founder = CreatureForm.FromGraph(Body.BodyConvert.FromCreature(founder), founder.brain);
+            this.founder = founder;
+            founder.id = _nextFormId++;
+            founder.name = "C" + founder.id;
+            founder.bornYear = sim.Years;
+            forms.Add(founder);
+            if (founder.Exact) { }   // no worm gait race: it moves as its trials found
+            else if (founderRace != null)
+            {
+                Apply(founder, founderRace, false, "founder");
+                trials.Store(GaitTrial.KindName, GaitTrial.BodyKey(founder.body), founderRace);
+            }
+            else
+            {
+                // The founders must be able to walk when they arrive, so their first race runs right away.
+                trials.RunNow(new GaitTrial(founder, GaitLab.FreshVariants(founder.GaitJoints, _rng), "founder", true,
+                                            (res, cached) => Apply(founder, res, false, "founder")));
+            }
+            QueueAttackTrial(founder, true);
+            QueueAbilityCard(founder, true);
+            AssignSpecies(founder);
+        }
+
+        /// <summary>
+        /// Gives a form its attack profile: an estimate (or the parent's) at once, and the real one from an attack trial, run now
+        /// (founders) or in the background. Uses its own random numbers, so it never changes the rest of the simulation.
+        /// </summary>
+        void QueueAttackTrial(CreatureForm f, bool now)
+        {
+            if (f.attacks == null) f.attacks = AttackProfile.Estimate(f.body);
+            if (!_sim.settings.attackTrials) return;
+            f.attackPending = true;
+            var trial = new AttackTrial(f, _attackSeed ^ (f.id * 7919), (res, cached) =>
+            {
+                f.attackPending = false;
+                if (res != null) f.attacks = res;
+            });
+            if (now) trials.RunNow(trial); else trials.Enqueue(trial, true);
+        }
+
+        int _attackSeed;
+
+        /// <summary>Background physics trials (gait races) for new and re-racing body forms, with a result cache.</summary>
+        public readonly TrialQueue trials = new TrialQueue();
+        /// <summary>Phase 15 ability cards: a queue of its own, so the gait races (and so the run) are never delayed.</summary>
+        public readonly TrialQueue abilityTrials = new TrialQueue();
+        /// <summary>Body forms walking with their parent's gait while their own race waits in the queue.</summary>
+        public int GaitsPending { get { int n = 0; foreach (var f in forms) if (f.gaitPending && f.alive > 0) n++; return n; } }
+
+        float Rand(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
+
+        public int FormsAlive { get { int n = 0; foreach (var f in forms) if (f.alive > 0) n++; return n; } }
+
+        /// <summary>Called once a year: some living forms race again to see if a better walk exists for the same body.</summary>
+        public void RecordYear()
+        {
+            popHistory.Add(creatures.Count);
+            RecordSpeciesYear();
+            PruneKillTimes();
+            speciesHistory.Add(SpeciesAlive);
+            var s = _sim.settings;
+            for (int i = 0; i < forms.Count; i++)
+            {
+                var f = forms[i];
+                if (f.alive <= 0 || f.gaitPending || _rng.NextDouble() >= s.gaitRelearnChance || f.Exact) continue;
+                var form = f;
+                // A re-race deliberately looks for a better walk, so it never takes a cached result; it runs in the background.
+                trials.Enqueue(new GaitTrial(form, GaitLab.Challengers(form.gait?.genome, form.GaitJoints, _rng), "re-race", false, (res, cached) =>
+                {
+                    var rec = Apply(form, res, true, "re-race");
+                    if (rec != null && rec.changed)
+                    {
+                        gaitImprovements++;
+                        _sim.Log($"Creature form {form.name} re-raced and {rec.Summary()} ({rec.speedPerDay:0.0} m/day). Its walking animation changed.");
+                    }
+                }));
+            }
+        }
+
+        /// <summary>
+        /// Takes a race's winner as the form's walk. With a baseline (variant 1 = the walk it already had or inherited),
+        /// the animation only changes if another variant went further.
+        /// </summary>
+        GaitRaceRecord Apply(CreatureForm f, RaceResult res, bool hasBaseline, string reason)
+        {
+            if (res == null || res.winner == null) return null;
+            var old = f.gait;
+            var rec = new GaitRaceRecord
+            {
+                year = _sim.Years, form = f, reason = reason, distances = res.distances, notes = res.notes, winner = res.winnerIndex,
+                oldDistance = old != null ? old.raceDistance : float.NaN, newDistance = res.winner.raceDistance,
+                changed = !hasBaseline || res.winnerIndex != 0,
+            };
+            if (reason == "re-race" && !rec.changed && old != null)
+                old.races++;   // same body, same walk won: keep the saved animation
+            else
+            {
+                // A new body re-records even the inherited walk, because it moves differently in this body.
+                res.winner.races = (old?.races ?? 0) + 1;
+                res.winner.improvements = (old?.improvements ?? 0) + (hasBaseline && rec.changed ? 1 : 0);
+                f.gait = res.winner;
+            }
+            rec.speedPerDay = f.SpeedPerDay(_sim.settings.crawlSecondsPerDay);
+            f.gaitHistory.Add($"Year {rec.year:0}: {reason}: {rec.Summary()}");
+            races.Add(rec);
+            OnRace?.Invoke(rec);
+            return rec;
+        }
+
+        /// <summary>Year the next group of founders arrives after a die-out (-1 = none scheduled).</summary>
+        public float returnYear = -1f;
+        /// <summary>How many times founders arrived again after a die-out.</summary>
+        public int arrivals;
+
+        /// <summary>A group of founders arrives at random dry spots, well fed.</summary>
+        void Arrive(int count, string what)
+        {
+            var s = _sim.settings;
+            float e = _sim.world.extent * 0.45f;
+            for (int i = 0; i < count; i++)
+            {
+                var p = new Vector2(Rand(-e, e), Rand(-e, e));
+                for (int tries = 0; tries < 20 && _sim.world.CellOf(p) >= 0 && _sim.world.openWater[_sim.world.CellOf(p)]; tries++)
+                    p = new Vector2(Rand(-e, e), Rand(-e, e));
+                var newcomer = Spawn(p, founder.body.cost * 0.6f, founder);
+                CreatureHistory.Add(newcomer, LifeEvent.Arrived, _sim.Day);
+            }
+            var b = founder.body;
+            _sim.Log($"{what} {count} creatures arrived. Each has {founder.Joints} joint(s), {b.mass:0} kg " +
+                     $"(gut {b.gutStats.mass:0}, muscle {b.muscleStats.mass:0}, skin {b.skinStats.mass:0}) and walks the way that won its gait race: " +
+                     $"{founder.gait?.raceDistance:0.00} m in 10 s = {founder.SpeedPerDay(s.crawlSecondsPerDay):0.0} m/day.");
+        }
+
+        public void Update(float days)
+        {
+            var s = _sim.settings;
+            // Background trials: a few physics steps per simulated day. In play mode never more than a few milliseconds
+            // per frame (so it never stutters); headless runs only use the step budget, so their results are repeatable.
+            if (trials.Pending > 0)
+            {
+                long tTrials = SimProfiler.Start();
+                double ms = Application.isPlaying ? System.Math.Max(0.0, s.trialMsPerFrame - trials.MsThisFrame) : double.MaxValue;
+                if (ms > 0.0) trials.Pump(Mathf.Max(1, Mathf.RoundToInt(s.trialStepsPerDay * days)), ms);
+                SimProfiler.Stop(SimProfiler.Section.Trials, tTrials);
+            }
+            // Ability cards get what is left of the trial time (and the same step budget in headless runs).
+            if (s.abilityCards && abilityTrials.Pending > 0)
+            {
+                long tCards = SimProfiler.Start();
+                double ms = Application.isPlaying ? System.Math.Max(0.0, s.trialMsPerFrame - trials.MsThisFrame - abilityTrials.MsThisFrame) : double.MaxValue;
+                if (ms > 0.0) abilityTrials.Pump(Mathf.Max(1, Mathf.RoundToInt(s.trialStepsPerDay * days)), ms);
+                SimProfiler.Stop(SimProfiler.Section.Trials, tCards);
+            }
+            if (!arrived)
+            {
+                if (_sim.Years < s.creatureArrivalYear || _sim.trees.Count < s.creatureArrivalMinTrees) return;
+                arrived = true;
+                Arrive(s.initialCreatures, "The first");
+            }
+            else if (creatures.Count == 0 && s.creatureReturnYears > 0f)
+            {
+                // Died out: after a while, a new group wanders in from outside the map (the original founders' kind).
+                if (returnYear < 0f) returnYear = _sim.Years + s.creatureReturnYears;
+                else if (_sim.Years >= returnYear && _sim.trees.Count >= s.creatureArrivalMinTrees)
+                {
+                    returnYear = -1f;
+                    arrivals++;
+                    Arrive(s.initialCreatures, "After the creatures died out, a new group of");
+                }
+            }
+
+            try
+            {
+                BuildGrid(days);
+                long tTick = SimProfiler.Start();
+                for (int i = 0; i < creatures.Count; i++) Tick(creatures[i], days);
+                SimProfiler.Stop(SimProfiler.Section.CreatureTicks, tTick);
+            }
+            finally { EndGrid(); }   // removing the dead below shifts the indices
+            RemoveDead();
+        }
+
+
+        /// <summary>Takes the dead out of the population: carcasses, the killer's meal, death counts.</summary>
+        /// <summary>Fights, deaths and births for the views (roadmap steps 123-125; particles and sound were removed 2026-12-03).</summary>
+        public readonly FxLog fx = new FxLog();
+
+        public void RemoveDead()
+        {
+            for (int i = creatures.Count - 1; i >= 0; i--)
+            {
+                var c = creatures[i];
+                if (!c.dead) continue;
+                creatures.RemoveAt(i);
+                c.form.alive--;
+                var csp = SpeciesOf(c.form);
+                if (csp != null) csp.alive--;
+                c.deathCause ??= "Unknown";
+                CreatureHistory.Add(c, LifeEvent.Died, _sim.Day, c.killedBy, 0f, c.deathCause);
+                fx.Add(FxKind.Death, c, _sim.Day, 0f, c.deathCause);
+                var carcass = c.eatenWhole ? null : Rot(c);
+                if (c.insideOf != null) c.insideOf.gut.RemoveAll(g => g.body == c);
+                foreach (var g in c.gut) if (!g.body.dead) { g.body.insideOf = null; g.body.pos = c.pos; g.body.state = CreatureState.Idle; }
+                c.gut.Clear();
+                // A kill: the winner eats it (roadmap step 83).
+                var k = c.killedBy;
+                if (carcass != null && k != null && !k.dead)
+                {
+                    k.aim = Target.Of(carcass); k.activity = CreatureActivity.Eat;
+                    k.state = CreatureState.Acting; k.eatTimer = 0f; k.decisionTimer = _sim.settings.brainDecisionDays;
+                }
+                if (c.deathCause == "OldAge") oldAge++;
+                else if (c.deathCause == "Cold") froze++;
+                else if (c.deathCause == "Heat") overheated++;
+                else if (c.deathCause.StartsWith("Killed")) killed++;
+                else if (c.deathCause == "Poisoned") poisoned++;
+                else if (c.deathCause == "Thorns") thorned++;
+                else if (c.deathCause == "Suffocated") suffocated++;
+                else if (c.deathCause.StartsWith("Malnutrition"))
+                {
+                    malnourished++;
+                    if (c.shortage >= 0) malnutritionDeaths[c.shortage]++;
+                }
+                else starved++;
+                if (c.form.alive == 0 && creatures.Count > 0) _sim.Log($"Creature form {c.form.name} died out.");
+                if (creatures.Count == 0) _sim.Log($"The creatures died out (last one: {c.deathCause}).");
+            }
+        }
+
+        /// <summary>A creature with this id, alive (null if it is dead or unknown).</summary>
+        public Creature Find(int id)
+        {
+            if (id < 0) return null;
+            foreach (var c in creatures) if (c.id == id) return c;
+            return null;
+        }
+
+        /// <param name="storeFill">How full the nutrient stores start (founders arrive well fed; babies get part from the parent).</param>
+        Creature Spawn(Vector2 pos, float energy, CreatureForm form, float storeFill = 1f)
+        {
+            var c = new Creature { id = _nextId++, form = form, pos = pos, heading = Rand(0f, 360f), energy = energy, state = CreatureState.Idle, bornDay = _sim.Day };
+            EnsureReserves(form);
+            c.stores = new float[CreatureNutrition.Count];
+            for (int i = 0; i < c.stores.Length; i++) c.stores[i] = form.storeCapacity[i] * storeFill;
+            creatures.Add(c);
+            c.slot = creatures.Count - 1;
+            form.alive++;
+            form.totalBorn++;
+            born++;
+            var sp = SpeciesOf(form);
+            if (sp != null) { sp.totalBorn++; sp.alive++; if (sp.Extinct) sp.extinctYear = -1f; }
+            return c;
+        }
+
+        void EnsureReserves(CreatureForm form)
+        {
+            if (form.storeCapacity == null) form.SetReserves(_sim.settings.nutrientReserveDays, _sim.settings.waterReserveDays);
+        }
+
+        /// <summary>
+        /// The tissues use up their daily nutrients; burning food releases some water. Fat can be made from energy.
+        /// Any other store that runs dry costs health every day it stays empty. Returns the health lost.
+        /// </summary>
+        float UseNutrients(Creature c, float days)
+        {
+            var s = _sim.settings;
+            var f = c.form;
+            EnsureReserves(f);
+            float worst = 0f;
+            int worstI = -1;
+            for (int i = 0; i < CreatureNutrition.Count; i++)
+            {
+                float daily = f.dailyNeeds[i] * c.growth;   // a young, small body needs less
+                if (daily <= 0f) continue;
+                if (i == CreatureNutrition.OxygenIndex)
+                {
+                    // Breathing (step 171): what it takes in where it is, against what its upkeep burns.
+                    float supply = Breathing.Supply(c, _sim.world);
+                    c.stores[i] += daily * days * supply;
+                    c.stores[i] -= daily * days;
+                    _sim.world.oxygenUsed += daily * days;
+                    if (c.stores[i] >= 0f) { c.stores[i] = Mathf.Min(c.stores[i], f.storeCapacity[i]); continue; }
+                    c.suffocation += -c.stores[i] / daily / Breathing.SuffocationDays;
+                    c.stores[i] = 0f;
+                    continue;
+                }
+                if (i == CreatureNutrition.WaterIndex)
+                {
+                    c.stores[i] += f.body.energyUpkeep * c.growth * days * CreatureNutrition.MetabolicWaterPerEnergy;
+                    c.stores[i] += Drink(c, days) * f.absorption[i];
+                }
+                c.stores[i] -= daily * days;
+                if (c.stores[i] >= 0f) { c.stores[i] = Mathf.Min(c.stores[i], f.storeCapacity[i]); continue; }
+
+                float shortDays = -c.stores[i] / daily;   // days of need that went unmet this step
+                c.stores[i] = 0f;
+                if (shortDays > worst) { worst = shortDays; worstI = i; }
+            }
+            if (worstI >= 0)
+            {
+                if (c.shortage != worstI) c.shortageDays = 0f;
+                c.shortage = worstI;
+                c.shortageDays += days;
+                return worst / Mathf.Max(0.1f, s.malnutritionDays);
+            }
+            c.shortage = -1;
+            c.shortageDays = 0f;
+            return 0f;
+        }
+
+        /// <summary>kg of water drunk from the ground under the creature: most on the wettest soil, none on the driest.</summary>
+        float Drink(Creature c, float days)
+        {
+            var s = _sim.settings;
+            var w = _sim.world;
+            int cell = w.CellOf(c.pos);
+            if (cell < 0 || s.creatureDrinkPerDay <= 0f) return 0f;
+            // At the edge of a pond, river or the sea it drinks properly; elsewhere it laps up what the ground holds.
+            float wet = NearWater(c.pos) ? s.openWaterDrinkMultiplier : Mathf.Max(s.creatureDewFraction, Mathf.InverseLerp(s.waterRange.x, s.waterRange.y, w.water[cell]));
+            float missing = Mathf.Max(0f, c.form.storeCapacity[CreatureNutrition.WaterIndex] - c.stores[CreatureNutrition.WaterIndex]);
+            // With brains, a creature that chose to drink drinks twice as fast; others lap up half as much as they pass.
+            float effort = !s.creatureBrains ? 1f : DrinkingNow(c) ? 2f : 0.5f;
+            float kg = Mathf.Min(missing, s.creatureDrinkPerDay * wet * effort * days);
+            waterKgDrunk += kg;
+            return kg;
+        }
+
+        bool StoresAtLeast(Creature c, float fraction)
+        {
+            if (c.stores == null || c.form.storeCapacity == null) return true;
+            for (int i = 0; i < c.stores.Length; i++)
+                if (c.form.dailyNeeds[i] > 0f && c.stores[i] < c.form.storeCapacity[i] * fraction) return false;
+            return true;
+        }
+
+        /// <summary>A mutated body: a new form, which gets its own 10-second gait race before it can walk.</summary>
+        CreatureForm NewForm(CreatureForm parent)
+        {
+            if (parent.Exact)
+            {
+                // An exact body mutates as a body graph (one of the body model's mutations), and its brain as always.
+                var g = Body.BodyMutator.Mutate(parent.graph, _rng, out string what) ?? parent.graph;
+                var brain = parent.brain.Clone();
+                var s = _sim.settings;
+                string m = what ?? "no change";
+                if (s.creatureBrains) m += "; " + brain.Mutate(_rng, s.brainMutationStrength, s.brainNeuronMutationChance, s.brainMaxNeurons);
+                return RegisterForm(CreatureForm.FromGraph(g, brain), parent, m);
+            }
+            var f = parent.CloneDNA();
+            // Behaviour evolves with the body: the brain mutates too.
+            string mutation = MutateDNA(f);
+            return RegisterForm(f, parent, mutation);
+        }
+
+        // ---------------- Wounds and fights (the resolver is used by attacks between creatures in a later phase) ----------------
+
+        /// <summary>Damaged parts mend a little each day, paid for with energy and protein; without them, healing waits.</summary>
+        void HealWounds(Creature c, float days)
+        {
+            var s = _sim.settings;
+            var f = c.form;
+            if (c.wounds.Length != f.damage.parts.Length) { c.wounds = null; c.fx = Wounds.Effects.None; return; }
+            float affordable = float.MaxValue;
+            if (s.healEnergyPerHp > 0f) affordable = Mathf.Min(affordable, Mathf.Max(0f, c.energy) / s.healEnergyPerHp);
+            // Healing builds new cells from nitrogen (2026-12-07: protein is kept for strong muscle, so plant eaters still heal).
+            if (s.healNitrogenPerHp > 0f && c.stores != null)
+                affordable = Mathf.Min(affordable, Mathf.Max(0f, c.stores[CreatureNutrition.NitrogenIndex]) / s.healNitrogenPerHp);
+            float healed = Wounds.Heal(f.damage, c.wounds, s.healFractionPerDay, days, affordable);
+            if (healed > 0f)
+            {
+                c.energy -= healed * s.healEnergyPerHp;
+                if (c.stores != null) c.stores[CreatureNutrition.NitrogenIndex] -= healed * s.healNitrogenPerHp;
+                hpHealed += healed;
+            }
+            if (!Wounds.Any(c.wounds)) { c.wounds = null; c.fx = Wounds.Effects.None; }
+            else c.fx = Wounds.Of(f.body, f.damage, c.wounds);
+        }
+
+        /// <summary>The creature's wounds as a fighter (its own damage array, so the fight's damage stays on it).</summary>
+        public Combatant AsCombatant(Creature c)
+        {
+            if (c.wounds == null || c.wounds.Length != c.form.damage.parts.Length) c.wounds = new float[c.form.damage.parts.Length];
+            return new Combatant(c.form, c.wounds, $"{c.form.name}#{c.id}") { strength = Strength(c), toughness = Toughness(c) };
+        }
+
+        /// <summary>Fights two creatures to the end with the combat resolver; the loser dies (and becomes a carcass), the winner keeps its wounds.</summary>
+        public FightResult Fight(Creature a, Creature b, bool log = false)
+        {
+            var ca = AsCombatant(a); var cb = AsCombatant(b);
+            var res = Combat.Resolve(ca, cb, _rng, 30f, log);
+            fights++;
+            fx.Add(FxKind.Fight, a, _sim.Day, res.seconds);
+            fx.Add(FxKind.Fight, b, _sim.Day, res.seconds);
+            foreach (var (c, k) in new[] { (a, ca), (b, cb) })
+            {
+                AfterWounds(c);
+                if (k.Dead && !c.dead) { c.dead = true; c.deathCause = $"Killed ({k.deathCause})"; c.killedBy = c == a ? b : a; }
+            }
+            // Each remembers the other's line (2026-12-07); a kill is seen by the victim's relatives nearby.
+            Remember(a, b.form, MemoryPerHurt); Remember(b, a.form, MemoryPerHurt);
+            if (a.dead && !b.dead) WitnessKill(a, b);
+            if (b.dead && !a.dead) WitnessKill(b, a);
+            CreatureHistory.Add(a, !a.dead && b.dead ? LifeEvent.WonFight : LifeEvent.Fought, _sim.Day, b);
+            CreatureHistory.Add(b, !b.dead && a.dead ? LifeEvent.WonFight : LifeEvent.Fought, _sim.Day, a);
+            return res;
+        }
+
+        /// <summary>Applies one hit to a creature (e.g. from a hazard or a test). Returns what happened.</summary>
+        public string Hurt(Creature c, float damage, DamageType type)
+        {
+            var k = AsCombatant(c);
+            string what = Combat.Hit(k, damage, type, _rng);
+            AfterWounds(c);
+            if (k.Dead && !c.dead) { c.dead = true; c.deathCause = $"Killed ({k.deathCause})"; }
+            return what;
+        }
+
+        static void AfterWounds(Creature c)
+        {
+            if (!Wounds.Any(c.wounds)) { c.wounds = null; c.fx = Wounds.Effects.None; }
+            else c.fx = Wounds.Of(c.form.body, c.form.damage, c.wounds);
+        }
+
+        /// <summary>Nutrients from <paramref name="kg"/> of food go into the stores, as far as the gut can take them in and the body can hold them.</summary>
+        static void Absorb(Creature c, float[] food, float kg)
+        {
+            if (food == null || c.stores == null) return;
+            var f = c.form;
+            for (int i = 0; i < food.Length; i++)
+                c.stores[i] = Mathf.Min(f.storeCapacity[i], c.stores[i] + kg * food[i] * f.absorption[i]);
+        }
+
+        /// <summary>How far it finds trees and water: sensed range scaled by its eyes (1 for the default eyes).</summary>
+        float SenseRange(CreatureBody body) => BaseSenseRange(body) * body.sight;
+
+        /// <summary>How far it smells fruit and carcasses: the gut's chemical senses scaled by its nose.</summary>
+        float SmellRange(CreatureBody body) => BaseSenseRange(body) * body.smell;
+
+        /// <summary>Range from the gut's smell and chemical senses, before eyes (trees, water) or nose (fruit, carcasses).</summary>
+        float BaseSenseRange(CreatureBody body) =>
+            _sim.settings.creatureSenseRange * (0.5f + body.gut.GetSense(Sense.Smell) + 0.5f * body.gut.GetSense(Sense.Chemical));
+
+        // ---------------- Senses and behaviour towards other creatures (Phase 7) ----------------
+
+        /// <summary>Puts a creature of a given form into the world (registering the form if it's new). For tests, tools and later phases.</summary>
+        public Creature Introduce(CreatureForm form, Vector2 pos, float energyFraction = 0.6f)
+        {
+            if (!forms.Contains(form))
+            {
+                form.id = _nextFormId++;
+                form.name ??= "C" + form.id;
+                form.bornYear = _sim.Years;
+                form.gait ??= founder.gait;
+                form.attacks ??= AttackProfile.Estimate(form.body);
+                forms.Add(form);
+                AssignSpecies(form);
+                QueueAbilityCard(form);
+            }
+            return Spawn(pos, form.body.cost * energyFraction, form);
+        }
+
+        /// <summary>
+        /// Puts creatures the player made (designer or seed string, roadmap steps 115 and 118) into the world around a point.
+        /// A new form joins the population and its species; if it hasn't run its trials yet, its gait race and attack trial
+        /// are queued (it walks like the founder meanwhile). Placing creatures before the first ones arrive counts as their arrival.
+        /// </summary>
+        /// <param name="ownSpecies">Designer tool 3: always a species of its own (a new family, or a new branch of its parent's).</param>
+        public List<Creature> Place(CreatureForm form, Vector2 pos, int count, bool trialsDone, bool ownSpecies = false)
+        {
+            if (!forms.Contains(form))
+            {
+                form.id = _nextFormId++;
+                form.name ??= "C" + form.id;
+                form.bornYear = _sim.Years;
+                forms.Add(form);
+                AssignSpecies(form, null, ownSpecies);
+                var rng = new System.Random(_attackSeed ^ (form.id * 7907));   // its own random numbers: placing never shifts the rest of the run
+                if (form.Exact) form.gait ??= founder.gait;   // an exact body moves by its ability card: no gait race
+                else if (trialsDone && form.gait != null)
+                    trials.Store(GaitTrial.KindName, GaitTrial.BodyKey(form.body), new RaceResult { winner = form.gait, distances = form.gait.variantDistances });
+                else
+                {
+                    form.gait ??= founder.gait;
+                    form.gaitPending = true;
+                    var f = form;
+                    trials.Enqueue(new GaitTrial(f, GaitLab.FreshVariants(f.GaitJoints, rng), "player design", true, (res, cached) =>
+                    {
+                        f.gaitPending = false;
+                        Apply(f, res, false, cached ? "same body as before" : "player design");
+                    }));
+                }
+                if (!trialsDone || form.attacks == null) QueueAttackTrial(form, false);
+                QueueAbilityCard(form);
+            }
+            var placed = new List<Creature>();
+            var w = _sim.world;
+            float step = 0.8f * Mathf.Max(0.5f, form.plan.length);
+            for (int k = 0; placed.Count < count && creatures.Count < _sim.settings.maxCreatures && k < count * 40; k++)
+            {
+                // A sunflower spiral out from the spot, skipping water, ice and the world's edge.
+                float a = k * 2.39996f, d = step * Mathf.Sqrt(k);
+                var p = pos + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                if (!w.InBounds(p)) continue;
+                int cell = w.CellOf(p);
+                if (cell < 0 || w.blocked[cell]) continue;
+                var c = Spawn(p, form.body.cost * 0.6f, form);
+                CreatureHistory.Add(c, LifeEvent.Placed, _sim.Day);
+                placed.Add(c);
+            }
+            if (!arrived && placed.Count > 0) arrived = true;
+            if (placed.Count > 0)
+                _sim.Log($"The player placed {placed.Count} creatures of form {form.name} ({SpeciesOf(form)?.name}) at ({pos.x:0}, {pos.y:0}).");
+            return placed;
+        }
+
+        /// <summary>Makes a creature look around and decide right now.</summary>
+        public void DecideNow(Creature c) => Decide(c);
+
+        /// <summary>A form's senses: worked out on first use; its looking trial (in the background) then refines how far it sees.</summary>
+        public SenseProfile SensesOf(CreatureForm f)
+        {
+            if (f.senses != null) return f.senses;
+            var b = f.body;
+            f.senses = SenseProfile.Compute(b, _sim.settings.creatureSenseRange, BaseSenseRange(b));
+            if (_sim.settings.attackTrials && !f.lookPending)
+            {
+                f.lookPending = true;
+                trials.Enqueue(new LookTrial(f, _attackSeed ^ (f.id * 104729), (res, cached) =>
+                {
+                    f.lookPending = false;
+                    if (res != null) f.senses = SenseProfile.Compute(f.body, _sim.settings.creatureSenseRange, BaseSenseRange(f.body), res);
+                }), true);
+            }
+            return f.senses;
+        }
+
+        /// <summary>Mutations apart (through the family tree) within which two forms count as the same kind.</summary>
+        public const int KinGenerations = 6;
+        readonly Dictionary<long, bool> _related = new Dictionary<long, bool>();
+
+        /// <summary>
+        /// Whether two forms are close relatives (a common ancestor within <see cref="KinGenerations"/> mutations in all):
+        /// they recognise each other as their own kind, never as threats or prey, and herd together.
+        /// </summary>
+        public bool Related(CreatureForm a, CreatureForm b)
+        {
+            if (a == b) return true;
+            long key = a.id < b.id ? ((long)a.id << 32) | (uint)b.id : ((long)b.id << 32) | (uint)a.id;
+            if (_related.TryGetValue(key, out bool r)) return r;
+            var depth = new Dictionary<CreatureForm, int>();
+            int d = 0;
+            for (var x = a; x != null && d <= KinGenerations; x = x.parent, d++) depth[x] = d;
+            r = false;
+            d = 0;
+            for (var y = b; y != null && d <= KinGenerations; y = y.parent, d++)
+                if (depth.TryGetValue(y, out int da) && da + d <= KinGenerations) { r = true; break; }
+            _related[key] = r;
+            return r;
+        }
+
+        /// <summary>
+        /// How far away a creature can be seen, compared to one without camouflage: 1 - 0.7 x camouflage. With skin colour on
+        /// (roadmap step 122), the camouflage works fully only when the skin matches the ground it stands on, and a quarter as
+        /// well when it clashes (a dark coat on snow).
+        /// </summary>
+        public float Hidden(Creature o)
+        {
+            var p = o.form.body.plan;
+            if (!_sim.settings.skinColour || p.camouflage <= 0f) return 1f - 0.7f * p.camouflage;
+            return 1f - 0.7f * p.camouflage * (0.25f + 0.75f * SkinMatch(o));
+        }
+
+        /// <summary>How well a creature's skin matches the ground under it (1 = the same colour).</summary>
+        public float SkinMatch(Creature o)
+        {
+            var w = _sim.world;
+            int cell = w.CellOf(o.pos);
+            if (cell < 0) return 1f;
+            return GroundLook.Match(o.form.body.plan.SkinColor, w.GroundTone(cell, _sim.Day));
+        }
+
+        /// <summary>How empty a nutrient store is, 0 (full) .. 1 (empty). 0 when nutrition is off.</summary>
+        float Need(Creature c, Organism.Nutrient n)
+        {
+            if (c.stores == null || c.form.storeCapacity == null || !_sim.settings.creatureNutrition) return 0f;
+            int i = CreatureNutrition.IndexOf(n);
+            return i < 0 ? 0f : 1f - Mathf.Clamp01(c.stores[i] / c.form.storeCapacity[i]);
+        }
+
+        /// <summary>0 (driest soil in the world) .. 1 (wettest).</summary>
+        float Wetness(Vector2 p)
+        {
+            var w = _sim.world;
+            int cell = w.CellOf(p);
+            if (cell < 0) return 0f;
+            if (w.waterDistance[cell] <= w.cellSize * 1.5f) return 1f;
+            return Mathf.InverseLerp(_sim.settings.waterRange.x, _sim.settings.waterRange.y, w.water[cell]);
+        }
+
+        /// <summary>The direction (of 8, a few metres out) where the ground is wettest.</summary>
+        float WetterHeading(Creature c)
+        {
+            // Open water it can smell: walk straight to the nearest.
+            var w = _sim.world;
+            int cell = w.CellOf(c.pos);
+            if (cell >= 0 && w.waterDistance[cell] <= SenseRange(c.form.body) * c.fx.sight) return w.HeadingToWater(c.pos, c.heading);
+            float best = c.heading, bestWet = -1f;
+            float d = Mathf.Max(3f, c.form.body.plan.length * 2f);
+            for (int k = 0; k < 8; k++)
+            {
+                float h = k * 45f + Rand(-15f, 15f);
+                float wet = Wetness(c.pos + Dir(h) * d);
+                if (wet > bestWet) { bestWet = wet; best = h; }
+            }
+            return best;
+        }
+
+        /// <summary>True at the edge of open water (a pond, river or the sea), where it can drink properly.</summary>
+        bool NearWater(Vector2 p)
+        {
+            var w = _sim.world;
+            int cell = w.CellOf(p);
+            return cell >= 0 && w.waterDistance[cell] <= w.cellSize * 1.5f;
+        }
+
+        /// <summary>
+        /// Body temperature = air + the heat its own metabolism keeps in (big, well-insulated bodies run warmer).
+        /// Outside its comfortable range (colder than <see cref="SimSettings.creatureColdLimit"/> or hotter than
+        /// <see cref="SimSettings.creatureHeatLimit"/>) it takes no damage (2026-12-07): it loses energy instead, faster and
+        /// faster the further out it is. Each <see cref="SimSettings.creatureTemperatureCostDegrees"/> degrees out costs its own
+        /// upkeep again, growing with the square (x + x²): 1 step out costs 2× its upkeep extra, 2 steps 6×, 3 steps 12×.
+        /// Running out of energy is what kills it. <paramref name="cold"/> / <paramref name="heat"/>: the energy lost this step.
+        /// </summary>
+        /// <summary>Most energy a day, × its upkeep, whose heat warms a cold body (more is still spent, but lost).</summary>
+        const float MaxShiver = 1.5f;
+
+        void Thermoregulate(Creature c, float days, out float cold, out float heat)
+        {
+            var s = _sim.settings;
+            var w = _sim.world;
+            var f = c.form;
+            cold = heat = 0f;
+            int cell = w.CellOf(c.pos);
+            float air = InCave(c) ? w.TemperatureAt(Pos3(c), _sim.Day) : cell >= 0 ? w.Temperature(cell, _sim.Day) : s.flatWorldTemperature;   // a cave keeps its year-round mean
+            float warmth = f.Warmth(s);
+            float body = air + warmth;
+            float below = s.creatureColdLimit - body, above = body - s.creatureHeatLimit;
+            float outside = Mathf.Max(below, above);
+            if (outside > 0f)
+            {
+                float x = outside / Mathf.Max(0.1f, s.creatureTemperatureCostDegrees);
+                float lost = f.body.energyUpkeep * c.growth * (x + x * x) * days;
+                c.energy -= lost;
+                if (below > 0f)
+                {
+                    cold = lost;
+                    // The energy it burns against the cold warms it (as shivering did), up to MaxShiver × its upkeep a day:
+                    // just outside the range it feels fine, far outside it still feels cold (what its brain reads as warmth).
+                    float perEnergy = warmth / Mathf.Max(1e-3f, f.body.energyUpkeep);
+                    body = Mathf.Min(s.creatureColdLimit, body + Mathf.Min(lost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
+                }
+                else heat = lost;
+            }
+            c.bodyTemperature = body;
+        }
+
+        /// <summary>A dead creature becomes a carcass where it lies; as it rots its body's and stores' nutrients return to the ground.</summary>
+        Carcass Rot(Creature c)
+        {
+            var content = c.form.soilContent;
+            if (content == null) return null;
+            var kg = (float[])content.Clone();
+            for (int k = 0; k < kg.Length; k++) kg[k] *= c.growth;
+            if (c.stores != null)
+                for (int k = 0; k < kg.Length; k++)
+                {
+                    int i = System.Array.IndexOf(CreatureNutrition.Tracked, Sim.TreeSoil.Nutrients[k]);
+                    if (i >= 0) kg[k] += Mathf.Max(0f, c.stores[i]);
+                }
+            return _sim.CreatureDied(c, kg);   // a carcass first (meat for others), rotting into the ground over the next weeks
+        }
+
+        // ---------- Carcasses and the diet ----------
+
+
+        /// <summary>Counts what it ate, for itself and for its form (the HUD's diet breakdown).</summary>
+        static void Ate(Creature c, FoodKind kind, float kg)
+        {
+            c.dietKg[(int)kind] += kg;
+            c.form.dietKg[(int)kind] += kg;
+        }
+
+        /// <summary>How much less tempting a defended tree is (an instinct: poisonous leaves, thorny bark).</summary>
+        static float Defended(SimTree t, bool leaves)
+        {
+            var g = t.variant?.dna?.genome;
+            if (g == null) return 1f;
+            return 1f - 0.6f * (leaves ? g.leafToxin : g.thorns);
+        }
+
+        /// <summary>Poisonous food sickens the eater (less with a poison-resistant gut). Returns the health lost.</summary>
+        float Poison(Creature c, float toxin, float kg)
+        {
+            if (toxin <= 0f || kg <= 0f) return 0f;
+            float loss = _sim.settings.poisonPerKg * toxin * kg * (1f - Mathf.Clamp01(c.form.gut.chemicalResistance.poison));
+            c.health -= loss;
+            if (c.health <= 0f && !c.dead) { c.health = 0f; c.dead = true; c.deathCause = "Poisoned"; }
+            return loss;
+        }
+
+        /// <summary>Thorns wound the mouth of a creature biting bark (a harder mouth suffers less).</summary>
+        void Thorns(Creature c, float thorns, float kg)
+        {
+            if (thorns <= 0f || kg <= 0f || c.dead) return;
+            var p = c.form.damage;
+            if (c.wounds == null || c.wounds.Length != p.parts.Length) c.wounds = new float[p.parts.Length];
+            float dmg = _sim.settings.thornDamagePerKg * thorns * kg * Mathf.Clamp(3f / Mathf.Max(0.1f, c.form.body.mouthHardness), 0.3f, 2f);
+            c.wounds[p.segments - 1] += dmg;
+            thornDamage += dmg;
+            AfterWounds(c);
+            string fatal = Wounds.Fatal(p, c.wounds);
+            if (fatal != null) { c.dead = true; c.deathCause = "Thorns"; }
+        }
+
+        /// <summary>
+        /// How far it smells food (carcasses, bodies): as far as it can smell, but no further than it can crawl in about 10 days
+        /// (creatures crawl only a metre or two a day; a long trip to food that may be gone on arrival is a waste of a life).
+        /// </summary>
+        float SmellReach(Creature c) =>
+            Mathf.Min(SmellRange(c.form.body) * c.fx.smell, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * c.fx.speed * 10f));
+
+        static readonly float[] SteerAngles = { 35f, -35f, 70f, -70f, 105f, -105f };
+
+        static Vector2 Rotate(Vector2 v, float degrees)
+        {
+            float a = -degrees * Mathf.Deg2Rad;   // positive = clockwise, like headings
+            float cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+            return new Vector2(v.x * cs - v.y * sn, v.x * sn + v.y * cs);
+        }
+
+        static Vector2 Dir(float headingDeg)
+        {
+            float a = headingDeg * Mathf.Deg2Rad;
+            return new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+        }
+    }
+}

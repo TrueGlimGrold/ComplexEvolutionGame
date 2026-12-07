@@ -1,0 +1,1902 @@
+{
+    "tissues": [
+        {
+            "name": "Gut",
+            "type": 11,
+            "density": 1040.0,
+            "hardness": 3.0,
+            "toughness": 2.0,
+            "surfaceAreaMultiplier": 3.0,
+            "absorption": [
+                {
+                    "nutrient": 10,
+                    "rate": 0.6000000238418579
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 0.30000001192092898
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.5
+                }
+            ],
+            "neutralization": 1.0,
+            "chemicalResistance": {
+                "acid": 0.699999988079071,
+                "alkali": 0.30000001192092898,
+                "poison": 0.30000001192092898,
+                "salt": 0.30000001192092898,
+                "oxidizer": 0.30000001192092898
+            },
+            "elasticity": 0.30000001192092898,
+            "tensileStrength": 0.5,
+            "grip": 0.10000000149011612,
+            "sensory": [
+                {
+                    "sense": 5,
+                    "strength": 0.6000000238418579
+                },
+                {
+                    "sense": 8,
+                    "strength": 0.4000000059604645
+                }
+            ],
+            "lifespanDays": 400.0,
+            "regenerationRate": 0.05000000074505806,
+            "thermalConductivity": 0.5,
+            "insulation": 0.0,
+            "buoyancy": 0.0,
+            "slickness": 0.0,
+            "elasticStorage": 0.0,
+            "contractility": 0.0,
+            "waterBreathing": 0.0,
+            "metabolicMaintenance": [
+                {
+                    "nutrient": 10,
+                    "rate": 0.03987661749124527
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.036983054131269458
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 4.5000000170603019e-8
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.0002249999815830961
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.000020999998014303856
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.0001475999888498336
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.000024662398573127575
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 0.00000960000033956021
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 0.0000037440001960931114
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.0000027600001430982958
+                }
+            ],
+            "composition": [
+                {
+                    "nutrient": 10,
+                    "rate": 6.987661838531494
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.800000011920929
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 0.15000450611114503
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.28999999165534975
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.02126999758183956
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.08279999345541
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.06365599483251572
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 0.011479999870061875
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 0.0006069600349292159
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.008295999839901924
+                }
+            ],
+            "nutritionReport": "CREATURE tissue.\r\nEach trait -> its nutrient, per kg of tissue per day:\r\n- Density: Iron 0 g\r\n- Hardness: Calcium 10.8 mg\r\n- Toughness: Sulfur 2.4 mg\r\n- SurfaceArea: Water 31.48 g\r\n- Mass: Sunlight 0.0105 energy\r\n- Absorption: Potassium 147.6 mg\r\n- Neutralization: Iron 9.6 mg\r\n- Elasticity: Water 1.8 g\r\n- TensileStrength: Protein 45 µg\r\n- Sensory: Sodium 3.74 mg\r\n- Lifespan: Phosphorus 21 mg\r\n- Grip: Sulfur 360 µg\r\n- Regeneration: Nitrogen 225 mg\r\n- ChemicalResistance: Calcium 13.86 mg\r\n- ThermalConductivity: Water 3.7 g\r\n- Insulation: Sulfur 0 g\r\n- Buoyancy: Nitrogen 0 g\r\n- Slickness: Water 0 g\r\n- ElasticStorage: Protein 0 g\r\n- Contractility: Protein 0 g\r\n",
+            "metabolicHeatPerKg": 0.03987661749124527,
+            "energyUpkeepPerKg": 0.03987661749124527,
+            "waterUpkeepPerKg": 0.10158883035182953,
+            "buildCostPerKg": 6.987661838531494
+        },
+        {
+            "name": "Muscle",
+            "type": 6,
+            "density": 1060.0,
+            "hardness": 1.0,
+            "toughness": 4.0,
+            "surfaceAreaMultiplier": 1.0,
+            "absorption": [
+                {
+                    "nutrient": 13,
+                    "rate": 0.05000000074505806
+                }
+            ],
+            "neutralization": 0.20000000298023225,
+            "chemicalResistance": {
+                "acid": 0.20000000298023225,
+                "alkali": 0.20000000298023225,
+                "poison": 0.20000000298023225,
+                "salt": 0.20000000298023225,
+                "oxidizer": 0.20000000298023225
+            },
+            "elasticity": 0.4000000059604645,
+            "tensileStrength": 0.30000001192092898,
+            "grip": 0.20000000298023225,
+            "sensory": [
+                {
+                    "sense": 1,
+                    "strength": 0.20000000298023225
+                }
+            ],
+            "lifespanDays": 3000.0,
+            "regenerationRate": 0.019999999552965165,
+            "thermalConductivity": 0.44999998807907107,
+            "insulation": 0.0,
+            "buoyancy": 0.0,
+            "slickness": 0.0,
+            "elasticStorage": 0.0,
+            "contractility": 0.0,
+            "waterBreathing": 0.0,
+            "metabolicMaintenance": [
+                {
+                    "nutrient": 10,
+                    "rate": 0.020645391196012498
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.0292890015989542
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 1.620000134039401e-8
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.00003599999763537198
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.000020999998014303856
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.00007199999527074397
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.0000050399999054207
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 3.8400003177230249e-7
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 2.8800002382922687e-7
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.000011040000572393183
+                }
+            ],
+            "composition": [
+                {
+                    "nutrient": 10,
+                    "rate": 5.064538955688477
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.7200000286102295
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 0.1500016301870346
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.06319999694824219
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.02126999758183956
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.044999998062849048
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.014599999412894249
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 0.0018031999934464694
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 0.00029591997736133635
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.025684000924229623
+                }
+            ],
+            "nutritionReport": "CREATURE tissue.\r\nEach trait -> its nutrient, per kg of tissue per day:\r\n- Density: Iron 0 g\r\n- Hardness: Calcium 1.2 mg\r\n- Toughness: Sulfur 9.6 mg\r\n- SurfaceArea: Water 24.49 g\r\n- Mass: Sunlight 0.0105 energy\r\n- Absorption: Potassium 72 mg\r\n- Neutralization: Iron 384 µg\r\n- Elasticity: Water 1.8 g\r\n- TensileStrength: Protein 16.2 µg\r\n- Sensory: Sodium 288 µg\r\n- Lifespan: Phosphorus 21 mg\r\n- Grip: Sulfur 1.44 mg\r\n- Regeneration: Nitrogen 36 mg\r\n- ChemicalResistance: Calcium 3.84 mg\r\n- ThermalConductivity: Water 3 g\r\n- Insulation: Sulfur 0 g\r\n- Buoyancy: Nitrogen 0 g\r\n- Slickness: Water 0 g\r\n- ElasticStorage: Protein 0 g\r\n- Contractility: Protein 0 g\r\n",
+            "metabolicHeatPerKg": 0.020645391196012498,
+            "energyUpkeepPerKg": 0.020645391196012498,
+            "waterUpkeepPerKg": 0.08079441636800766,
+            "buildCostPerKg": 5.064538955688477
+        },
+        {
+            "name": "Skin",
+            "type": 7,
+            "density": 1100.0,
+            "hardness": 2.0,
+            "toughness": 5.0,
+            "surfaceAreaMultiplier": 1.2000000476837159,
+            "absorption": [
+                {
+                    "nutrient": 0,
+                    "rate": 0.05000000074505806
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 0.02500000037252903
+                }
+            ],
+            "neutralization": 0.10000000149011612,
+            "chemicalResistance": {
+                "acid": 0.5,
+                "alkali": 0.5,
+                "poison": 0.5,
+                "salt": 0.5,
+                "oxidizer": 0.5
+            },
+            "elasticity": 0.5,
+            "tensileStrength": 15.0,
+            "grip": 0.6000000238418579,
+            "sensory": [
+                {
+                    "sense": 1,
+                    "strength": 0.699999988079071
+                },
+                {
+                    "sense": 3,
+                    "strength": 0.4000000059604645
+                },
+                {
+                    "sense": 0,
+                    "strength": 0.20000000298023225
+                }
+            ],
+            "lifespanDays": 800.0,
+            "regenerationRate": 0.03999999910593033,
+            "thermalConductivity": 0.30000001192092898,
+            "insulation": 0.0,
+            "buoyancy": 0.0,
+            "slickness": 0.0,
+            "elasticStorage": 0.0,
+            "contractility": 0.0,
+            "waterBreathing": 0.0,
+            "metabolicMaintenance": [
+                {
+                    "nutrient": 10,
+                    "rate": 0.01396921370178461
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.01561648491770029
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 0.000020250001398380846
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.00007199999527074397
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.000010499999007151928
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.000009089999366551638
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.000014399999599845614
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 4.800000397153781e-8
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 0.000002483999878677423
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.000013979999494040385
+                }
+            ],
+            "composition": [
+                {
+                    "nutrient": 10,
+                    "rate": 5.793842792510986
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.6499999761581421
+                },
+                {
+                    "nutrient": 2,
+                    "rate": 0.1520249992609024
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.10639999061822891
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.01213499903678894
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.013544999063014984
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.03799999877810478
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 0.0014503999846056104
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 0.0004935599863529205
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.03185799717903137
+                }
+            ],
+            "nutritionReport": "CREATURE tissue.\r\nEach trait -> its nutrient, per kg of tissue per day:\r\n- Density: Iron 0 g\r\n- Hardness: Calcium 2.4 mg\r\n- Toughness: Sulfur 7.5 mg\r\n- SurfaceArea: Water 12.71 g\r\n- Mass: Sunlight 0.00525 energy\r\n- Absorption: Potassium 9.09 mg\r\n- Neutralization: Iron 48 µg\r\n- Elasticity: Water 1.41 g\r\n- TensileStrength: Protein 20.25 mg\r\n- Sensory: Sodium 2.48 mg\r\n- Lifespan: Phosphorus 10.5 mg\r\n- Grip: Sulfur 6.48 mg\r\n- Regeneration: Nitrogen 72 mg\r\n- ChemicalResistance: Calcium 12 mg\r\n- ThermalConductivity: Water 1.5 g\r\n- Insulation: Sulfur 0 g\r\n- Buoyancy: Nitrogen 0 g\r\n- Slickness: Water 0 g\r\n- ElasticStorage: Protein 0 g\r\n- Contractility: Protein 0 g\r\n",
+            "metabolicHeatPerKg": 0.01396921370178461,
+            "energyUpkeepPerKg": 0.01396921370178461,
+            "waterUpkeepPerKg": 0.04182685911655426,
+            "buildCostPerKg": 5.793842792510986
+        },
+        {
+            "name": "Bark",
+            "type": 1,
+            "density": 650.0,
+            "hardness": 4.0,
+            "toughness": 7.0,
+            "surfaceAreaMultiplier": 1.2000000476837159,
+            "absorption": [
+                {
+                    "nutrient": 0,
+                    "rate": 0.009999999776482582
+                }
+            ],
+            "neutralization": 0.20000000298023225,
+            "chemicalResistance": {
+                "acid": 0.6000000238418579,
+                "alkali": 0.5,
+                "poison": 0.699999988079071,
+                "salt": 0.5,
+                "oxidizer": 0.6000000238418579
+            },
+            "elasticity": 0.014999999664723874,
+            "tensileStrength": 80.0,
+            "grip": 0.3499999940395355,
+            "sensory": [
+                {
+                    "sense": 2,
+                    "strength": 0.5
+                },
+                {
+                    "sense": 1,
+                    "strength": 0.20000000298023225
+                }
+            ],
+            "lifespanDays": 36500.0,
+            "regenerationRate": 0.004999999888241291,
+            "thermalConductivity": 0.11999999731779099,
+            "insulation": 0.0,
+            "buoyancy": 0.0,
+            "slickness": 0.0,
+            "elasticStorage": 0.0,
+            "contractility": 0.0,
+            "waterBreathing": 0.0,
+            "metabolicMaintenance": [
+                {
+                    "nutrient": 10,
+                    "rate": 0.002346575725823641
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.008714008145034314
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.000007905000529717654
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.0000020999998469051208
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 7.199999485507647e-10
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.0000051494398576323877
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 4.048333579476093e-8
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 2.0880001727618947e-7
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.0000033809997148637196
+                }
+            ],
+            "composition": [
+                {
+                    "nutrient": 10,
+                    "rate": 5.346575736999512
+                },
+                {
+                    "nutrient": 0,
+                    "rate": 0.3499999940395355
+                },
+                {
+                    "nutrient": 5,
+                    "rate": 0.029486000537872316
+                },
+                {
+                    "nutrient": 6,
+                    "rate": 0.004826999735087156
+                },
+                {
+                    "nutrient": 7,
+                    "rate": 0.009000360034406186
+                },
+                {
+                    "nutrient": 4,
+                    "rate": 0.014873599633574486
+                },
+                {
+                    "nutrient": 13,
+                    "rate": 0.0014425074914470316
+                },
+                {
+                    "nutrient": 16,
+                    "rate": 0.00028879198362119496
+                },
+                {
+                    "nutrient": 15,
+                    "rate": 0.009600099176168442
+                }
+            ],
+            "nutritionReport": "PLANT tissue (uses nitrogen where creatures use protein).\r\nEach trait -> its nutrient, per kg of tissue per day:\r\n- Density: Iron 2.08 µg\r\n- Hardness: Calcium 1.92 mg\r\n- Toughness: Sulfur 2.94 mg\r\n- SurfaceArea: Water 8.4 g\r\n- Mass: Sunlight 0.00105 energy\r\n- Absorption: Potassium 0.72 µg\r\n- Neutralization: Iron 38.4 µg\r\n- Elasticity: Water 16.2 mg\r\n- TensileStrength: Nitrogen 7.68 mg\r\n- Sensory: Sodium 208.8 µg\r\n- Lifespan: Phosphorus 2.1 mg\r\n- Grip: Sulfur 441 µg\r\n- Regeneration: Nitrogen 225 µg\r\n- ChemicalResistance: Calcium 3.23 mg\r\n- ThermalConductivity: Water 300 mg\r\n- Insulation: Sulfur 0 g\r\n- Buoyancy: Nitrogen 0 g\r\n- Slickness: Water 0 g\r\n- ElasticStorage: Nitrogen 0 g\r\n- Contractility: Nitrogen 0 g\r\n",
+            "metabolicHeatPerKg": 0.002346575725823641,
+            "energyUpkeepPerKg": 0.002346575725823641,
+            "waterUpkeepPerKg": 0.008365372195839882,
+            "buildCostPerKg": 5.346575736999512
+        }
+    ],
+    "sections": [
+        {
+            "parent": -1,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.0
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.05833333358168602
+            },
+            "r0": 0.0010000000474974514,
+            "r1": 0.09647522121667862,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 0,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.05833333358168602
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.11666666716337204
+            },
+            "r0": 0.09647522121667862,
+            "r1": 0.12784378230571748,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 1,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.11666666716337204
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.17499999701976777
+            },
+            "r0": 0.12784378230571748,
+            "r1": 0.14501242339611054,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 2,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.17499999701976777
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.23333333432674409
+            },
+            "r0": 0.14501242339611054,
+            "r1": 0.1525796800851822,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 3,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.23333333432674409
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.2916666567325592
+            },
+            "r0": 0.1525796800851822,
+            "r1": 0.15365256369113923,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 4,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.2916666567325592
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.3499999940395355
+            },
+            "r0": 0.15365256369113923,
+            "r1": 0.1542426496744156,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 3,
+                    "outer": 0.4101555049419403,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 3,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 5,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.3499999940395355
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.40833330154418948
+            },
+            "r0": 0.1542426496744156,
+            "r1": 0.15476012229919434,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 6,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.40833330154418948
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.46666666865348818
+            },
+            "r0": 0.15476012229919434,
+            "r1": 0.1551961600780487,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 7,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.46666666865348818
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.5249999761581421
+            },
+            "r0": 0.1551961600780487,
+            "r1": 0.15554329752922059,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 8,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.5249999761581421
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.5833333134651184
+            },
+            "r0": 0.15554329752922059,
+            "r1": 0.15579555928707124,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 9,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.5833333134651184
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.6416666507720947
+            },
+            "r0": 0.15579555928707124,
+            "r1": 0.1559486836194992,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 10,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.6416666507720947
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.699999988079071
+            },
+            "r0": 0.1559486836194992,
+            "r1": 0.15600000321865083,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 11,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.699999988079071
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.7583333253860474
+            },
+            "r0": 0.15600000321865083,
+            "r1": 0.1559486836194992,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 1,
+                "maxBend": 70.0,
+                "bendLength": 1.5384615659713746,
+                "axis": {
+                    "x": 0.0,
+                    "y": 1.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 12,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.7583333253860474
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.8166666626930237
+            },
+            "r0": 0.1559486836194992,
+            "r1": 0.15579555928707124,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 13,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.8166666626930237
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.875
+            },
+            "r0": 0.15579555928707124,
+            "r1": 0.15554329752922059,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 14,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.875
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.9333333373069763
+            },
+            "r0": 0.15554329752922059,
+            "r1": 0.1551961600780487,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 15,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.9333333373069763
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.9916666150093079
+            },
+            "r0": 0.1551961600780487,
+            "r1": 0.15476012229919434,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 16,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 0.9916666150093079
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.0499999523162842
+            },
+            "r0": 0.15476012229919434,
+            "r1": 0.1542426496744156,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 17,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.0499999523162842
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.1083333492279053
+            },
+            "r0": 0.1542426496744156,
+            "r1": 0.15365256369113923,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 18,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.1083333492279053
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.1666666269302369
+            },
+            "r0": 0.15365256369113923,
+            "r1": 0.15204234421253205,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 19,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.1666666269302369
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.225000023841858
+            },
+            "r0": 0.15204234421253205,
+            "r1": 0.13870903849601746,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 20,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.225000023841858
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.2833333015441895
+            },
+            "r0": 0.13870903849601746,
+            "r1": 0.11788064241409302,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 21,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.2833333015441895
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.3416666984558106
+            },
+            "r0": 0.11788064241409302,
+            "r1": 0.09866910427808762,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        },
+        {
+            "parent": 22,
+            "attach": 1.0,
+            "shape": 0,
+            "a": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.3416666984558106
+            },
+            "b": {
+                "x": 0.0,
+                "y": 0.15000000596046449,
+                "z": 1.399999976158142
+            },
+            "r0": 0.09866910427808762,
+            "r1": 0.09000000357627869,
+            "aspect": 1.0,
+            "flatNormal": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+            },
+            "layers": [
+                {
+                    "tissue": 0,
+                    "outer": 0.44999998807907107,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 1,
+                    "outer": 0.8500000238418579,
+                    "fill": 1.0,
+                    "cover": 1.0
+                },
+                {
+                    "tissue": 2,
+                    "outer": 1.0,
+                    "fill": 1.0,
+                    "cover": 1.0
+                }
+            ],
+            "joint": {
+                "kind": 0,
+                "maxBend": 70.0,
+                "bendLength": 1.600000023841858,
+                "axis": {
+                    "x": 1.0,
+                    "y": 0.0,
+                    "z": 0.0
+                }
+            },
+            "appearsAt": 0,
+            "label": "body"
+        }
+    ],
+    "features": [
+        {
+            "kind": 0,
+            "section": 23,
+            "size": 0.6000000238418579,
+            "value": 0.30000001192092898,
+            "tissue": -1
+        },
+        {
+            "kind": 1,
+            "section": 23,
+            "size": 0.018000001087784768,
+            "value": 0.5,
+            "tissue": -1
+        },
+        {
+            "kind": 2,
+            "section": 23,
+            "size": 0.015000000596046448,
+            "value": 0.0,
+            "tissue": -1
+        },
+        {
+            "kind": 3,
+            "section": 11,
+            "size": 1.0,
+            "value": 0.0,
+            "tissue": -1
+        },
+        {
+            "kind": 4,
+            "section": 23,
+            "size": 0.004000000189989805,
+            "value": 0.0,
+            "tissue": -1
+        }
+    ],
+    "anchor": 0.0,
+    "seed": 0,
+    "name": "Default creature Wood"
+}

@@ -1,0 +1,93 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: de53529810e9db54fb4b90ccaa51d3be, type: 3}
+  m_Name: Bark
+  m_EditorClassIdentifier: Assembly-CSharp::Evolution.Organism.TissueMaterial
+  type: 1
+  renderMaterial: {fileID: 2100000, guid: 3bd35010078fe894bb664f429398cfeb, type: 2}
+  density: 650
+  hardness: 4
+  toughness: 7
+  surfaceAreaMultiplier: 1.2
+  absorption:
+  - nutrient: 0
+    rate: 0.01
+  neutralization: 0.2
+  chemicalResistance:
+    acid: 0.6
+    alkali: 0.5
+    poison: 0.7
+    salt: 0.5
+    oxidizer: 0.6
+  elasticity: 0.015
+  tensileStrength: 80
+  grip: 0.35
+  sensory:
+  - sense: 2
+    strength: 0.5
+  - sense: 1
+    strength: 0.2
+  lifespanDays: 36500
+  regenerationRate: 0.005
+  thermalConductivity: 0.12
+  metabolicMaintenance:
+  - nutrient: 10
+    rate: 0.0023465757
+  - nutrient: 0
+    rate: 0.008714008
+  - nutrient: 5
+    rate: 0.0000079050005
+  - nutrient: 6
+    rate: 0.0000020999998
+  - nutrient: 7
+    rate: 7.1999995e-10
+  - nutrient: 4
+    rate: 0.00000514944
+  - nutrient: 13
+    rate: 0.000000040483336
+  - nutrient: 16
+    rate: 0.00000020880002
+  - nutrient: 15
+    rate: 0.0000033809997
+  composition:
+  - nutrient: 10
+    rate: 5.3465757
+  - nutrient: 0
+    rate: 0.35
+  - nutrient: 5
+    rate: 0.029486
+  - nutrient: 6
+    rate: 0.0048269997
+  - nutrient: 7
+    rate: 0.00900036
+  - nutrient: 4
+    rate: 0.0148736
+  - nutrient: 13
+    rate: 0.0014425075
+  - nutrient: 16
+    rate: 0.00028879198
+  - nutrient: 15
+    rate: 0.009600099
+  nutritionReport: "PLANT tissue (uses nitrogen where creatures use protein).\r\nEach
+    trait -> its nutrient, per kg of tissue per day:\r\n- Density: Iron 2.08 \xB5g\r\n-
+    Hardness: Calcium 1.92 mg\r\n- Toughness: Sulfur 2.94 mg\r\n- SurfaceArea: Water
+    8.4 g\r\n- Mass: Sunlight 0.00105 energy\r\n- Absorption: Potassium 0.72 \xB5g\r\n-
+    Neutralization: Iron 38.4 \xB5g\r\n- Elasticity: Water 16.2 mg\r\n- TensileStrength:
+    Nitrogen 7.68 mg\r\n- Sensory: Sodium 208.8 \xB5g\r\n- Lifespan: Phosphorus 2.1
+    mg\r\n- Grip: Sulfur 441 \xB5g\r\n- Regeneration: Nitrogen 225 \xB5g\r\n- ChemicalResistance:
+    Calcium 3.23 mg\r\n- ThermalConductivity: Water 300 mg\r\n- Insulation: Sulfur
+    0 g\r\n- Buoyancy: Nitrogen 0 g\r\n- Slickness: Water 0 g\r\n- ElasticStorage:
+    Nitrogen 0 g\r\n- Contractility: Nitrogen 0 g\r\n"
+  metabolicHeatPerKg: 0.0023465757
+  energyUpkeepPerKg: 0.0023465757
+  waterUpkeepPerKg: 0.008365372
+  buildCostPerKg: 5.3465757

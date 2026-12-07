@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3d070b0401ef8d74ca22db8b7e02a855, type: 3}
+  m_Name: Basalt
+  m_EditorClassIdentifier: Assembly-CSharp::Evolution.World.GroundMaterial
+  type: 1
+  kind: 0
+  color: {r: 0.2901961, g: 0.2901961, b: 0.3137255, a: 1}
+  density: 2950
+  hardness: 6
+  porosity: 0.03
+  permeability: 0.05
+  content:
+  - nutrient: 5
+    gramsPerKg: 0.02
+  - nutrient: 6
+    gramsPerKg: 1.5
+  - nutrient: 7
+    gramsPerKg: 7
+  - nutrient: 4
+    gramsPerKg: 72
+  - nutrient: 14
+    gramsPerKg: 45
+  - nutrient: 13
+    gramsPerKg: 85
+  - nutrient: 15
+    gramsPerKg: 0.5
+  - nutrient: 16
+    gramsPerKg: 20
+  - nutrient: 9
+    gramsPerKg: 0.5
+  weatheringRate: 0.00015
+  retention: 0.15

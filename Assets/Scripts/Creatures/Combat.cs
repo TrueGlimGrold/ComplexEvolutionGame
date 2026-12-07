@@ -1,0 +1,435 @@
+using System;
+using System.Collections.Generic;
+using Evolution.Organism;
+using UnityEngine;
+
+namespace Evolution.Creatures
+{
+    /// <summary>One layer a hit has to get through on its way in.</summary>
+    public struct LayerHit
+    {
+        public LayerKind kind;
+        public Tissue tissue;
+        public float thickness;   // m
+    }
+
+    public enum HitPartKind { Segment, Limb, Organ }
+
+    /// <summary>A part of a body that can be hit and damaged.</summary>
+    public class HitPart
+    {
+        public string name;
+        public HitPartKind kind;
+        /// <summary>Segment index, limb part index, or (int)<see cref="OrganKind"/>.</summary>
+        public int index;
+        /// <summary>For an organ inside a segment: that segment's index in <see cref="DamageProfile.parts"/> (-1 = on the surface).</summary>
+        public int host = -1;
+        /// <summary>Surface parts: the share of hits that land here (by exposed area). Internal organs: the chance a hit on the host reaches it.</summary>
+        public float coverage;
+        /// <summary>Damage it takes (after its layers) before it stops working.</summary>
+        public float hp;
+        /// <summary>Losing it kills.</summary>
+        public bool vital;
+        /// <summary>Layers in front of it, outermost first (for an internal organ: the host's inner layers; the host's outer layers come first).</summary>
+        public LayerHit[] layers;
+    }
+
+    /// <summary>
+    /// The durability trial (roadmap steps 61-63): how much of a hit each layer stops, by damage type, from its tissue.
+    /// It is worked out from the numbers directly (layers are concentric tubes; no physics needed).
+    /// </summary>
+    public static class Durability
+    {
+        // Calibration: a default creature's skin (2 cm) stops about 5 J of each kind.
+        public const float KBlunt = 100f, KPierce = 75f, KSlash = 100f;
+        /// <summary>Hit points per kg^(2/3) of a part (bigger parts take more damage before they fail).</summary>
+        public const float HpPerKg = 20f;
+
+        /// <summary>
+        /// Joules of a hit a layer stops.
+        /// Bludgeoning: heavy, springy, soft, tough layers soak up a blow (density, elasticity, hardness, toughness, thickness).
+        /// Piercing: hard, strong layers turn a point (hardness, tensile strength, thickness).
+        /// Slashing: hard, tough layers turn an edge (hardness, toughness, thickness); a cut also loses half its force at every layer, so it stays shallow.
+        /// </summary>
+        public static float Resist(Tissue t, float thickness, DamageType type)
+        {
+            if (t == null || thickness <= 0f) return 0f;
+            switch (type)
+            {
+                // Soft layers cushion a blow; hard ones pass it on (3 / (1 + hardness)).
+                case DamageType.Bludgeoning: return KBlunt * thickness * (t.density / 1000f) * (1f + 2f * t.elasticity) * (0.6f + 0.08f * t.toughness) * 3f / (1f + t.hardness);
+                case DamageType.Piercing: return KPierce * thickness * t.hardness * (1f + t.tensileStrength / 10f);   // tensile strength in MPa
+                default: return KSlash * thickness * t.hardness * (t.toughness / 5f);
+            }
+        }
+
+        /// <summary>What is left of a hit after these layers (0 if they stop it).</summary>
+        public static float Pass(float damage, LayerHit[] layers, DamageType type)
+        {
+            if (layers == null) return damage;
+            foreach (var l in layers)
+            {
+                float r = Resist(l.tissue, l.thickness, type);
+                if (damage <= r) return 0f;
+                damage -= r;
+                if (type == DamageType.Slashing) damage *= 0.5f;
+            }
+            return damage;
+        }
+
+        /// <summary>The hit needed at the surface of these layers to deliver <paramref name="behind"/> behind them (the inverse of <see cref="Pass"/>).</summary>
+        public static float Needed(float behind, LayerHit[] layers, DamageType type)
+        {
+            if (layers == null) return behind;
+            float need = behind;
+            for (int i = layers.Length - 1; i >= 0; i--)
+            {
+                if (type == DamageType.Slashing) need *= 2f;
+                need += Resist(layers[i].tissue, layers[i].thickness, type);
+            }
+            return need;
+        }
+
+        public static float Hp(float massKg) => HpPerKg * Mathf.Pow(Mathf.Max(1e-4f, massKg), 2f / 3f);
+    }
+
+    /// <summary>
+    /// A form's durability, cached (roadmap steps 64-66): every part that can be hit, the layers in front of it, its hit
+    /// points, and the damage of each type needed to disable it or to kill.
+    /// </summary>
+    public class DamageProfile
+    {
+        public const int Types = 3;
+        public HitPart[] parts;
+        /// <summary>Total damage to body segments that kills, whatever the parts.</summary>
+        public float totalHp;
+        /// <summary>Smallest single hit of each <see cref="DamageType"/> that kills (through a vital organ, or by sheer damage).</summary>
+        public readonly float[] killDamage = new float[Types];
+        /// <summary>What a kill of each type goes through ("heart", "brain", "wounds").</summary>
+        public readonly string[] killedBy = new string[Types];
+        public int segments;
+
+        public int Find(HitPartKind kind, int index)
+        {
+            for (int i = 0; i < parts.Length; i++) if (parts[i].kind == kind && parts[i].index == index) return i;
+            return -1;
+        }
+
+        /// <summary>The single hit of this type (at the surface) that disables the part.</summary>
+        public float DisableDamage(int part, DamageType type)
+        {
+            var p = parts[part];
+            float need = Durability.Needed(p.hp, p.layers, type);
+            if (p.host >= 0) need = Durability.Needed(need, parts[p.host].layers, type);
+            return need;
+        }
+
+        public static DamageProfile Compute(CreatureBody b)
+        {
+            var prof = new DamageProfile();
+            var plan = b.plan;
+            var list = new List<HitPart>();
+            var jz = plan.JointZ();
+            int segs = b.boneZ.Length;
+            prof.segments = segs;
+            var outer = new float[CreaturePlan.KindCount];
+            var area = new List<float>();
+            float L = plan.length, R = plan.radius;
+
+            // Outer layers (skin, chitin, fat: outermost first) and inner layers (muscle, cartilage, bone) at a point of the body,
+            // scaled to a radius.
+            LayerHit[] Layers(float z, float radius, bool inner)
+            {
+                plan.Bounds(z, jz, outer);
+                var l = new List<LayerHit>();
+                var kinds = inner ? new[] { LayerKind.Muscle, LayerKind.Cartilage, LayerKind.Bone } : new[] { LayerKind.Skin, LayerKind.Chitin, LayerKind.Fat };
+                foreach (var k in kinds)
+                {
+                    var layer = b.Layer(k);
+                    if (layer == null) continue;
+                    int ki = (int)k;
+                    float innerEdge = 0f;
+                    for (int j = ki - 1; j >= 0; j--) if (plan.Has(CreaturePlan.Order[j])) { innerEdge = outer[j]; break; }
+                    float thick = (outer[ki] - innerEdge) * radius;
+                    if (thick > 1e-5f) l.Add(new LayerHit { kind = k, tissue = layer.tissue, thickness = thick });
+                }
+                return l.ToArray();
+            }
+
+            for (int s = 0; s < segs; s++)
+            {
+                float z0 = b.boneZ[s], z1 = s + 1 < segs ? b.boneZ[s + 1] : L, zm = 0.5f * (z0 + z1);
+                float r = R * plan.Profile(zm / L) * plan.RadiusScale(zm, jz);
+                list.Add(new HitPart
+                {
+                    name = GaitGenome.SegmentName(s, segs), kind = HitPartKind.Segment, index = s,
+                    hp = Durability.Hp(b.segmentMass[s]), layers = Layers(zm, r, false),
+                });
+                area.Add(2f * Mathf.PI * r * (z1 - z0));
+            }
+            for (int i = 0; i < b.limbParts.Length; i++)
+            {
+                var lp = b.limbParts[i];
+                int host = lp.parent;
+                while (host >= segs) host = b.limbParts[host - segs].parent;
+                float zh = Mathf.Clamp(lp.pivot.z, 0f, L);
+                list.Add(new HitPart
+                {
+                    name = $"limb {lp.limb + 1}{(lp.side < 0 ? " left" : lp.side > 0 ? " right" : "")} part {i + 1}", kind = HitPartKind.Limb, index = i,
+                    hp = Durability.Hp(lp.mass), layers = Layers(zh, lp.radiusBase, false),
+                });
+                area.Add(2f * Mathf.PI * 0.5f * (lp.radiusBase + lp.radiusTip) * lp.length);
+            }
+            // Organs: eyes and nose are on the surface of the head (unprotected); the heart and brain sit inside a segment,
+            // behind its outer and inner layers, and a hit on that segment reaches them only sometimes.
+            foreach (var o in b.organs)
+            {
+                if (o.mass <= 1e-6f) continue;
+                var part = new HitPart { name = o.kind.ToString().ToLowerInvariant(), kind = HitPartKind.Organ, index = (int)o.kind, hp = Durability.Hp(o.mass), vital = o.vital };
+                if (o.kind == OrganKind.Eyes || o.kind == OrganKind.Nose)
+                {
+                    float rr = (o.kind == OrganKind.Eyes ? plan.eyeSize : plan.noseSize) * R;
+                    part.layers = new LayerHit[0];
+                    list.Add(part);
+                    area.Add(Mathf.PI * rr * rr * (o.kind == OrganKind.Eyes ? 2f : 1f));
+                }
+                else
+                {
+                    float z0 = b.boneZ[o.segment], z1 = o.segment + 1 < segs ? b.boneZ[o.segment + 1] : L, zm = 0.5f * (z0 + z1);
+                    float r = R * plan.Profile(zm / L) * plan.RadiusScale(zm, jz);
+                    part.host = o.segment;
+                    part.layers = Layers(zm, r, true);
+                    part.coverage = Mathf.Clamp(3f * o.mass / Mathf.Max(0.01f, b.segmentMass[o.segment]), 0.05f, 0.5f);
+                    list.Add(part);
+                    area.Add(0f);
+                }
+            }
+            float total = 0f;
+            for (int i = 0; i < list.Count; i++) if (list[i].host < 0) total += area[i];
+            for (int i = 0; i < list.Count; i++) if (list[i].host < 0) list[i].coverage = area[i] / Mathf.Max(1e-6f, total);
+            prof.parts = list.ToArray();
+
+            float segHp = 0f;
+            for (int s = 0; s < segs; s++) segHp += prof.parts[s].hp;
+            prof.totalHp = 0.6f * segHp;
+            for (int t = 0; t < Types; t++)
+            {
+                var type = (DamageType)t;
+                float best = float.MaxValue; string by = "wounds";
+                for (int s = 0; s < segs; s++)
+                {
+                    float d = Durability.Needed(prof.totalHp, prof.parts[s].layers, type);
+                    if (d < best) { best = d; by = "wounds"; }
+                }
+                for (int i = 0; i < prof.parts.Length; i++)
+                {
+                    if (!prof.parts[i].vital) continue;
+                    float d = prof.DisableDamage(i, type);
+                    if (d < best) { best = d; by = prof.parts[i].name; }
+                }
+                prof.killDamage[t] = best;
+                prof.killedBy[t] = by;
+            }
+            return prof;
+        }
+    }
+
+    /// <summary>
+    /// A creature's wounds: damage per part of its <see cref="DamageProfile"/> and what they do to it
+    /// (roadmap step 71): blinded eyes see less, a lost nose smells less, wounded legs and body crawl slower,
+    /// a wounded head bites less. A disabled vital organ, or too much damage in all, kills.
+    /// </summary>
+    public static class Wounds
+    {
+        public static float Health(DamageProfile p, float[] dmg, int part) =>
+            dmg == null || part < 0 ? 1f : 1f - Mathf.Clamp01(dmg[part] / Mathf.Max(1e-4f, p.parts[part].hp));
+
+        public static float SegmentDamage(DamageProfile p, float[] dmg)
+        {
+            if (dmg == null) return 0f;
+            float s = 0f;
+            for (int i = 0; i < p.segments; i++) s += dmg[i];
+            return s;
+        }
+
+        /// <summary>null if alive, otherwise what killed it.</summary>
+        public static string Fatal(DamageProfile p, float[] dmg)
+        {
+            if (dmg == null) return null;
+            for (int i = 0; i < p.parts.Length; i++)
+                if (p.parts[i].vital && dmg[i] >= p.parts[i].hp) return p.parts[i].name;
+            return SegmentDamage(p, dmg) >= p.totalHp ? "wounds" : null;
+        }
+
+        public struct Effects
+        {
+            public float sight, smell, speed, bite;
+            public static readonly Effects None = new Effects { sight = 1f, smell = 1f, speed = 1f, bite = 1f };
+        }
+
+        /// <summary>Multipliers on sight range, smell range, speed and bite rate from the damage.</summary>
+        public static Effects Of(CreatureBody b, DamageProfile p, float[] dmg)
+        {
+            if (dmg == null) return Effects.None;
+            var e = Effects.None;
+            int eyes = p.Find(HitPartKind.Organ, (int)OrganKind.Eyes), nose = p.Find(HitPartKind.Organ, (int)OrganKind.Nose);
+            if (eyes >= 0 && b.sight > 0f) e.sight = Mathf.Lerp(0.3f, b.sight, Health(p, dmg, eyes)) / b.sight;
+            if (nose >= 0 && b.smell > 0f) e.smell = Mathf.Lerp(0.3f, b.smell, Health(p, dmg, nose)) / b.smell;
+            // Body: crawling suffers with the share of the body's hit points lost; legs more so.
+            float segLost = 0f, segHp = 0f, limbLost = 0f, limbHp = 0f;
+            for (int i = 0; i < p.parts.Length; i++)
+            {
+                var part = p.parts[i];
+                float lost = Mathf.Min(dmg[i], part.hp);
+                if (part.kind == HitPartKind.Segment) { segLost += lost; segHp += part.hp; }
+                else if (part.kind == HitPartKind.Limb) { limbLost += lost; limbHp += part.hp; }
+            }
+            e.speed = (1f - 0.5f * segLost / Mathf.Max(1e-4f, segHp)) * (limbHp > 0f ? 1f - 0.7f * limbLost / limbHp : 1f);
+            e.bite = Mathf.Lerp(0.3f, 1f, Health(p, dmg, p.segments - 1));
+            return e;
+        }
+
+        /// <summary>
+        /// Heals for <paramref name="days"/> (roadmap step 72): each damaged part mends a share of its hit points a day, as long as
+        /// there is energy and protein to pay for it. Returns the hit points healed (the caller charges the cost).
+        /// </summary>
+        public static float Heal(DamageProfile p, float[] dmg, float fractionPerDay, float days, float affordable)
+        {
+            if (dmg == null || affordable <= 0f) return 0f;
+            float healed = 0f;
+            for (int i = 0; i < dmg.Length && healed < affordable; i++)
+            {
+                if (dmg[i] <= 0f) continue;
+                float h = Mathf.Min(dmg[i], p.parts[i].hp * fractionPerDay * days, affordable - healed);
+                dmg[i] -= h;
+                healed += h;
+            }
+            return healed;
+        }
+
+        public static bool Any(float[] dmg)
+        {
+            if (dmg == null) return false;
+            foreach (var d in dmg) if (d > 0f) return true;
+            return false;
+        }
+    }
+
+    /// <summary>One side of a fight: a form plus its (current, shared) wounds.</summary>
+    public class Combatant
+    {
+        public readonly string name;
+        public readonly CreatureForm form;
+        /// <summary>Damage per part of the form's damage profile (changed by the fight; pass a creature's own array to keep it).</summary>
+        public readonly float[] damage;
+        public string deathCause;
+        public bool Dead => deathCause != null;
+        public int hitsLanded, partsDisabled;
+        /// <summary>Damage it deals compared to a full-grown adult of its form (a baby hits weaker; roadmap step 94).</summary>
+        public float strength = 1f;
+        /// <summary>How much more damage it takes to wound it than its form's profile says (a baby has fewer hit points: less than 1).</summary>
+        public float toughness = 1f;
+
+        public Combatant(CreatureForm form, float[] damage = null, string name = null)
+        {
+            this.form = form;
+            this.name = name ?? form.name ?? "creature";
+            this.damage = damage ?? new float[form.damage.parts.Length];
+            deathCause = Wounds.Fatal(form.damage, this.damage);
+        }
+
+        public Attack Attack => (form.attacks ?? AttackProfile.Estimate(form.body)).Best;
+    }
+
+    public class FightResult
+    {
+        public Combatant a, b;
+        public float seconds;
+        public readonly List<string> log = new List<string>();
+        public Combatant Winner => a.Dead && !b.Dead ? b : b.Dead && !a.Dead ? a : null;
+    }
+
+    /// <summary>
+    /// The abstract combat resolver (roadmap step 70): two cached attack profiles against two cached damage profiles.
+    /// Each side strikes at its best attack's rate (the longer reach strikes first); each hit lands on a part chosen by
+    /// exposed area, loses force in that part's layers, damages it and perhaps an organ behind it. No physics.
+    /// </summary>
+    public static class Combat
+    {
+        public static FightResult Resolve(Combatant a, Combatant b, System.Random rng, float maxSeconds = 30f, bool log = false)
+        {
+            var res = new FightResult { a = a, b = b };
+            var aa = a.Attack; var ab = b.Attack;
+            float ia = 1f / Mathf.Max(0.05f, aa.hitsPerSecond), ib = 1f / Mathf.Max(0.05f, ab.hitsPerSecond);
+            float ta = aa.reach >= ab.reach ? 0f : 0.5f * ia, tb = ab.reach > aa.reach ? 0f : 0.5f * ib;
+            while (!a.Dead && !b.Dead)
+            {
+                bool aFirst = ta <= tb;
+                float t = aFirst ? ta : tb;
+                if (t > maxSeconds) break;
+                res.seconds = t;
+                var (att, def, atk) = aFirst ? (a, b, aa) : (b, a, ab);
+                // A wounded attacker hits weaker.
+                var fx = Wounds.Of(att.form.body, att.form.damage, att.damage);
+                float dmg = atk.damagePerHit * att.strength * (atk.source == AttackSource.Mouth ? fx.bite : 0.4f + 0.6f * fx.speed);
+                string what = Hit(def, dmg, atk.type, rng);
+                att.hitsLanded++;
+                // Biting or clawing a spiny creature hurts: its spikes stab back (prey defence, roadmap step 85).
+                if (!att.Dead && !def.Dead && (atk.source == AttackSource.Mouth || atk.source == AttackSource.Claw))
+                {
+                    float spikes = SpikeRetaliation(def.form.body) * def.strength;
+                    if (spikes > 0f) what += $"; its spikes stab back ({spikes:0.0} J): " + Hit(att, spikes, DamageType.Piercing, rng);
+                }
+                if (log) res.log.Add($"{t:0.0} s: {att.name} {atk.name} ({atk.type.ToString().ToLower()}, {dmg:0.0} J): {what}");
+                if (aFirst) ta += ia; else tb += ib;
+            }
+            return res;
+        }
+
+        /// <summary>Joules of piercing damage a creature's spikes deal back to whoever bites or claws it (longer, harder, sharper spikes hurt more).</summary>
+        public static float SpikeRetaliation(CreatureBody b)
+        {
+            float d = 0f;
+            foreach (var w in b.weapons)
+                if (w.def.kind == WeaponKind.Spike) d += 2f * (w.length / Mathf.Max(0.01f, b.plan.radius)) * (w.hardness / 5f) * (0.5f + w.sharpness);
+            return d;
+        }
+
+        /// <summary>One hit on a combatant: picks the part, applies the damage through its layers. Returns what happened.</summary>
+        public static string Hit(Combatant target, float damage, DamageType type, System.Random rng)
+        {
+            var p = target.form.damage;
+            double roll = rng.NextDouble(), acc = 0.0;
+            int part = 0;
+            for (int i = 0; i < p.parts.Length; i++)
+            {
+                if (p.parts[i].host >= 0) continue;
+                acc += p.parts[i].coverage;
+                if (roll <= acc) { part = i; break; }
+                part = i;
+            }
+            var hp = p.parts[part];
+            bool wasOk = target.damage[part] < hp.hp;
+            float d1 = Durability.Pass(damage, hp.layers, type) / Mathf.Max(0.05f, target.toughness);
+            target.damage[part] += d1;
+            string what = d1 <= 0f ? $"stopped by the {hp.name}'s {(hp.layers.Length > 0 ? hp.layers[0].kind.ToString().ToLower() : "surface")}" : $"{hp.name} -{d1:0.0}";
+            if (wasOk && target.damage[part] >= hp.hp) { target.partsDisabled++; what += $" ({hp.name} disabled)"; }
+            // Deeper: organs inside this segment.
+            if (hp.kind == HitPartKind.Segment && d1 > 0f)
+                for (int i = 0; i < p.parts.Length; i++)
+                {
+                    var o = p.parts[i];
+                    if (o.host != part || rng.NextDouble() > o.coverage) continue;
+                    float d2 = Durability.Pass(d1, o.layers, type);
+                    if (d2 <= 0f) continue;
+                    bool ok = target.damage[i] < o.hp;
+                    target.damage[i] += d2;
+                    what += $", {o.name} -{d2:0.0}";
+                    if (ok && target.damage[i] >= o.hp) { target.partsDisabled++; what += $" ({o.name} disabled)"; }
+                }
+            target.deathCause = Wounds.Fatal(p, target.damage);
+            if (target.Dead) what += $" - {target.name} is killed ({target.deathCause})";
+            return what;
+        }
+    }
+}

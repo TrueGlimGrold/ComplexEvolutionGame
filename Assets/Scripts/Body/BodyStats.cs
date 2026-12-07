@@ -1,0 +1,421 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using Evolution.Organism;
+using UnityEngine;
+
+namespace Evolution.Body
+{
+    /// <summary>What a body is, by what it can do (not by a type: any body can become any of these).</summary>
+    public enum BodyKind
+    {
+        /// <summary>Can't get energy at all.</summary>
+        Inert,
+        /// <summary>Rooted and catching light: a plant/tree.</summary>
+        RootedProducer,
+        /// <summary>Catching light but not rooted and not moving (drifting algae, a seed, a fallen branch).</summary>
+        DriftingProducer,
+        /// <summary>Catching light and moving (an animal with algae in its skin).</summary>
+        MobileProducer,
+        /// <summary>Eating but not moving (a carnivorous plant, a sponge, a barnacle).</summary>
+        SessileEater,
+        /// <summary>Eating and moving: an animal.</summary>
+        MobileEater,
+    }
+
+    /// <summary>
+    /// Everything measured from a <see cref="BodyGraph"/>: per tissue volumes, areas and masses, totals (cost, upkeep,
+    /// turnover, nutrients) and what the body can do (catch light, take from soil, eat, move, anchor, float). One routine for
+    /// every body, so a tree and a worm are measured the same way (roadmap steps 133–138).
+    /// </summary>
+    public class BodyStats
+    {
+        /// <summary>Per tissue (indexed like <see cref="BodyGraph.tissues"/>).</summary>
+        public float[] volume, area;
+        public LayerStats[] layers;
+
+        public float mass, cost, energyUpkeep, waterUpkeep, turnover;
+        public float lifespanDays, regen;
+        /// <summary>Upkeep of features (organs, thorns, toxin, camouflage), already included in <see cref="energyUpkeep"/>.</summary>
+        public float featureUpkeep, featureMass;
+
+        // ---- Energy sources (step 138) ----
+        /// <summary>m² × light absorption of every outer surface above the ground that absorbs sunlight (not inside a gut).</summary>
+        public float lightCapture;
+        /// <summary>m² × water absorption of every outer surface below the ground.</summary>
+        public float soilUptake;
+        /// <summary>m² × water absorption of outer surfaces above ground (skin drinking dew, leaves taking rain).</summary>
+        public float surfaceWater;
+        /// <summary>A mouth on a section with a gut layer: the body can eat.</summary>
+        public bool canEat;
+        /// <summary>m³ of gut tissue behind mouths (how much it can process).</summary>
+        public float gutVolume;
+        public float mouthOpening, mouthSharpness;
+        /// <summary>m³ of gut-type tissue anywhere in the body (with or without a mouth).</summary>
+        public float gutAnywhere;
+
+        // ---- Movement and anchoring ----
+        public bool anchored;
+        /// <summary>The anchoring gene (0..1).</summary>
+        public float anchor;
+        public int jointCount, poweredJoints;
+        /// <summary>N m of the strongest and weakest powered joint.</summary>
+        public float maxJointTorque, minJointTorque;
+        /// <summary>Max bend of each section's base joint (radians, 0 if fused), and which layer limits it.</summary>
+        public float[] jointBend;
+        /// <summary>N m each section's base joint can pull with (0 if fused or nothing pulls).</summary>
+        public float[] jointTorque;
+        public string[] bendLimitedBy;
+        public bool Mobile => !anchored && poweredJoints > 0;
+
+        // ---- Surface ----
+        /// <summary>Area-weighted grip and slickness of the outer surfaces.</summary>
+        public float grip, slickness;
+        /// <summary>W per K lost through the outer layers (insulation and thick layers lower it).</summary>
+        public float heatConductance;
+        /// <summary>kg/m³ of the whole body in water (after buoyancy). Below 1000 it floats.</summary>
+        public float densityInWater;
+        public bool Floats => densityInWater < Tissue.WaterDensity;
+
+        // ---- Shape ----
+        public float height, lowest, crownRadius, footprintRadius;
+
+        public BodyKind Kind
+        {
+            get
+            {
+                bool light = lightCapture > 1e-6f;
+                if (canEat) return Mobile ? BodyKind.MobileEater : BodyKind.SessileEater;
+                if (light) return anchored ? BodyKind.RootedProducer : Mobile ? BodyKind.MobileProducer : BodyKind.DriftingProducer;
+                return BodyKind.Inert;
+            }
+        }
+
+        public static string KindName(BodyKind k) => k switch
+        {
+            BodyKind.RootedProducer => "rooted, catches light (a plant)",
+            BodyKind.DriftingProducer => "catches light, drifts",
+            BodyKind.MobileProducer => "catches light and moves",
+            BodyKind.SessileEater => "eats, stays put",
+            BodyKind.MobileEater => "eats and moves (an animal)",
+            _ => "can't feed itself",
+        };
+
+        // ---------------- Viability (step 142) ----------------
+
+        /// <summary>
+        /// A rough daily energy income from light, scaled so the default adult tree earns about twice its upkeep. (The real
+        /// income depends on shade, season and soil: this is only for "could this body pay for itself at all?")
+        /// </summary>
+        public float LightIncome => lightCapture * BodyCalibration.LightPerCapture;
+        /// <summary>A rough daily income from eating, scaled so the default worm earns about twice its upkeep.</summary>
+        public float FoodIncome => canEat ? Mathf.Pow(gutVolume, 2f / 3f) * BodyCalibration.FoodPerGut * Mobility : 0f;
+        /// <summary>Food is easier to reach for a body that moves (anything else only eats what comes to it).</summary>
+        float Mobility => Mobile ? 1f : 0.35f;
+        public bool HasWater => (anchored && soilUptake > 0f) || canEat || surfaceWater > 0f;
+        public float Income => Mathf.Max(LightIncome, FoodIncome);
+        /// <summary>Income over upkeep (incl. turnover). Above 1 the body can plausibly pay for itself.</summary>
+        public float Balance => Income / Mathf.Max(1e-6f, energyUpkeep + turnover);
+        public bool Viable => HasWater && Balance >= 1f;
+
+        public string Summary()
+        {
+            var inv = CultureInfo.InvariantCulture;
+            var sb = new StringBuilder();
+            sb.Append(KindName(Kind)).Append(": ").Append(mass.ToString("0.#", inv)).Append(" kg, upkeep ").Append((energyUpkeep + turnover).ToString("0.##", inv)).Append("/day");
+            if (jointCount > 0) sb.Append(", ").Append(jointCount).Append(jointCount == 1 ? " joint" : " joints").Append(poweredJoints > 0 ? $" ({poweredJoints} powered)" : " (none powered)");
+            if (anchored) sb.Append(", rooted");
+            if (Floats) sb.Append(", floats");
+            return sb.ToString();
+        }
+    }
+
+    /// <summary>Scales for the rough income estimates (from the built-in default tree and worm).</summary>
+    public static class BodyCalibration
+    {
+        static float _light = -1f, _food = -1f;
+
+        public static float LightPerCapture { get { if (_light < 0f) Calibrate(); return _light; } }
+        public static float FoodPerGut { get { if (_food < 0f) Calibrate(); return _food; } }
+
+        static void Calibrate()
+        {
+            _light = 1f; _food = 1f;   // used while measuring the references below
+            var tree = BodyMeasure.Measure(BodyConvert.DefaultTree());
+            var worm = BodyMeasure.Measure(BodyConvert.DefaultCreature());
+            _light = 2f * (tree.energyUpkeep + tree.turnover) / Mathf.Max(1e-6f, tree.lightCapture);
+            _food = 2f * (worm.energyUpkeep + worm.turnover) / Mathf.Max(1e-9f, Mathf.Pow(worm.gutVolume, 2f / 3f));
+        }
+    }
+
+    public static class BodyMeasure
+    {
+        /// <summary>Organ tissue upkeep per kg per day and density (as creatures had them).</summary>
+        public const float EyeUpkeepPerKg = 0.15f, NoseUpkeepPerKg = 0.1f, HeartUpkeepPerKg = 0.06f, OrganDensity = 1050f;
+        public const float MuscleLever = 0.25f;
+
+        /// <summary>Measures a body. Tissues must have their derived values (<see cref="Tissue.RecalculateDerived"/>).</summary>
+        public static BodyStats Measure(BodyGraph g)
+        {
+            int nt = g.tissues.Count, ns = g.sections.Count;
+            var st = new BodyStats { volume = new float[nt], area = new float[nt], jointBend = new float[ns], jointTorque = new float[ns], bendLimitedBy = new string[ns] };
+            float gripSum = 0f, slickSum = 0f, outerArea = 0f, waterVolumeMass = 0f, totalVolume = 0f;
+            st.lowest = float.MaxValue; st.height = 0f;
+            var crown = new List<(Vector2 c, float r, float w)>();
+
+            for (int i = 0; i < ns; i++)
+            {
+                var s = g.sections[i];
+                float L = s.Length;
+                float inner = 0f;
+                float buried = BuriedShare(s);
+                for (int k = 0; k < s.layers.Count; k++)
+                {
+                    var l = s.layers[k];
+                    var t = g.tissues[l.tissue];
+                    Shell(s, L, inner, l.outer, out float v, out float a);
+                    v = v * l.fill * l.cover;
+                    a = a * l.cover;
+                    st.volume[l.tissue] += v;
+                    st.area[l.tissue] += a;
+                    totalVolume += v;
+                    waterVolumeMass += v * t.EffectiveDensity;
+                    bool outer = k == s.layers.Count - 1;
+                    // The surface that touches the world: the outer layer, or a porous layer the air gets into (leaves).
+                    if (outer || l.fill < 0.5f)
+                    {
+                        float ea = a * t.surfaceAreaMultiplier;
+                        if (t.type != TissueType.Gut)
+                        {
+                            st.lightCapture += ea * (1f - buried) * t.GetAbsorption(Nutrient.Sunlight);
+                            st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);
+                            st.surfaceWater += ea * (1f - buried) * t.GetAbsorption(Nutrient.Water);
+                        }
+                        if (outer)
+                        {
+                            gripSum += a * t.grip; slickSum += a * t.slickness; outerArea += a;
+                        }
+                    }
+                    inner = l.outer;
+                }
+                // Shape extents.
+                float top = s.shape == SectionShape.Blob ? s.b.y + s.r0 : Mathf.Max(s.a.y, s.b.y);
+                float low = s.shape == SectionShape.Blob ? s.b.y - s.r0 : Mathf.Min(s.a.y - s.r0, s.b.y - s.RadiusAt(1f));
+                st.height = Mathf.Max(st.height, top);
+                st.lowest = Mathf.Min(st.lowest, low);
+                st.footprintRadius = Mathf.Max(st.footprintRadius, new Vector2(s.b.x, s.b.z).magnitude, new Vector2(s.a.x, s.a.z).magnitude);
+                if (s.shape == SectionShape.Blob && s.b.y > 0f) crown.Add((new Vector2(s.b.x, s.b.z), s.r0, s.r0 * s.r0));
+            }
+            if (ns == 0) st.lowest = 0f;
+
+            // Crown: blobs above ground, weighted by size (as a tree's leaf clumps).
+            if (crown.Count > 0)
+            {
+                Vector2 c = Vector2.zero; float w = 0f;
+                foreach (var x in crown) { c += x.c * x.w; w += x.w; }
+                c /= w;
+                st.crownRadius = 0.3f;
+                foreach (var x in crown) st.crownRadius = Mathf.Max(st.crownRadius, Vector2.Distance(x.c, c) + x.r * 0.9f);
+            }
+
+            // Per tissue layer stats and totals (summed in tissue order).
+            st.layers = new LayerStats[nt];
+            float life = 0f, regen = 0f;
+            for (int t = 0; t < nt; t++)
+            {
+                var tis = g.tissues[t];
+                var ls = LayerStats.Compute(tis, st.volume[t], st.area[t]);
+                st.layers[t] = ls;
+                if (tis.type == TissueType.Gut) st.gutAnywhere += st.volume[t];
+                st.mass += ls.mass;
+                st.cost += ls.mass * tis.buildCostPerKg;
+                st.energyUpkeep += ls.mass * tis.energyUpkeepPerKg;
+                st.waterUpkeep += ls.mass * tis.waterUpkeepPerKg;
+                st.turnover += ls.mass * tis.buildCostPerKg / Mathf.Max(1f, tis.lifespanDays);
+                life += ls.mass * tis.lifespanDays;
+                regen += ls.mass * tis.regenerationRate;
+            }
+            float tissueMass = st.mass;
+            Features(g, st, tissueMass);
+            float mt = Mathf.Max(1e-6f, st.mass);
+            st.lifespanDays = life / Mathf.Max(1e-6f, tissueMass);
+            st.regen = regen / Mathf.Max(1e-6f, tissueMass);
+            st.grip = outerArea > 0f ? gripSum / outerArea : 0f;
+            st.slickness = outerArea > 0f ? slickSum / outerArea : 0f;
+            st.densityInWater = totalVolume > 0f ? waterVolumeMass / totalVolume : 0f;
+
+            Joints(g, st);
+            Heat(g, st);
+            st.anchor = g.anchor;
+            st.anchored = g.anchor > 0.5f && st.soilUptake > 0f;
+            return st;
+        }
+
+        /// <summary>Volume and outer area of the shell between fractions fi and fo of a section's radius.</summary>
+        public static void Shell(Section s, float length, float fi, float fo, out float volume, out float area)
+        {
+            switch (s.shape)
+            {
+                case SectionShape.Blob:
+                {
+                    float r = s.r0;
+                    volume = 4f / 3f * Mathf.PI * r * r * r * (fo * fo * fo - fi * fi * fi);
+                    area = 4f * Mathf.PI * r * r * (fo * fo);
+                    return;
+                }
+                case SectionShape.Cone:
+                {
+                    float r = s.r0 * fo, ri = s.r0 * fi;
+                    volume = Mathf.PI * length / 3f * (r * r - ri * ri);
+                    area = Mathf.PI * r * Mathf.Sqrt(r * r + length * length);
+                    return;
+                }
+                default:
+                {
+                    LayerStats.Frustum(s.r0 * fo, s.r1 * fo, length, out float vo, out float ao);
+                    if (fi > 0f)
+                    {
+                        LayerStats.Frustum(s.r0 * fi, s.r1 * fi, length, out float vi, out _);
+                        volume = vo - vi;
+                    }
+                    else volume = vo;
+                    area = s.aspect > 1f ? ao * 0.5f * (s.aspect + 1f / s.aspect) : ao;   // an ellipse has a longer rim than a circle of the same area
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Share of a section below the ground (y &lt; 0).</summary>
+        public static float BuriedShare(Section s)
+        {
+            if (s.shape == SectionShape.Blob) return Mathf.Clamp01((s.r0 - s.b.y) / (2f * Mathf.Max(1e-6f, s.r0)));
+            float ya = s.a.y, yb = s.b.y;
+            if (ya >= 0f && yb >= 0f) return 0f;
+            if (ya <= 0f && yb <= 0f) return 1f;
+            return ya < 0f ? -ya / (yb - ya) : -yb / (ya - yb);
+        }
+
+        static void Features(BodyGraph g, BodyStats st, float tissueMass)
+        {
+            // Organs and chemistry. Organ tissue is built at the cost of the body's pulling tissue (else its average tissue).
+            float buildPerKg = tissueMass > 0f ? st.cost / tissueMass : 6f;
+            foreach (var t in g.tissues) if (t.Pull > 0f) { buildPerKg = t.buildCostPerKg; break; }
+            foreach (var f in g.features)
+            {
+                var s = g.sections[f.section];
+                float R = s.MaxRadius;
+                float m = 0f, up = 0f;
+                switch (f.kind)
+                {
+                    case FeatureKind.Mouth:
+                        st.mouthOpening = Mathf.Max(st.mouthOpening, f.size);
+                        st.mouthSharpness = f.value;
+                        foreach (var l in s.layers)
+                            if (g.tissues[l.tissue].type == TissueType.Gut) { st.canEat = true; }
+                        if (st.canEat)
+                            for (int i = 0; i < g.tissues.Count; i++) if (g.tissues[i].type == TissueType.Gut) st.gutVolume = Mathf.Max(st.gutVolume, st.volume[i]);
+                        break;
+                    case FeatureKind.Eyes:
+                    { float er = f.size; m = 2f * 4f / 3f * Mathf.PI * er * er * er * OrganDensity; up = m * EyeUpkeepPerKg; break; }
+                    case FeatureKind.Nose:
+                    { float nr = f.size; m = 4f / 3f * Mathf.PI * nr * nr * nr * OrganDensity; up = m * NoseUpkeepPerKg; break; }
+                    case FeatureKind.Heart:
+                        m = 0.01f * tissueMass * Mathf.Max(0.05f, f.size); up = m * HeartUpkeepPerKg; break;
+                    case FeatureKind.Brain:
+                        m = f.size * tissueMass; break;   // neurons pay their own upkeep (in the brain genes)
+                    case FeatureKind.Thorns:
+                    case FeatureKind.Toxin:
+                    {
+                        int ti = f.tissue >= 0 ? f.tissue : s.layers[s.layers.Count - 1].tissue;
+                        // size                         up = st.layers[ti].mass * g.tissues[ti].energyUpkeepPerKg * 0.6f * f.value * f.value;gt; 0: upkeep per kg of the tissue (creature skin toxin: 0.01); 0: 0.6 × the tissue's own upkeep (tree thorns and leaf toxin).
+                        up = st.layers[ti].mass * (f.size > 0f ? f.size : g.tissues[ti].energyUpkeepPerKg * 0.6f) * f.value * f.value;
+                        break;
+                    }
+                    case FeatureKind.Camouflage:
+                    {
+                        int ti = f.tissue >= 0 ? f.tissue : s.layers[s.layers.Count - 1].tissue;
+                        up = 0.005f * f.value * f.value * st.layers[ti].mass;
+                        break;
+                    }
+                }
+                st.featureMass += m;
+                st.featureUpkeep += up;
+                st.mass += m;
+                st.cost += m * buildPerKg;
+                st.energyUpkeep += up;
+            }
+        }
+
+        /// <summary>Bend limits and pulling strength of every joint (as creatures had them, for any layers).</summary>
+        static void Joints(BodyGraph g, BodyStats st)
+        {
+            st.minJointTorque = float.MaxValue;
+            for (int i = 0; i < g.sections.Count; i++)
+            {
+                var s = g.sections[i];
+                if (!s.joint.IsJoint) continue;
+                st.jointCount++;
+                float R = s.r0;
+                float limit = s.joint.maxBend * Mathf.Deg2Rad;
+                string by = "joint";
+                float inner = 0f, torque = 0f, lever = 1f;
+                foreach (var l in s.layers)
+                {
+                    var t = g.tissues[l.tissue];
+                    if (t.type == TissueType.Bone) lever += 0.4f * Mathf.Clamp(t.hardness / 5f, 0f, 2f);
+                    else if (t.type == TissueType.Cartilage) lever += 0.15f;
+                }
+                foreach (var l in s.layers)
+                {
+                    var t = g.tissues[l.tissue];
+                    float ro = R * l.outer, ri = R * inner;
+                    // Rigid layers (bone) don't bend: the joint between them does. Hard plates have soft membranes between them (4x stretch).
+                    bool rigid = t.hardness >= 5f && t.elasticity < 0.03f;
+                    if (!rigid)
+                    {
+                        float e = t.hardness >= 4f && t.elasticity < 0.1f ? t.elasticity * 4f : t.elasticity;
+                        float lim = s.joint.LayerLimit(e, ro, R);
+                        if (lim < limit) { limit = lim; by = t.name; }
+                    }
+                    if (t.Pull > 0f)
+                        torque += t.Pull * t.tensileStrength * 1e6f * Mathf.PI * (ro * ro - ri * ri) * ro * MuscleLever * lever;
+                    inner = l.outer;
+                }
+                st.jointBend[i] = limit;
+                st.jointTorque[i] = torque;
+                st.bendLimitedBy[i] = by;
+                if (torque > 0f)
+                {
+                    st.poweredJoints++;
+                    st.maxJointTorque = Mathf.Max(st.maxJointTorque, torque);
+                    st.minJointTorque = Mathf.Min(st.minJointTorque, torque);
+                }
+            }
+            if (st.poweredJoints == 0) st.minJointTorque = 0f;
+        }
+        /// <summary>Heat made in the core leaves through the layers outside the outermost pulling layer (as a creature: fat,
+        /// chitin, skin outside the muscle), or outside the innermost layer if nothing pulls, then into still air.</summary>
+        static void Heat(BodyGraph g, BodyStats st)
+        {
+            foreach (var s in g.sections)
+            {
+                if (s.layers.Count == 0) continue;
+                Shell(s, s.Length, 0f, 1f, out _, out float area);
+                int core = 0;
+                for (int k = 0; k < s.layers.Count; k++) if (g.tissues[s.layers[k].tissue].Pull > 0f) core = k;
+                float resistance = 1f / LayerStats.ConvectionCoefficient;
+                float R = s.MaxRadius, inner = s.layers[core].outer;
+                if (core == s.layers.Count - 1)   // the pulling (or only) layer is the surface: half of it insulates
+                    resistance += Mathf.Max(0.002f, R * 0.5f * (1f - (core > 0 ? s.layers[core - 1].outer : 0f))) / Mathf.Max(0.01f, g.tissues[s.layers[core].tissue].EffectiveConductivity);
+                for (int k = core + 1; k < s.layers.Count; k++)
+                {
+                    var l = s.layers[k];
+                    resistance += Mathf.Max(0.002f, R * (l.outer - inner)) / Mathf.Max(0.01f, g.tissues[l.tissue].EffectiveConductivity);
+                    inner = l.outer;
+                }
+                var outer = s.layers[s.layers.Count - 1];
+                st.heatConductance += area * outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier * outer.fill / resistance;
+            }
+        }
+    }
+}
