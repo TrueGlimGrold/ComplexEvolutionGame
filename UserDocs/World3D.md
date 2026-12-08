@@ -16,7 +16,7 @@ Test: **Run 3D World Test** (headless only, with `-executeMethod`; removed from 
   - its trees, carcasses and surface patches;
   - its cave volume and its share of the navigation graph.
 - **Saves (version 4)** write a record per chunk: its trees, carcasses and soil. `EvolutionSim.SaveChunk` / `LoadChunk` save or replace one chunk on its own. Versions 1 and 3 still load.
-- Generation is still one pass over the whole map. Endless streaming comes with the block scheduler (Phase 23).
+- Generation is still one pass over the whole map. Endless streaming comes with the block scheduler (step 239, Phase 28).
 
 ## 165. Surfaces, not just ground
 
@@ -171,7 +171,7 @@ Oxygen is the **11th nutrient** (`Nutrient.Oxygen` = 17; 12 still means the old 
 - Caves are meshed with surface nets (smooth but blobby). Creatures in caves are drawn on the cave floor, under the ground mesh.
 - The navigation graph has no air layer: flying is costed on any link instead.
 - Water oxygen is one value per column at mid-depth; there are no dead zones from decay yet.
-- The cave film is the only food that grows inside a cave. It is a simple field, ahead of the micro-life fields (step 224).
+- The cave film is the only food that grows inside a cave. It is a simple field, ahead of the micro-life fields (step 241).
 
 ## Fixed along the way
 

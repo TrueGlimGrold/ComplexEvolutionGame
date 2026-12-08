@@ -512,11 +512,12 @@ A simulation that reaches diversity quickly and efficiently, and abstracts compl
 2. One engine for all life (Phase 19).
 3. Everything is tissue (Phase 20).
 4. The environment (Phase 21).
-5. The new trials: temperature, attacks and damage (Phases 22–23).
-6. Movement and climbing (Phase 24).
-7. Trials the designer can read and train (Phase 25).
-8. The game's look and its sliders (Phase 26).
-9. Diversity at scale (Phase 27).
+5. Exact bodies only (Phase 22).
+6. The new trials: temperature, attacks and damage (Phases 23–24).
+7. Movement and climbing (Phase 25).
+8. Trials the designer can read and train (Phase 26).
+9. The game's look and its sliders (Phase 27).
+10. Diversity at scale (Phase 28).
 
 ---
 
@@ -540,7 +541,7 @@ Everything here is removed, not hidden: the code, its settings, its UI, its save
 176. [x] **No humidity.** Remove moisture and humidity from the world, the World Editor, caves ("humid air") and surface patches. Water in the soil comes from each day's rain instead (step 198).
 177. [x] **No food web.** Remove the tracking of who hunts whom, and its panel.
 178. [x] **No god tools.** Remove `EvolutionSim.God` and its panels.
-179. [x] **Fewer scenes.** Delete the World scene, the Tree scene and the Creature scene, together with their builders, their menu items and any scripts only they use. The World Editor scene becomes the reference look for the world (Phase 25).
+179. [x] **Fewer scenes.** Delete the World scene, the Tree scene and the Creature scene, together with their builders, their menu items and any scripts only they use. The World Editor scene becomes the reference look for the world (Phase 27).
 180. [x] **Tool audit.** List every remaining tool, panel, menu item and setting, each with one line on what it does. The designer marks what stays, and the rest is removed. Nothing new is added during the audit. *(Marked 2026-12-07, see [ToolAudit.md](ToolAudit.md). Removed: everything to do with screenshots, particles, all sound, shadows; one-off and test tools are out of the Unity menu (still runnable headless). Everything else kept. The same request also asked for: every panel reachable at 250% with menus that open and close, shorter seed strings (40–150 characters wanted), and cave kinds designed apart from biomes with a cave chance per biome.)*
 181. [x] **No fertility.** The fertility number is the scarcest of four soil nutrients compared with a "plenty" level, times one minus the salt. It is only shown (world view, World Editor, tree HUD), never used by the simulation. Remove it. Show the real nutrient amounts instead, and, from step 185, what the selected body would get there.
 
@@ -561,7 +562,7 @@ The designer asked for these in the current game, before Phases 19–27:
 
 - **Strong muscles need protein, and protein comes only from meat.** Muscle stronger than plain muscle needs protein every day, more the stronger it is. Plain muscle and every other tissue use nitrogen instead. Protein can no longer be built from nitrogen: the only way to get it is to eat other creatures. Those with strong muscles hold the most.
 - **What a body gives when eaten.** Every creature has a nutrient profile, made from what its tissues are made of. Eating it (alive or as a carcass) gives those nutrients and that energy. The inspector shows the profile.
-- **Heat and cold cost energy, not health.** The further a body is outside its comfortable range, the faster it loses energy. Every 12 °C out costs its upkeep again, and the cost grows with the square of the degrees, so it climbs quickly. Running out of energy is what kills it (step 204 gives each body its own curve later).
+- **Heat and cold cost energy, not health.** The further a body is outside its comfortable range, the faster it loses energy. Every 12 °C out costs its upkeep again, and the cost grows with the square of the degrees, so it climbs quickly. Running out of energy is what kills it (step 210 gives each body its own curve later).
 - **Only the outer layer changes colour.** See step 195.
 - **Water and rooted bodies.** See step 184.
 - **Remembering other lines.** A creature that is hurt by another remembers the attacker's line: its form and every form descended from it. So do the victim's relatives that see a kill. Its children are born with the same memories. The brain has an input that says how strongly the target's line is remembered (reading it costs no brain energy). Its founder weight is 0, so whether a line learns to avoid (or attack) a remembered line is up to evolution. Example: line 3452 is hurt by line 4254, which eats meat; every later 3452 descendant then knows every 4254 descendant, and may evolve to avoid them.
@@ -579,12 +580,12 @@ The designer asked for these in the current game, before Phases 19–27:
 185. [x] **Growth from what the tissues take in.** A body grows only from what its own tissues take in, where it is:
    - **light:** its light-catching tissue area times the light that reaches that tissue at its height (step 199);
    - **soil:** its soil-taking tissue below the ground times the water and nutrients in that cell;
-   - **eating:** what its intake tissue gets from what it bites (step 209).
+   - **eating:** what its intake tissue gets from what it bites (step 215).
 
    There is no fertility multiplier, and no growth that skips this. A body in poor ground grows slowly or not at all. The cell readout shows what the selected body would take in there.
 186. [ ] **Exact bodies only.** The simulation reads each body's section graph and ability card directly.
    - First, find and fix why seed 3 collapsed with exact bodies on (see GameDesigner.md). Seed 3 also collapses without tree storms (Phase 18), so check both together.
-   - Then remove `BodyConvert.ToTree` and `ToCreature`, `CreatureGenome`, the gait race and the classic creature model.
+   - Then remove `BodyConvert.ToTree` and `ToCreature`, `CreatureGenome`, the gait race and the classic creature model. *(2026-12-08: the designer moved this removal to its own phase, Phase 22, done after Phase 21.)*
 187. [x] **Small founders.** The built-in founders have 1 to 3 sections. One example is a single section with root and light-catching tissue, born rooted; another is two sections with one joint and intake tissue. They are starting points, not imitations of anything.
    - Remove the many-section default worm and tree bodies.
    - Adding a section is a rarer mutation than resizing a section or changing a tissue. Every section costs upkeep, so bodies only become complex when it pays.
@@ -609,8 +610,8 @@ Abilities come only from tissues, combined with behaviour, as the body and the b
 191. [x] **No organs or extras.** Remove the section features (mouth, eyes, nose, heart, brain, thorns, toxin, camouflage, fruit), their upkeep rules, their mutations and the Body Editor's feature tools. Old saves load with each feature turned into the matching tissue ((steps 192–194)) where there is one, and dropped where there isn't.
 192. [x] **Tissue that senses; sight only.** A tissue with a sight trait sees. Where it sits on the body and which way it faces decide where the body can see, and its area decides how far. It works like eyes without being an organ.
    - Senses are simplified to sight alone for now. Remove hearing, smell and touch, and their brain inputs.
-193. [x] **Tissue that takes in.** Eating is tissue plus behaviour. A tissue with an intake trait takes in whatever it touches: water and nutrients when it is in the ground (roots), a bite when the brain drives it against a body (a mouth). Remove mouth types and their food factors. How much a bite takes is measured in the trials (step 209).
-194. [x] **Pointed, thin and flat tissue.** Weapons are hard tissue in a shape: pointed (a cone's tip), thin (an edge) or flat. Remove spikes, horns and claws as separate parts. What they do is measured by the attack trial (step 207).
+193. [x] **Tissue that takes in.** Eating is tissue plus behaviour. A tissue with an intake trait takes in whatever it touches: water and nutrients when it is in the ground (roots), a bite when the brain drives it against a body (a mouth). Remove mouth types and their food factors. How much a bite takes is measured in the trials (step 215).
+194. [x] **Pointed, thin and flat tissue.** Weapons are hard tissue in a shape: pointed (a cone's tip), thin (an edge) or flat. Remove spikes, horns and claws as separate parts. What they do is measured by the attack trial (step 213).
 195. [x] **Colour from properties.** Nothing can be coloured by hand. Remove the colour pickers for cell types and tissues and the skin colour genes.
    - One rule turns properties into colour, for ground cells and tissues alike, so the same properties always give the same colour. For example, harder is darker; other properties each move the colour one fixed way, linked so the result makes sense to look at. The rule is written down with a legend, and the designer approves it.
    - **The rule** *(designer, 2026-12-07)*: **hardness** sets how dark (harder = darker); **nutrient density** tints green; **water content** tints blue; **density** tints red.
@@ -649,73 +650,84 @@ These are the only three weather values.
 201. [ ] **Biomes come from the World Editor.** A biome is ground, water, temperature, rain and sunlight. Ship a small set of starter biomes made in the World Editor; painted worlds (D3) mix them. Remove the built-in biome rules that name kinds of life (rainforest, kelp forest, reef).
 202. [ ] **Per-biome runs.** Every starter biome, and a painted world of several, keeps life going for 300 years from the small founders. This extends `LongRunTests`.
 
-## Phase 22 — Temperature trials
+## Phase 22 — Exact bodies only
 
-203. [ ] **The temperature trial.** Simulate each body's heat: the heat its tissues make (from their upkeep), and the heat lost through its surface (from the section graph) and through its insulating layers. Find:
+Everything step 186 needs. Today an exact body is turned into the old worm-shaped creature (`BodyConvert.ToCreature`) when it joins the world, and that copy still supplies its hit points, its size, its look, its gait animation and a second genome. Trials stay as they are: each new body design is measured once (walking, running, climbing, swimming, attacking, eating, senses), and the world uses those results and plays back the motion recorded in them; nothing here runs physics in the world.
+
+203. [ ] **Hit points from the sections.** A body takes blows on its own sections and their tissue layers (a hard cone, a soft stalk, a muscle limb each by its own tissue), not on the copy's segments. Wounds and their effects (slower, weaker, blind) follow the section hit.
+204. [ ] **Size from the graph.** Length, radius, reach, contact distance and size comparisons come from the body's measured sections (`BodyStats`), not from the copy.
+205. [ ] **Drawn from the graph.** A body is drawn from its sections (its mesh and rig built from the graph), and the motion recorded in its trials is played back on that rig.
+206. [ ] **One genome.** Only the body genome remains; `CreatureGenome` goes. New seed strings are body strings; old creature and tree strings are converted once when read.
+207. [ ] **Old tools and files.** The Designer's old creature tools (the default worm, plan sliders) become body tools. Old saves and seed strings still load, through a one-time converter that turns an old creature into a body graph.
+208. [ ] **Remove the old model.** Remove `BodyConvert.ToTree` and `ToCreature`, the classic `CreaturePlan`/`CreatureBody` build, the gait race and the old mutation code, and tick step 186. Every test suite passes and the 300-year balance run still holds.
+
+## Phase 23 — Temperature trials
+
+209. [ ] **The temperature trial.** Simulate each body's heat: the heat its tissues make (from their upkeep), and the heat lost through its surface (from the section graph) and through its insulating layers. Find:
    - its **comfort temperature:** the outside temperature at which it keeps a proper internal temperature at no extra cost;
    - its **energy loss at 100 °C above** its comfort temperature;
    - its **energy loss at 100 °C below** it.
-204. [ ] **Energy loss at any temperature.** Fit those three points into a curve, with one slope for hotter and one for colder. Every body pays its curve's loss at its cell's temperature, every tick. Too hot or too cold costs energy, and running out of energy kills it. *(Started 2026-12-07 for today's creatures: heat and cold no longer damage them. They lose energy instead, faster and faster the further the body is outside its comfortable range. The trial will give each body its own curve.)*
-205. [ ] **On the ability card and in the Body Editor.** During the trial, the body is coloured by its heat. This replaces frost resistance and the older heat code.
-206. [ ] **Climate test.** Run the same founder in a cold, a temperate and a hot world for 300 years. It passes if the comfort temperatures drift towards each world's temperature.
+210. [ ] **Energy loss at any temperature.** Fit those three points into a curve, with one slope for hotter and one for colder. Every body pays its curve's loss at its cell's temperature, every tick. Too hot or too cold costs energy, and running out of energy kills it. *(Started 2026-12-07 for today's creatures: heat and cold no longer damage them. They lose energy instead, faster and faster the further the body is outside its comfortable range. The trial will give each body its own curve.)*
+211. [ ] **On the ability card and in the Body Editor.** During the trial, the body is coloured by its heat. This replaces frost resistance and the older heat code.
+212. [ ] **Climate test.** Run the same founder in a cold, a temperate and a hot world for 300 years. It passes if the comfort temperatures drift towards each world's temperature.
 
-## Phase 23 — Attacks and damage, measured in physics
+## Phase 24 — Attacks and damage, measured in physics
 
 Damage comes from what the body can do just by moving its parts. Nothing is worked out from tables.
 
-207. [ ] **The attack trial.** An object hangs, centred and suspended, in front of the body. The body moves its parts to hit it, try after try, and each hit is measured:
+213. [ ] **The attack trial.** An object hangs, centred and suspended, in front of the body. The body moves its parts to hit it, try after try, and each hit is measured:
    - **force:** a long part hits harder because it is a longer lever, and faster muscles swing it faster;
    - **sharp** (piercing and slashing are one type): a pointed or thin hard part puts the force into one point;
    - **blunt:** a flat hard part spreads the force over its face.
 
    Each hit scores both a blunt and a sharp damage number. The attack's type is whichever is higher.
-208. [ ] **Attacks are animations.** The best hit is saved as an attack clip with its **duration**, **reach**, **damage type** and **damage**. A body may keep a few clips, one per part that hits well. The simulation plays these clips and uses their numbers. Nothing else decides attack damage.
-209. [ ] **The bite trial.** The same suspended object, made of a tissue: the body drives its intake tissue against it, and what it removes per bite and per second is measured. This sets how fast it eats, in place of mouth types.
-210. [ ] **Blunt tolerance.** In the trial physics, drop heavy objects on the body, one after another (each with the same mass and drop height), until it is dead (step 211a). The number of drops is its blunt tolerance. A drop can crush a joint until it no longer works.
-211. [ ] **Sharp tolerance.** A sharp object stabs or slices into the body's tissues, a little deeper each time, until it is dead (step 211a). The number of hits is its sharp tolerance. A cut can go right through a section and sever it.
+214. [ ] **Attacks are animations.** The best hit is saved as an attack clip with its **duration**, **reach**, **damage type** and **damage**. A body may keep a few clips, one per part that hits well. The simulation plays these clips and uses their numbers. Nothing else decides attack damage.
+215. [ ] **The bite trial.** The same suspended object, made of a tissue: the body drives its intake tissue against it, and what it removes per bite and per second is measured. This sets how fast it eats, in place of mouth types.
+216. [ ] **Blunt tolerance.** In the trial physics, drop heavy objects on the body, one after another (each with the same mass and drop height), until it is dead (step 217a). The number of drops is its blunt tolerance. A drop can crush a joint until it no longer works.
+217. [ ] **Sharp tolerance.** A sharp object stabs or slices into the body's tissues, a little deeper each time, until it is dead (step 217a). The number of hits is its sharp tolerance. A cut can go right through a section and sever it.
 211a. [ ] **Dead in the health trials: half the body cut off.** *(Designer, 2026-12-07.)* A body counts as dead when 50% or more of it (by mass) is no longer joined to its main part, either because joints were crushed until they stop working or because sections were cut off. The main part is the largest piece still joined together. This replaces "can no longer function".
 211b. [ ] **The wounded body.** The body as it is at half the hits it takes to die (50% of the way to dead) is saved with the health trial as its **wounded body**: the joints that no longer work, the sections that are cut off, and the cuts and dents in its tissue rings.
 211c. [ ] **Wounded trials.** Every action trial (moving, attacks, the bite, senses) runs again on the wounded body, to see how it behaves wounded. The results are a second, **wounded ability card** with its own clips. In the game, a creature that is 50% or more of the way to dead uses the wounded card: its speeds, reach, damage and clips.
 211d. [ ] **The wounded look.** In the wounded state the body is drawn with all of its damage: cut-off sections missing, broken joints hanging limp, and the cuts and dents in its rings. Its animations are the wounded clips, so it moves the way the wounded trials found it can. Shown in the trials, the Body Editor and the game.
-212. [ ] **Damage done** is the attacker's clip damage against the target's tolerance for that type.
-213. [ ] **Measured crush mass.** The heaviest object resting on the body that it survives is its crush mass. It replaces the worked-out value of step 151.
-214. [ ] **Shown in the trials:** the hanging object and each hit's damage and type, the falling objects, the stabs or cuts drawn into the tissue rings, and a hit counter. The wounded body and its wounded trials are shown too (step 211d).
+218. [ ] **Damage done** is the attacker's clip damage against the target's tolerance for that type.
+219. [ ] **Measured crush mass.** The heaviest object resting on the body that it survives is its crush mass. It replaces the worked-out value of step 151.
+220. [ ] **Shown in the trials:** the hanging object and each hit's damage and type, the falling objects, the stabs or cuts drawn into the tissue rings, and a hit counter. The wounded body and its wounded trials are shown too (step 217d).
 
-## Phase 24 — Movement: climbing, never flinging
+## Phase 25 — Movement: climbing, never flinging
 
-215. [ ] **Climb any surface or body it can hold.** A body may climb onto any surface or any other body, ground, rock, cave wall or another creature alike, when two things are true:
+221. [ ] **Climb any surface or body it can hold.** A body may climb onto any surface or any other body, ground, rock, cave wall or another creature alike, when two things are true:
    - **it can hold that surface:** its grip beats the surface's slickness (the cling trial, step 146) at that slope (the climb trial, step 145). The slickness of another body comes from its outer tissue;
-   - **it doesn't crush what it climbs:** its weight is under that body's crush mass (step 213).
+   - **it doesn't crush what it climbs:** its weight is under that body's crush mass (step 219).
 
    The climb trial gives the speed and cost at each angle. No kind of surface or body is off limits by type: only slickness, slope and weight decide.
-216. [ ] **Standing on others.** A body that climbs or lands on a lighter one, beyond the lighter one's crush mass, crushes it: it is damaged and may die. Paths through low life get trampled.
-217. [ ] **No flinging.** Find and fix why bodies sometimes fly off in one direction at an absurd speed. The rules:
+222. [ ] **Standing on others.** A body that climbs or lands on a lighter one, beyond the lighter one's crush mass, crushes it: it is damaged and may die. Paths through low life get trampled.
+223. [ ] **No flinging.** Find and fix why bodies sometimes fly off in one direction at an absurd speed. The rules:
    - in the trials, a try in which the body gains more energy of motion than its joint motors put in is thrown out, and the cause is logged;
    - joint forces are limited by the muscle area that drives them;
    - in the simulation, a body never moves faster than its card's speed for the mode it is using, and falls and knock-backs only reach speeds physics allows.
 
    Tests: 1,000 random bodies run every trial, and no try breaks the energy rule. In a 150-year run, no body ever moves faster than its card.
 
-## Phase 25 — Trials the designer can read and train
+## Phase 26 — Trials the designer can read and train
 
-218. [ ] **Climbing that looks like climbing.** The view turns with the trial's gravity, so the slope is drawn as a slope, a wall or a ceiling, labelled with its angle. A height ruler and a trail show how far each try got. A try that slides off is marked.
-219. [ ] **Every trial shows its world:**
+224. [ ] **Climbing that looks like climbing.** The view turns with the trial's gravity, so the slope is drawn as a slope, a wall or a ceiling, labelled with its angle. A height ruler and a trail show how far each try got. A try that slides off is marked.
+225. [ ] **Every trial shows its world:**
    - the water for swimming;
-   - the hanging object for attacks and bites, and the falling objects and the blade for tolerance (Phase 23);
+   - the hanging object for attacks and bites, and the falling objects and the blade for tolerance (Phase 24);
    - the load on the back for carrying;
    - the drop height with a ruler for falls;
    - heat colours for temperature.
-220. [ ] **A label on each try:** what it is doing and its score so far. The winner is highlighted, with a short result line, such as "climbs 60° at 0.02 m/s; slides at 90°".
-221. [ ] **Train more.** In the Body Editor, a button runs another round of trials for the body, starting from its best so far. A result replaces the old one only if it is better. The designer can press it as often as they like and watch each round.
-222. [ ] **The network keeps learning.** The neural network that moves the body in its trials is saved with the body after every round. A child starts from its parent's saved network, so a slightly changed body goes on learning from what its parent learned instead of starting over.
-223. [ ] **Idle pose between animations.** Every body has an idle animation: a rest pose found by the trials. Before switching from one animation to another, it returns to idle, so switches are never physically jarring. This applies in the game, in the trials and in the Body Editor.
-224. [ ] **The same views in the game** for any creature (the ability viewer).
+226. [ ] **A label on each try:** what it is doing and its score so far. The winner is highlighted, with a short result line, such as "climbs 60° at 0.02 m/s; slides at 90°".
+227. [ ] **Train more.** In the Body Editor, a button runs another round of trials for the body, starting from its best so far. A result replaces the old one only if it is better. The designer can press it as often as they like and watch each round.
+228. [ ] **The network keeps learning.** The neural network that moves the body in its trials is saved with the body after every round. A child starts from its parent's saved network, so a slightly changed body goes on learning from what its parent learned instead of starting over.
+229. [ ] **Idle pose between animations.** Every body has an idle animation: a rest pose found by the trials. Before switching from one animation to another, it returns to idle, so switches are never physically jarring. This applies in the game, in the trials and in the Body Editor.
+230. [ ] **The same views in the game** for any creature (the ability viewer).
 
-## Phase 26 — The World Editor's look, and sliders
+## Phase 27 — The World Editor's look, and sliders
 
-225. [ ] **One world look.** The game draws the world the way the World Editor does, with every colour from properties (step 195). Old world drawing that the World Editor doesn't use is removed.
-226. [ ] **All life drawn as bodies:** from its sections and tissue colours, posed by its clips through its idle pose, rooted bodies included.
-227. [ ] **Simulation sliders.** One panel, live while the world runs:
+231. [ ] **One world look.** The game draws the world the way the World Editor does, with every colour from properties (step 195). Old world drawing that the World Editor doesn't use is removed.
+232. [ ] **All life drawn as bodies:** from its sections and tissue colours, posed by its clips through its idle pose, rooted bodies included.
+233. [ ] **Simulation sliders.** One panel, live while the world runs:
    - temperature shift;
    - rainfall;
    - sunlight;
@@ -726,34 +738,34 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
    - world speed.
 
    Each slider says what it changes.
-228. [ ] **Overlays:** temperature, today's rain, light at the ground, each nutrient, and species.
-229. [ ] **Readable at a glance.** A set of test screenshots for each biome. Someone looking at them should see life, rain, light and shade, and where each species lives.
+234. [ ] **Overlays:** temperature, today's rain, light at the ground, each nutrient, and species.
+235. [ ] **Readable at a glance.** A set of test screenshots for each biome. Someone looking at them should see life, rain, light and shade, and where each species lives.
 
-## Phase 27 — Diversity, quickly and at scale
+## Phase 28 — Diversity, quickly and at scale
 
-230. [ ] **Measure diversity.** Track every year, and graph in the HUD:
+236. [ ] **Measure diversity.** Track every year, and graph in the HUD:
    - species alive;
    - distinct body plans (by number of sections and joints, and by tissue mix);
    - the most complex body;
    - how far species have drifted from their founders.
-231. [ ] **Tune for fast diversity.** Tune mutation rates and sizes, the cost of offspring, the cost of moving and the upkeep of sections, so a world started from one small founder reaches a target quickly without life dying out. The target is set with the designer; for example, 10 species and bodies of 5 or more sections within 100 years.
-232. [ ] **Cheap abstraction.** Trials are cached by body hash; near-identical bodies share a card; card results are scaled between sizes instead of re-run; the trial queue never falls behind at 10× speed.
-233. [ ] **Bigger worlds in blocks** (old Phase 23, trimmed). Regions are simulated in turn. Far-away regions are kept as population numbers that still evolve. Each region saves on its own.
-234. [ ] **Settled areas sleep** *(designer, 2026-12-07)*. The computer spends its time on what is changing: new forms, bodies that are struggling, and places where something is happening.
+237. [ ] **Tune for fast diversity.** Tune mutation rates and sizes, the cost of offspring, the cost of moving and the upkeep of sections, so a world started from one small founder reaches a target quickly without life dying out. The target is set with the designer; for example, 10 species and bodies of 5 or more sections within 100 years.
+238. [ ] **Cheap abstraction.** Trials are cached by body hash; near-identical bodies share a card; card results are scaled between sizes instead of re-run; the trial queue never falls behind at 10× speed.
+239. [ ] **Bigger worlds in blocks** (old Phase 23, trimmed). Regions are simulated in turn. Far-away regions are kept as population numbers that still evolve. Each region saves on its own.
+240. [ ] **Settled areas sleep** *(designer, 2026-12-07)*. The computer spends its time on what is changing: new forms, bodies that are struggling, and places where something is happening.
    - **Going to sleep:** an area of the world sleeps once it has been stable for a full year (so the seasons don't count as change): no new form has taken hold there, its number of bodies is steady and no moving body has come in. Moving and rooted bodies sleep alike.
    - **While asleep:** its bodies stay in memory exactly as they were. They don't age, eat or move, and its soil and light are held. They can still be selected and inspected, and they are saved like any other body. Nothing is assumed to change: a stable population stays stable.
    - **The old forms keep evolving:** a sleeping area keeps the birth rate it had while awake. Each birth is a roll: an ordinary copy is taken to replace a death, so nothing happens; a mutant becomes a real new body beside a parent of its form.
    - **Waking up:** only the neighbourhood that is affected wakes, not the whole area. That means the bodies within reach of a new mutant, of a moving body that comes close, or of shade or roots crossing in from awake bodies; and anything the designer selects, edits or places. Most mutants die within weeks, and their neighbourhood then goes back to sleep.
    - **Checked against a world with no sleeping:** the same seeds run with and without it, and the numbers of species, the most complex body and the population over time must match closely.
-235. [ ] **Very small and very long lives** (old Phase 24 and the micro-life decision, trimmed). Bodies smaller than about 1 cm are kept as fields per cell, and long-lived and short-lived life run on different time steps. Only if the world-scale test needs it.
-236. [ ] **World-scale test.** A world 10 times today's size runs at 100× speed and keeps diversifying.
+241. [ ] **Very small and very long lives** (old Phase 24 and the micro-life decision, trimmed). Bodies smaller than about 1 cm are kept as fields per cell, and long-lived and short-lived life run on different time steps. Only if the world-scale test needs it.
+242. [ ] **World-scale test.** A world 10 times today's size runs at 100× speed and keeps diversifying.
 
 ## Dropped from the old Phases 18–26 (2026-12-03)
 
 - Biome lists that name kinds of life (rainforest, kelp forest, coral reef), weather events, and daily humidity and wind (old steps 173, 175 and 176).
 - Wall growers, kelp, plankton, decomposers and chemical energy as planned kinds of life (old steps 178–181). If evolution makes something like them, fine; nothing designs them.
 - Offspring spread by wind, fur and guts (old step 182).
-- Tree-to-tree jumping, holding attacks, toxins carried by attacks, carrying young or nest material, and collisions on paths (old steps 185–192). Crushing stays (steps 213 and 216), and so does slickness: a slick outer tissue still keeps climbers off (step 215).
+- Tree-to-tree jumping, holding attacks, toxins carried by attacks, carrying young or nest material, and collisions on paths (old steps 185–192). Crushing stays (steps 219 and 222), and so does slickness: a slick outer tissue still keeps climbers off (step 221).
 - Fur, blubber, antifreeze, torpor and huddling rules (old steps 194–198). The temperature trial replaces them.
 - Every "kind of creature" and its template (old Phase 22).
 - *(Added later on 2026-12-03)* Organs and extras, mouth types, separate weapon parts, hearing, smell and touch, the anchor gene, hand-picked colours and the camouflage gene. Tissues, the trials and the colour rule replace them (Phase 20).
@@ -801,5 +813,5 @@ D3. [x] **Game designer** *(in the game itself; see [GameDesigner.md](GameDesign
   - It interacts with the big world through the same numbers: it is eaten, it eats, it uses and releases nutrients and oxygen, and it decomposes.
   - The player can zoom in on any patch to see a rendered sample of its life and its environment.
 
-  This is step 235. (The plankton field of the old step 179 is dropped: see Part 3.)
+  This is step 241. (The plankton field of the old step 179 is dropped: see Part 3.)
 - **Order:** keep the planned order: body model, then trials, then activities, then the 3D world, and so on.

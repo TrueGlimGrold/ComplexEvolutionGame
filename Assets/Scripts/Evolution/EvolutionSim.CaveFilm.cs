@@ -6,7 +6,7 @@ using UnityEngine;
 namespace Evolution.Sim
 {
     /// <summary>
-    /// The film of microbes on cave floors (step 167 follow-up, ahead of the micro-life fields of step 224): food that needs
+    /// The film of microbes on cave floors (step 167 follow-up, ahead of the micro-life fields of step 241): food that needs
     /// no light. It is kept as kilograms per cave cell, not as individuals, on the lowest cave floor under the cell. It grows
     /// from the rock's minerals and from dead matter and water seeping down from the ground above (wetter ground feeds it
     /// more), toward a cap per cell; it stops below freezing (caves rarely are) and grows back after grazing.
