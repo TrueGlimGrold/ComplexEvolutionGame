@@ -94,7 +94,7 @@ namespace Evolution.EditorTools
             Check(g.Has("plan.skin.hue") && g.Has("plan.skin.shade") && Mathf.Approximately(form.plan.skinHue, CreaturePlan.DefaultSkinHue),
                   $"the skin colour is two genes ({CreatureViewsName(form)})");
             var plan = form.plan.Clone();
-            plan.skinHue = 0.4f; plan.skinShade = 0.8f; plan.camouflage = 1f;
+            plan.skinHue = 0.4f; plan.skinShade = 0.8f;
             var src = form;
             var pale = CreatureForm.Create(plan, src.gut, src.muscle, src.skin, src.brain, false, src.bone, src.cartilage, src.fat, src.chitin);
             pale.genome = CreatureGenome.Of(pale, src.genome.baseSeed);
@@ -127,11 +127,11 @@ namespace Evolution.EditorTools
             float hm = pop.Hidden(cm), hc = pop.Hidden(cc);
             Check(pop.SkinMatch(cm) > pop.SkinMatch(cc) && hm < hc,
                   $"a coat like the ground ({Fmt(cm.form.plan.SkinColor)} on {Fmt(ground)}) is seen at ×{hm:0.00} the distance, a clashing one at ×{hc:0.00}");
-            var near = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, cm.form.body, spot, 0.3f, hm);
-            var far = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, cc.form.body, spot, 0.3f, hc);
+            var near = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, pop.founder.body, cm.form.body, spot, hm);
+            var far = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, pop.founder.body, cc.form.body, spot, hc);
             sb.AppendLine($"  (at 20 m a founder notices the matching coat by {near}, the clashing one by {far})");
             s.skinColour = false;
-            Check(pop.Hidden(cm) == 1f - 0.7f * cm.form.plan.camouflage && pop.Hidden(cc) == pop.Hidden(cm), "with skin colour off, camouflage ignores colour exactly as before");
+            Check(pop.Hidden(cm) == 1f && pop.Hidden(cc) == 1f, "with skin colour off, nothing blends in");
             s.skinColour = true;
 
             // ---- 123-125: the event log ----
@@ -150,11 +150,14 @@ namespace Evolution.EditorTools
             pop.RemoveDead();
             views.Build(pop, null);
             int dying = views.DyingCount;
-            Check(dying > 0, $"a creature that dies is shown falling over ({dying} at once)");
+            Check(dying > 0, $"a creature that dies is shown falling over ({dying} at once; victim {(victim.form.rooted ? "rooted" : "moving")}{(victim.form.Exact ? ", exact" : "")}, {pop.creatures.Count(c => !c.form.rooted)} moving bodies alive of {pop.creatures.Count})");
             for (int f = 0; f < Mathf.CeilToInt(CreatureViews.DeathSeconds * 30f) + 2; f++) views.Build(pop, null);
             Check(views.DyingCount == 0, "after two seconds it has sunk away");
             var bite = CreatureViews.Bite(pop.founder);
-            Check(bite != null && bite.animation != null && bite.animation.segments == pop.founder.body.PartCount, "eating plays the founder's bite from its attack trial");
+            if (pop.founder.Exact)   // Phase 20: an exact body's attacks come from its ability card (no recorded strike): it eats with the plain eating pose
+                Check(bite == null || bite.source == AttackSource.Intake && bite.animation == null, "an exact founder eats with the plain eating pose (its attacks come from its ability card)");
+            else
+                Check(bite != null && bite.animation != null && bite.animation.segments == pop.founder.body.PartCount, "eating plays the founder's bite from its attack trial");
             views.Clear();
 
             UnityEngine.Object.DestroyImmediate(root);

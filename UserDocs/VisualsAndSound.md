@@ -1,5 +1,7 @@
 # Visuals (Phase 12)
 
+> **Phase 20 note (2026-12-07): colour from properties.** One rule colours ground cells and tissues alike, so the same properties always look the same: **hardness** sets how dark (harder = darker); **nutrient density** tints green; **water content** tints blue (for ground: the water it holds, pore space × how well it keeps it; water and ice are all water); **density** tints red. Each tint lifts its own channel from grey, then the brightest channel is scaled to the brightness hardness gives. Nothing is coloured by hand. Only a body's **outer** tissue has a colour that can evolve (hue and shade); a body blends in when that colour matches the ground.
+
 The world looks like a landscape instead of a data map. It changes with the seasons and with day and night, and creatures wear evolved colours and move with their trial clips.
 
 **Removed 2026-12-07:** particles, all sound, and shadows. Nothing casts a shadow: light and dark come only from how much each surface faces the sun (slopes facing away are darker) and from the time of day. This is quicker to draw. The file keeps its old name so links still work.

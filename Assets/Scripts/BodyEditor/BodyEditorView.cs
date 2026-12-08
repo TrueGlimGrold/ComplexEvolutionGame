@@ -34,31 +34,8 @@ namespace Evolution.BodyEditing
             _parts = null;
         }
 
-        public static Color TissueColor(Tissue t, int index)
-        {
-            Color c = t.type switch
-            {
-                TissueType.Muscle => new Color(0.75f, 0.25f, 0.25f),
-                TissueType.Skin => new Color(0.92f, 0.78f, 0.62f),
-                TissueType.Bone => new Color(0.95f, 0.93f, 0.85f),
-                TissueType.Cartilage => new Color(0.7f, 0.85f, 0.9f),
-                TissueType.Fat => new Color(1f, 0.9f, 0.45f),
-                TissueType.Chitin => new Color(0.45f, 0.3f, 0.15f),
-                TissueType.Gut => new Color(0.85f, 0.5f, 0.65f),
-                TissueType.Leaf => new Color(0.3f, 0.7f, 0.25f),
-                TissueType.Bark => new Color(0.4f, 0.28f, 0.18f),
-                TissueType.Wood => new Color(0.7f, 0.55f, 0.35f),
-                TissueType.Root => new Color(0.6f, 0.5f, 0.35f),
-                TissueType.Fur => new Color(0.55f, 0.4f, 0.3f),
-                TissueType.Scale => new Color(0.35f, 0.55f, 0.4f),
-                TissueType.Gland => new Color(0.6f, 0.4f, 0.8f),
-                TissueType.Elastic => new Color(0.95f, 0.6f, 0.3f),
-                _ => Color.gray,
-            };
-            // Two tissues of the same type get slightly different shades.
-            float shade = 1f - 0.12f * ((index * 7) % 3);
-            return new Color(c.r * shade, c.g * shade, c.b * shade);
-        }
+        /// <summary>A tissue's colour, from its properties (Phase 20 step 195: the same properties always look the same).</summary>
+        public static Color TissueColor(Tissue t, int index) => PropertyColour.OfTissue(t);
 
         public void Rebuild(BodyGraph g, bool buildable)
         {

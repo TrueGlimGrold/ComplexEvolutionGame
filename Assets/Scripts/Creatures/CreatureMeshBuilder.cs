@@ -118,25 +118,17 @@ namespace Evolution.Creatures
                 else Layer(i, zEnd, i - 1, zEnd - 0.006f, col);
             }
 
-            // Limbs, claws, weapons and eyes: drawn with the skin (outer surface), each limb part following its own bone.
+            // Limbs and eyes: drawn with the skin (outer surface), each limb part following its own bone.
             var skinTris = tris[layerCount - 1];
             int segs = body.boneZ.Length;
-            Color hornColor = new Color(0.32f, 0.3f, 0.27f, 1f);
             for (int i = 0; i < body.limbParts.Length; i++)
             {
                 var lp = body.limbParts[i];
                 var w = new BoneWeight { boneIndex0 = segs + i, weight0 = 1f };
                 Vector3 dir = lp.rotation * Vector3.forward;
                 Color c = new Color(0.92f, 0.92f, 0.92f, 1f);
-                Frustum(verts, colors, weights, skinTris, lp.pivot, dir, lp.radiusBase, lp.radiusTip, lp.length, c, w, !lp.tip || lp.claw <= 0f);
-                if (lp.tip && lp.claw > 0f)
-                {
-                    Vector3 clawDir = (dir * 0.75f + Vector3.down * 0.25f).normalized;
-                    Frustum(verts, colors, weights, skinTris, lp.TipPoint, clawDir, lp.radiusTip * 0.55f, 0f, lp.claw, hornColor, w, true);
-                }
+                Frustum(verts, colors, weights, skinTris, lp.pivot, dir, lp.radiusBase, lp.radiusTip, lp.length, c, w, true);
             }
-            foreach (var wpn in body.weapons)
-                Frustum(verts, colors, weights, skinTris, wpn.pivot, wpn.direction, wpn.baseRadius, 0f, wpn.length, hornColor, Weight(wpn.pivot.z), true);
             float er = p.eyeSize * R;
             if (er > 0.001f)
             {

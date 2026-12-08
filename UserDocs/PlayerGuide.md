@@ -1,5 +1,7 @@
 # Player experience (Phase 11)
 
+> **Phase 20 note (2026-12-07):** bodies see only by sight, eat with tissue that takes things in, and show colours that come from their properties (only the outer colour evolves).
+
 The game now starts at a main menu. From there you set up a world, watch and inspect it, design your own bodies, and save whole worlds.
 
 ## Main menu (step 109)

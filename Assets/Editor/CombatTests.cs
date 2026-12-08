@@ -1,6 +1,8 @@
 using System.Linq;
 using System.Text;
 using Evolution.Creatures;
+using Evolution.Body;
+using Evolution.Body.Trials;
 using Evolution.Creatures.Trials;
 using UnityEditor;
 using UnityEngine;
@@ -24,8 +26,7 @@ namespace Evolution.EditorTools
             CreatureForm With(System.Action<CreatureForm> change) { var f = plain.CloneDNA(); change(f); f.Rebuild(); return f; }
             var armoured = With(f => f.plan.chitinThickness = 0.1f);
             var fatty = With(f => f.plan.fatThickness = 0.2f);
-            var horned = With(f => f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, length = 1.2f, sharpness = 0.9f, angle = 40f }));
-            var legged = With(f => f.plan.limbs.Add(new LimbDef { position = 0.5f, angle = -75f, parts = 2, length = 0.3f, thickness = 0.35f, claw = 2f }));
+            var legged = With(f => f.plan.limbs.Add(new LimbDef { position = 0.5f, angle = -75f, parts = 2, length = 0.3f, thickness = 0.35f }));
 
             // 61-63: per-layer resistance.
             var skin = plain.body.Layer(LayerKind.Skin);
@@ -49,7 +50,7 @@ namespace Evolution.EditorTools
             // 64-66: damage profiles.
             var dp = plain.damage;
             int eyes = dp.Find(HitPartKind.Organ, (int)OrganKind.Eyes), heart = dp.Find(HitPartKind.Organ, (int)OrganKind.Heart), brain = dp.Find(HitPartKind.Organ, (int)OrganKind.Brain);
-            Check(dp.parts.Length >= 6 && eyes >= 0 && heart >= 0 && brain >= 0 && dp.parts[heart].vital && dp.parts[brain].vital && !dp.parts[eyes].vital,
+            Check(dp.parts.Length >= 5 && eyes >= 0 && heart >= 0 && brain >= 0 && dp.parts[heart].vital && dp.parts[brain].vital && !dp.parts[eyes].vital,
                   $"the default creature has {dp.parts.Length} parts that can be hit: {string.Join(", ", dp.parts.Select(p => p.name + (p.vital ? "*" : "")))} (* = vital)");
             Check(Mathf.Abs(dp.parts.Where(p => p.host < 0).Sum(p => p.coverage) - 1f) < 1e-3f, "hits land on surface parts by exposed area (coverage adds up to 1)");
             Check(dp.DisableDamage(eyes, DamageType.Piercing) < dp.DisableDamage(heart, DamageType.Piercing),
@@ -66,16 +67,26 @@ namespace Evolution.EditorTools
             var queue = new TrialQueue();
             AttackProfile Trial(CreatureForm f, int seed) { AttackProfile r = null; queue.RunNow(new AttackTrial(f, seed, (res, c) => r = res)); f.attacks = r; return r; }
             var pa = Trial(plain, 1);
-            var bite = pa.attacks.FirstOrDefault(a => a.source == AttackSource.Mouth);
+            var bite = pa.attacks.FirstOrDefault(a => a.source == AttackSource.Intake);
             Check(bite != null && bite.damagePerHit > 0f && bite.hitsPerSecond > 0f && bite.reach > 0f && bite.animation != null && !bite.estimated,
                   $"the default creature's attack trial: {bite?.Describe()}");
-            var ph = Trial(horned, 2);
-            var horn = ph.attacks.FirstOrDefault(a => a.source == AttackSource.Horn);
-            Check(horn != null && horn.type == DamageTypes.ForPoint(horn.sharpness) && horn.damagePerHit > 0f && horn.animation != null, $"a point on the body attacks (piercing if small, bludgeoning if large): {horn?.Describe()}");
-            var pl = Trial(legged, 3);
-            var claw = pl.attacks.FirstOrDefault(a => a.source == AttackSource.Claw);
-            Check(claw != null && claw.type == DamageType.Piercing && claw.damagePerHit > 0f, $"a pointed limb tip attacks as piercing: {claw?.Describe()}");
-            Check(ph.Best != null && pa.Best != null, $"each form fights with its best attack (horned: {ph.Best?.name}, {ph.Best?.Dps:0.0} J/s; plain: {pa.Best?.name}, {pa.Best?.Dps:0.0} J/s)");
+            // Phase 20 (step 194): a point is hard tissue in a cone. An exact body with a small hard cone gets a piercing attack from it
+            // (its ability card measures it), and a body struck by it gets hurt back.
+            var pointed = Founders.Mover();
+            {
+                var front = pointed.sections[1];
+                var horn = Organism.TissueDefaults.Skin().Clone(); horn.name = "Hard tissue"; horn.hardness = 8f; horn.RecalculateDerived();
+                pointed.tissues.Add(horn);
+                var cone = new Section { parent = 1, attach = 1f, shape = SectionShape.Cone, a = front.b, b = front.b + front.Direction * 0.06f, r0 = 0.004f, r1 = 0f, label = BodyConvert.Point };
+                cone.layers.Add(new SectionLayer { tissue = pointed.tissues.Count - 1 });
+                pointed.Add(cone);
+            }
+            var pointCard = AbilityTrial.RunNow(pointed, out _);
+            var pointAtk = AttackProfile.FromCard(pointCard, -1).attacks.FirstOrDefault(a => a.part == pointed.sections.Count - 1);
+            Check(pointAtk != null && pointAtk.type == DamageType.Piercing && pointAtk.damagePerHit > 0f, $"a small hard cone of tissue attacks as piercing: {pointAtk?.Describe()}");
+            var pointedForm = CreatureForm.FromGraph(pointed, null);
+            Check(Combat.PointRetaliation(pointedForm) > 0f && Combat.PointRetaliation(CreatureForm.FromGraph(Founders.Mover(), null)) == 0f, "its points hurt whoever strikes it; a body without points doesn't");
+            Check(pa.Best != null, $"each form fights with its best attack (plain: {pa.Best?.name}, {pa.Best?.Dps:0.0} J/s)");
             int hits = queue.CacheHits;
             var twin = plain.CloneDNA(); AttackProfile twinRes = null;
             queue.RunNow(new AttackTrial(twin, 9, (r, c) => twinRes = r));
@@ -99,10 +110,12 @@ namespace Evolution.EditorTools
             }
             int even = FightsWon(plain, plain, 200, out _);
             Check(even > 60 && even < 140, $"two identical creatures win about half each ({even}/200)");
+            var horned = With(f => f.plan.mouthSharpness = 0.95f);   // a sharp front (Phase 20: no horns; the front pierces)
+            Trial(horned, 2);
             int vsPlain = FightsWon(horned, plain, 200, out float hitsPlain);
             int vsArmour = FightsWon(horned, armoured, 200, out float hitsArmour);
-            Check(hitsArmour > hitsPlain, $"an armoured body takes more horn hits to kill ({hitsArmour:0.0} vs {hitsPlain:0.0}); horned wins {vsPlain}/200 against plain, {vsArmour}/200 against armour");
-            var demo = Combat.Resolve(new Combatant(horned, null, "horned"), new Combatant(plain, null, "plain"), new System.Random(3), 120f, true);
+            Check(hitsArmour > hitsPlain, $"an armoured body takes more piercing hits to kill ({hitsArmour:0.0} vs {hitsPlain:0.0}); the sharp one wins {vsPlain}/200 against plain, {vsArmour}/200 against armour");
+            var demo = Combat.Resolve(new Combatant(horned, null, "sharp"), new Combatant(plain, null, "plain"), new System.Random(3), 120f, true);
             Info($"example fight ({demo.seconds:0.0} s, winner {demo.Winner?.name ?? "none"}):");
             foreach (var line in demo.log.Take(8)) Info("  " + line);
 
@@ -183,8 +196,7 @@ namespace Evolution.EditorTools
             {
                 var f = plain.CloneDNA();
                 for (int m = 0; m < 15; m++) CreatureTraits.Mutate(f, rr, 0.6f);
-                if (i % 3 == 0) f.plan.limbs.Add(new LimbDef { position = (float)rr.NextDouble(), claw = 1f });
-                if (i % 4 == 0) f.plan.weapons.Add(new WeaponDef { kind = (WeaponKind)rr.Next(2), length = 1f });
+                if (i % 3 == 0) f.plan.limbs.Add(new LimbDef { position = (float)rr.NextDouble() });
                 while (f.plan.limbs.Count > CreaturePlan.MaxLimbs) f.plan.limbs.RemoveAt(0);
                 f.Rebuild();
                 var p = f.damage;

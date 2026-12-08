@@ -51,15 +51,11 @@ namespace Evolution.Creatures
         [Tooltip("Shape of each segment (tail first). Missing entries are plain (all 1).")]
         public List<SegmentShape> segments = new List<SegmentShape>();
 
-        [Header("Limbs, weapons, organs, mouth")]
+        [Header("Limbs, organs, mouth")]
         [Tooltip("Limbs sprouting from the body (legs, arms, tails). Up to 4 entries; paired ones count twice.")]
         public List<LimbDef> limbs = new List<LimbDef>();
-        [Tooltip("Spikes and horns. Up to 4 entries.")]
-        public List<WeaponDef> weapons = new List<WeaponDef>();
         [Tooltip("Eye radius as a fraction of the body radius (0 = blind). Bigger eyes see further.")]
         [Range(0f, 0.4f)] public float eyeSize = 0.12f;
-        [Tooltip("Nose size as a fraction of the body radius (0 = none). A bigger nose smells fruit and carcasses further away.")]
-        [Range(0f, 0.4f)] public float noseSize = 0.1f;
         [Tooltip("Heart and lungs compared to the default (1% of the body's mass). A bigger heart lets it stay active longer each day.")]
         [Range(0.2f, 4f)] public float heartSize = 1f;
         [Tooltip("Mouth sharpness: 0 = blunt grinding plates, 1 = sharp teeth or a beak. With the opening, it sets the mouth type.")]
@@ -67,8 +63,6 @@ namespace Evolution.Creatures
 
         [Tooltip("Where the eyes sit: 0 = facing forwards (narrow view, sees further), 1 = on the sides (sees almost all round, less far).")]
         [Range(0f, 1f)] public float eyeAngle = 0.5f;
-        [Tooltip("Camouflage pattern on the skin: harder to see (up to 70%), costs skin upkeep (pigment cells).")]
-        [Range(0f, 1f)] public float camouflage;
         [Tooltip("Poison in the skin: whoever eats this creature is sickened (up to fully). Costs skin upkeep.")]
         [Range(0f, 1f)] public float toxin;
         [Tooltip("Skin colour: hue around the colour wheel (0 = red, 0.08 = brown, 0.17 = yellow, 0.33 = green, 0.6 = blue). With the shade, it is what others see, and how well the camouflage matches the ground.")]
@@ -84,7 +78,7 @@ namespace Evolution.Creatures
                  "(many cheap, vulnerable young); big ones in small litters (few, well-provisioned young).")]
         [Range(0.05f, 0.6f)] public float birthSize = 0.25f;
 
-        public const int MaxLimbs = 4, MaxWeapons = 4;
+        public const int MaxLimbs = 4;
 
         public static readonly LayerKind[] Order = { LayerKind.Gut, LayerKind.Bone, LayerKind.Cartilage, LayerKind.Muscle, LayerKind.Fat, LayerKind.Chitin, LayerKind.Skin };
         public const int KindCount = 7;
@@ -95,19 +89,18 @@ namespace Evolution.Creatures
             c.joints = joints.ConvertAll(j => j.Clone());
             c.segments = segments.ConvertAll(s => s.Clone());
             c.limbs = (limbs ?? new List<LimbDef>()).ConvertAll(l => l.Clone());
-            c.weapons = (weapons ?? new List<WeaponDef>()).ConvertAll(w => w.Clone());
             return c;
         }
 
         public int SegmentCount => joints.Count + 1;
 
-        /// <summary>No extra layers, limbs or weapons and every segment plain: shaped like the original three-layer worm.</summary>
+        /// <summary>No extra layers or limbs and every segment plain: shaped like the original three-layer worm.</summary>
         public bool IsPlain
         {
             get
             {
                 if (boneThickness > 0f || cartilageThickness > 0f || fatThickness > 0f || chitinThickness > 0f) return false;
-                if ((limbs != null && limbs.Count > 0) || (weapons != null && weapons.Count > 0)) return false;
+                if (limbs != null && limbs.Count > 0) return false;
                 foreach (var s in segments) if (s.radius != 1f || s.muscle != 1f || s.fat != 1f || s.armour != 1f) return false;
                 return true;
             }
@@ -277,20 +270,16 @@ namespace Evolution.Creatures
 
         /// <summary>Every limb part (all limbs, both sides), each one rigid part with a joint at its base.</summary>
         public LimbPart[] limbParts = new LimbPart[0];
-        public BuiltWeapon[] weapons = new BuiltWeapon[0];
         public Organ[] organs = new Organ[0];
         /// <summary>How high its legs hold the body's underside off the ground at rest (0 without legs that reach down).</summary>
         public float standHeight;
         /// <summary>Organ effects compared to the default creature (1 = the same): sight range, smell range, active time per day.</summary>
-        public float sight = 1f, smell = 1f, endurance = 1f;
+        public float sight = 1f, endurance = 1f;
         /// <summary>Field of view, degrees (from eye placement), and how far the eyes see compared to side-placed default eyes.</summary>
         public float fieldOfView = 215f, eyeRangeFactor = 1f;
-        /// <summary>Energy per day its camouflage pattern costs.</summary>
-        public float camouflageUpkeep, toxinUpkeep;
+        /// <summary>Energy per day its skin toxin costs.</summary>
+        public float toxinUpkeep;
         public float mouthHardness;
-        public MouthType mouthType;
-        /// <summary>Bite-rate multiplier per <see cref="FoodKind"/> from the mouth's shape.</summary>
-        public float[] foodFactor = { 1f, 1f, 1f };
 
         /// <summary>Rigid parts in the gait race and bones in the rig: body segments, then limb parts.</summary>
         public int PartCount => boneZ.Length + limbParts.Length;
@@ -370,9 +359,9 @@ namespace Evolution.Creatures
             if (tissues[(int)LayerKind.Bone] != null) b.leverBonus += 0.4f * Mathf.Clamp(tissues[(int)LayerKind.Bone].hardness / 5f, 0f, 2f);
             if (tissues[(int)LayerKind.Cartilage] != null) b.leverBonus += 0.15f;
 
-            // Limbs, claws and weapons add their tissue to the layers (so their mass, upkeep and heat loss count).
+            // Limbs add their tissue to the layers (so their mass, upkeep and heat loss count). (Spikes, horns and claws are gone,
+            // Phase 20 step 194: a point is hard tissue in a cone shape, in the exact body model.)
             BuildLimbs(b, p, tissues, jz, vol, area);
-            BuildWeapons(b, p, tissues, jz, vol, segMass);
 
             b.layers = new BodyLayer[kinds.Count];
             for (int i = 0; i < kinds.Count; i++)
@@ -475,13 +464,10 @@ namespace Evolution.Creatures
             b.mouthHardness = gut.hardness;
             var chit = tissues[(int)LayerKind.Chitin];
             if (chit != null) b.mouthHardness += 0.5f * Mathf.Max(0f, chit.hardness - gut.hardness);
-            b.mouthType = Mouth.TypeOf(p.mouthSharpness, p.mouthOpening);
-            for (int k = 0; k < b.foodFactor.Length; k++) b.foodFactor[k] = Mouth.FoodFactor((FoodKind)k, p.mouthSharpness, p.mouthOpening);
 
             // Standing: legs that reach below the body lift it off the ground.
             float lowest = 0f;
             foreach (var lp in b.limbParts) lowest = Mathf.Min(lowest, lp.TipPoint.y - lp.radiusTip, lp.pivot.y - lp.radiusBase);
-            foreach (var w in b.weapons) lowest = Mathf.Min(lowest, (w.pivot + w.direction * w.length).y);
             for (int s = 0; s < segCount; s++) lowest = Mathf.Min(lowest, R - b.segmentRadius[s] * 0.95f);
             b.standHeight = Mathf.Max(0f, -lowest);
             b.reach += b.standHeight;   // standing tall reaches higher leaves
@@ -513,13 +499,8 @@ namespace Evolution.Creatures
             biteRate * Mathf.Clamp(mouthHardness / (tissueHardness + 1f), 0.1f, 2f);
 
         /// <summary>kg/day this mouth can take of a food: hardness against hardness, times how well its shape suits that food.</summary>
-        public float BiteRateAgainst(float tissueHardness, FoodKind food) => BiteRateAgainst(tissueHardness) * foodFactor[(int)food];
 
-        // ---------------- Limbs, weapons, organs ----------------
-
-        /// <summary>The material a weapon or claw is made of: the hardest outer tissue the body has.</summary>
-        static LayerKind HardTissue(Tissue[] tissues) =>
-            tissues[(int)LayerKind.Chitin] != null ? LayerKind.Chitin : tissues[(int)LayerKind.Bone] != null ? LayerKind.Bone : LayerKind.Skin;
+        // ---------------- Limbs and organs ----------------
 
         static readonly LayerKind[] LimbKinds = { LayerKind.Bone, LayerKind.Cartilage, LayerKind.Muscle, LayerKind.Fat, LayerKind.Chitin, LayerKind.Skin };
 
@@ -532,7 +513,6 @@ namespace Evolution.Creatures
             var parts = new List<LimbPart>();
             int segCount = jz.Count + 1;
             var muscle = tissues[(int)LayerKind.Muscle];
-            var hard = HardTissue(tissues);
             for (int li = 0; li < p.limbs.Count && li < CreaturePlan.MaxLimbs; li++)
             {
                 var d = p.limbs[li];
@@ -605,14 +585,6 @@ namespace Evolution.Creatures
                         // The muscle at its base (between the core and the muscle's outer radius) turns this joint.
                         float rc = r0 * f[(int)LayerKind.Cartilage], rm = r0 * f[(int)LayerKind.Muscle];
                         lp.torque = muscle.tensileStrength * 1e6f * Mathf.PI * (rm * rm - rc * rc) * rm * MuscleLever * b.leverBonus;
-                        if (lp.tip && d.claw > 0f)
-                        {
-                            lp.claw = d.claw * r1;
-                            float cr = r1 * 0.5f, cv = Mathf.PI * cr * cr * lp.claw / 3f;
-                            vol[(int)hard] += cv;
-                            lp.mass += cv * tissues[(int)hard].density;
-                            lp.gripBonus = 1f + Mathf.Min(1f, d.claw * 0.4f) * Mathf.Clamp01(tissues[(int)hard].hardness / 5f + 0.3f);
-                        }
                         parts.Add(lp);
                         parent = segCount + parts.Count - 1;
                         pivot += dir * partLen;
@@ -622,47 +594,10 @@ namespace Evolution.Creatures
             b.limbParts = parts.ToArray();
         }
 
-        static void BuildWeapons(CreatureBody b, CreaturePlan p, Tissue[] tissues, List<float> jz, float[] vol, float[] segMass)
-        {
-            if (p.weapons == null || p.weapons.Count == 0) return;
-            float R = p.radius, L = p.length;
-            var hard = HardTissue(tissues);
-            var t = tissues[(int)hard];
-            var list = new List<BuiltWeapon>();
-            for (int wi = 0; wi < p.weapons.Count && wi < CreaturePlan.MaxWeapons; wi++)
-            {
-                var d = p.weapons[wi];
-                float u = d.kind == WeaponKind.Horn ? 0.9f : Mathf.Clamp(d.position, 0.05f, 0.95f);
-                float z = u * L;
-                float rw = R * p.Profile(u) * p.RadiusScale(z, jz);
-                float a = d.angle * Mathf.Deg2Rad;
-                float forward = d.kind == WeaponKind.Horn ? 0.6f : 0f;   // horns point forwards
-                for (int side = d.paired ? -1 : 0; side <= (d.paired ? 1 : 0); side += d.paired ? 2 : 1)
-                {
-                    Vector3 radial = side != 0 ? new Vector3(side * Mathf.Cos(a), Mathf.Sin(a), 0f) : new Vector3(0f, a >= 0f ? 1f : -1f, 0f);
-                    Vector3 dir = (radial + Vector3.forward * forward).normalized;
-                    float len = d.length * R;
-                    var w = new BuiltWeapon
-                    {
-                        def = d, side = side, segment = p.SegmentAt(z, jz), pivot = new Vector3(0f, R, z) + radial * rw * 0.9f, direction = dir,
-                        length = len, baseRadius = Mathf.Min(rw * 0.6f, len * (0.45f - 0.3f * d.sharpness)), material = hard,
-                        hardness = t.hardness, sharpness = d.sharpness,
-                        damage = DamageTypes.ForPoint(d.sharpness),
-                    };
-                    float v = Mathf.PI * w.baseRadius * w.baseRadius * len / 3f;
-                    vol[(int)hard] += v;
-                    w.mass = v * t.density;
-                    segMass[w.segment] += w.mass;
-                    list.Add(w);
-                }
-            }
-            b.weapons = list.ToArray();
-        }
-
         /// <summary>Upkeep per kg per day of organ tissue (nerve tissue is expensive).</summary>
-        public const float EyeUpkeepPerKg = 0.15f, NoseUpkeepPerKg = 0.1f, HeartUpkeepPerKg = 0.06f;
-        /// <summary>The default creature's eye and nose radius (m): the yardstick for sight and smell.</summary>
-        const float DefaultEyeRadius = 0.018f, DefaultNoseRadius = 0.015f;
+        public const float EyeUpkeepPerKg = 0.15f, HeartUpkeepPerKg = 0.06f;
+        /// <summary>The default creature's eye radius (m): the yardstick for sight.</summary>
+        const float DefaultEyeRadius = 0.018f;
 
         static void BuildOrgans(CreatureBody b, CreaturePlan p, List<float> jz, float[] segMass, Tissue muscle)
         {
@@ -671,13 +606,10 @@ namespace Evolution.Creatures
             const float density = 1050f;
             float tube = b.mass;
             var list = new List<Organ>();
-            float er = p.eyeSize * R, nr = p.noseSize * R;
+            float er = p.eyeSize * R;
             float eyeMass = 2f * 4f / 3f * Mathf.PI * er * er * er * density;
             list.Add(new Organ { kind = OrganKind.Eyes, mass = eyeMass, upkeep = eyeMass * EyeUpkeepPerKg, segment = head,
                                  effect = Mathf.Min(3f, 0.3f + 0.7f * Mathf.Sqrt(er / DefaultEyeRadius)), durability = eyeMass * 40f });
-            float noseMass = 4f / 3f * Mathf.PI * nr * nr * nr * density;
-            list.Add(new Organ { kind = OrganKind.Nose, mass = noseMass, upkeep = noseMass * NoseUpkeepPerKg, segment = head,
-                                 effect = Mathf.Min(3f, 0.3f + 0.7f * Mathf.Sqrt(nr / DefaultNoseRadius)), durability = noseMass * 40f });
             float heartMass = 0.01f * tube * Mathf.Max(0.05f, p.heartSize);
             list.Add(new Organ { kind = OrganKind.Heart, mass = heartMass, upkeep = heartMass * HeartUpkeepPerKg, segment = middle,
                                  effect = Mathf.Clamp(Mathf.Sqrt(p.heartSize), 0.3f, 2f), vital = true, durability = heartMass * 20f });
@@ -695,16 +627,12 @@ namespace Evolution.Creatures
             float side = Mathf.Clamp01(p.eyeAngle);
             b.fieldOfView = 100f + 230f * side;
             b.eyeRangeFactor = 1.25f - 0.5f * side;
-            // Camouflage: pigment cells in the skin, cheap but not free.
-            b.camouflageUpkeep = 0.005f * p.camouflage * p.camouflage * b.skinStats.mass;
-            b.energyUpkeep += b.camouflageUpkeep;
             // Skin toxin: costly to make (squared), sickens whoever eats it.
             b.toxinUpkeep = 0.01f * p.toxin * p.toxin * b.skinStats.mass;
             b.energyUpkeep += b.toxinUpkeep;
             b.organs = list.ToArray();
             b.sight = list[0].effect;
-            b.smell = list[1].effect;
-            b.endurance = list[2].effect;
+            b.endurance = list[1].effect;
         }
     }
 }

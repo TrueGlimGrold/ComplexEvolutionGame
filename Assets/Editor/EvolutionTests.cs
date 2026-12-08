@@ -90,9 +90,7 @@ namespace Evolution.EditorTools
                         .Select(k => $"{k}:{cp.creatures.Count(c => c.form.plan.Has(k)) * 100 / cp.creatures.Count}%")) +
                         $" shaped {cp.creatures.Count(c => !c.form.plan.IsPlain) * 100 / cp.creatures.Count}% mass {cp.creatures.Average(c => c.form.body.mass):0}kg" +
                         $"\n   PARTS limbs {cp.creatures.Count(c => c.form.body.limbParts.Length > 0) * 100 / cp.creatures.Count}% (mean {cp.creatures.Average(c => c.form.body.limbParts.Length):0.0} parts, stand {cp.creatures.Average(c => c.form.body.standHeight) * 100:0}cm)" +
-                        $" weapons {cp.creatures.Count(c => c.form.body.weapons.Length > 0) * 100 / cp.creatures.Count}%" +
-                        $" eyes x{cp.creatures.Average(c => c.form.body.sight):0.00} nose x{cp.creatures.Average(c => c.form.body.smell):0.00} heart x{cp.creatures.Average(c => c.form.body.endurance):0.00}" +
-                        $" mouth {string.Join(" ", System.Enum.GetValues(typeof(Evolution.Creatures.MouthType)).Cast<Evolution.Creatures.MouthType>().Select(m => $"{m}:{cp.creatures.Count(c => c.form.body.mouthType == m) * 100 / cp.creatures.Count}%"))}" +
+                                                $" eyes x{cp.creatures.Average(c => c.form.body.sight):0.00} heart x{cp.creatures.Average(c => c.form.body.endurance):0.00}" +
                         $"\n   COMBAT best attack {cp.creatures.Average(c => c.form.attacks?.Best?.damagePerHit ?? 0f):0.0} J x {cp.creatures.Average(c => c.form.attacks?.Best?.hitsPerSecond ?? 0f):0.00}/s" +
                         $" (trial-measured {cp.creatures.Count(c => c.form.attacks != null && !c.form.attacks.estimated) * 100 / cp.creatures.Count}%)" +
                         $" kill-hit blunt {cp.creatures.Average(c => c.form.damage.killDamage[0]):0} pierce {cp.creatures.Average(c => c.form.damage.killDamage[1]):0} J" +
@@ -103,8 +101,8 @@ namespace Evolution.EditorTools
                         $" | cards {cp.creatures.Count(c => c.form.ability != null) * 100 / cp.creatures.Count}%" +
                         $"\n   FIGHTS fights {cp.fights} killed {cp.killed} preyKg {cp.killedKgEaten:0} scavengedKg {cp.scavengedKg:0} chasedOff {cp.chasedOff} gaveWay {cp.gaveWay} poisoned {cp.poisoned} thorned {cp.thorned}" +
                         $" | predators(>30% meat) {cp.creatures.Count(c => c.form.dietKg.Sum() > 0f && c.form.dietKg[(int)Evolution.Creatures.FoodKind.Meat] / c.form.dietKg.Sum() > 0.3f) * 100 / cp.creatures.Count}%" +
-                        $" toxin {cp.creatures.Average(c => c.form.plan.toxin):0.00} spiky {cp.creatures.Count(c => c.form.body.weapons.Any(w => w.def.kind == Evolution.Creatures.WeaponKind.Spike)) * 100 / cp.creatures.Count}% gutPoisonRes {cp.creatures.Average(c => c.form.gut.chemicalResistance.poison):0.00}" +
-                        $" | sight {cp.creatures.Average(c => cp.SensesOf(c.form).sightRange):0.0}m fov {cp.creatures.Average(c => cp.SensesOf(c.form).fieldOfView):0} hear {cp.creatures.Average(c => cp.SensesOf(c.form).hearingRange):0.0}m camo {cp.creatures.Average(c => c.form.plan.camouflage):0.00}" +
+                        $" toxin {cp.creatures.Average(c => c.form.plan.toxin):0.00} gutPoisonRes {cp.creatures.Average(c => c.form.gut.chemicalResistance.poison):0.00}" +
+                        $" | sight {cp.creatures.Average(c => cp.SensesOf(c.form).sightRange):0.0}m fov {cp.creatures.Average(c => cp.SensesOf(c.form).fieldOfView):0}" +
                         SpeciesLine(cp);
                 if (cp.creatures.Count > 0 && cp.creatures[0].stores != null)
                 {

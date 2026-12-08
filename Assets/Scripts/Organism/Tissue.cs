@@ -63,6 +63,12 @@ namespace Evolution.Organism
         /// <summary>Phase 17 (step 171): 0..1, how much of the oxygen this tissue absorbs comes from water rather than air (gills: 1,
         /// lungs and skin: 0). Free, like the other traits starting at 0.</summary>
         public float waterBreathing;
+        /// <summary>Phase 20 (step 193), 0..1: the tissue takes in whatever it touches. In the ground it takes water and minerals
+        /// (roots); on the surface above it, food from any body the brain drives it against (a mouth). 0 = it takes nothing in.</summary>
+        public float intake;
+        /// <summary>Phase 20 (step 195): the colour this tissue shows when it is a body's outer layer, which can evolve (hue around
+        /// the colour wheel and shade, dark to pale); -1 = the colour its properties give. Inner tissues always show their properties.</summary>
+        public float hue = -1f, shade = -1f;
 
         /// <summary>How hard the tissue pulls at a joint: 1 for muscle, plus its contractility (0 for anything else).</summary>
         public float Pull => (type == TissueType.Muscle ? 1f : 0f) + contractility;
@@ -240,7 +246,7 @@ namespace Evolution.Organism
             Cost(TissueTrait.Regeneration, b * 0.06f * Sq(regenerationRate / 0.02f));
             Cost(TissueTrait.Neutralization, b * 0.04f * Sq(neutralization / 0.5f));
             Cost(TissueTrait.ChemicalResistance, b * 0.04f * Sq(chemicalResistance.Average / 0.5f));
-            foreach (var s in sensory) Cost(TissueTrait.Sensory, b * 0.06f * Sq(s.strength));
+            foreach (var s in sensory) if (s.sense == Sense.Light) Cost(TissueTrait.Sensory, b * 0.06f * Sq(s.strength));
             foreach (var a in absorption) Cost(TissueTrait.Absorption, b * 0.12f * Sq(a.rate / ReferenceAbsorptionFor(a.nutrient)));
             Cost(TissueTrait.Lifespan, b * 0.07f * (lifespanDays / TypeReferenceLifespan(type)));
             float sa = Mathf.Log(1f + surfaceAreaMultiplier) / Mathf.Log(11f);
@@ -254,6 +260,7 @@ namespace Evolution.Organism
             if (slickness > 0f) Cost(TissueTrait.Slickness, b * 0.03f * Sq(slickness / 0.5f));
             if (elasticStorage > 0f) Cost(TissueTrait.ElasticStorage, b * 0.04f * Sq(elasticStorage / 200f));
             if (contractility > 0f) Cost(TissueTrait.Contractility, b * 0.08f * Sq(contractility));
+            if (intake > 0f) Cost(TissueTrait.Intake, b * 0.03f * Sq(intake));
             // Strong muscle needs protein (2026-12-07): none for plain muscle, more the stronger it is. Protein comes only from meat.
             if (type == TissueType.Muscle) nut.UseAs(TissueTrait.TensileStrength, Nutrient.Protein, TissueNutrition.StrongMuscleProtein(tensileStrength, b));
 
@@ -291,20 +298,13 @@ namespace Evolution.Organism
 
         static readonly Dictionary<TissueType, Material> Defaults = new Dictionary<TissueType, Material>();
 
-        /// <summary>The registered material, or a plain coloured one made on demand (bone ivory, fat yellow, chitin dark brown, cartilage pale blue).</summary>
+        /// <summary>The registered material, or a plain one made on demand, coloured by its properties.</summary>
         public static Material ForOrDefault(Tissue t)
         {
             var m = For(t);
             if (m != null || t == null) return m;
             if (Defaults.TryGetValue(t.type, out m) && m != null) return m;
-            Color c = t.type switch
-            {
-                TissueType.Bone => new Color(0.92f, 0.88f, 0.78f),
-                TissueType.Fat => new Color(0.95f, 0.85f, 0.45f),
-                TissueType.Chitin => new Color(0.30f, 0.22f, 0.14f),
-                TissueType.Cartilage => new Color(0.80f, 0.88f, 0.95f),
-                _ => Color.grey,
-            };
+            Color c = PropertyColour.OfTissue(t);   // Phase 20: colour from properties
             var shader = Shader.Find("Evolution/Tree Layer") ?? Shader.Find("Standard");
             m = new Material(shader) { name = t.type + " (default)", hideFlags = HideFlags.DontSave, color = c };
             Defaults[t.type] = m;

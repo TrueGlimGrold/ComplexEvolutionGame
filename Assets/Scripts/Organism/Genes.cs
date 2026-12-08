@@ -92,6 +92,8 @@ namespace Evolution.Organism
             if (t.elasticStorage != 0f) Put(p + ".elasticStorage", t.elasticStorage);
             if (t.contractility != 0f) Put(p + ".contractility", t.contractility);
             if (t.waterBreathing != 0f) Put(p + ".waterBreathing", t.waterBreathing);
+            if (t.intake != 0f) Put(p + ".intake", t.intake);
+            if (t.hue >= 0f) { Put(p + ".hue", t.hue); Put(p + ".shade", t.shade); }
         }
 
         /// <summary>Builds a tissue from the genes under a prefix (missing genes fall back to <paramref name="like"/>), derived values included.</summary>
@@ -129,13 +131,16 @@ namespace Evolution.Organism
                 t.absorption.Add(new NutrientRate((Nutrient)I($"{p}.absorb.{i}.nutrient", 0), F($"{p}.absorb.{i}.rate", 0f)));
             int ns = I(p + ".sense.n", 0);
             for (int i = 0; i < ns; i++)
-                t.sensory.Add(new SenseStrength((Sense)I($"{p}.sense.{i}.kind", 0), F($"{p}.sense.{i}.strength", 0f)));
+                if (I($"{p}.sense.{i}.kind", 0) == (int)Sense.Light)   // Phase 20: other senses from old saves are dropped
+                    t.sensory.Add(new SenseStrength(Sense.Light, F($"{p}.sense.{i}.strength", 0f)));
             t.insulation = F(p + ".insulation", like.insulation);
             t.buoyancy = F(p + ".buoyancy", like.buoyancy);
             t.slickness = F(p + ".slickness", like.slickness);
             t.elasticStorage = F(p + ".elasticStorage", like.elasticStorage);
             t.contractility = F(p + ".contractility", like.contractility);
             t.waterBreathing = F(p + ".waterBreathing", like.waterBreathing);
+            t.intake = F(p + ".intake", like.intake);
+            t.hue = F(p + ".hue", -1f); t.shade = F(p + ".shade", -1f);
             t.RecalculateDerived();
             return t;
         }

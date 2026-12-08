@@ -94,12 +94,11 @@ namespace Evolution.EditorTools
             Check(s.CopyRingsTo(0, false, true) == g.sections.Count - 1, "rings can be copied to every section");
             Check(!s.RemoveTissue(s.body.sections[0].layers[0].tissue), "a tissue in use can't be removed");
 
-            // ---- organs ----
-            int gut = s.AddTissue(TissueDefaults.Gut());
-            s.AddLine(0, 0.3f);
-            s.SetRingTissue(0, 0, gut);
-            s.SetFeature(0, FeatureKind.Mouth, true);
-            Check(s.Stats.canEat, "a mouth on a section with a gut ring lets it eat");
+            // ---- eating comes from tissue (Phase 20: no organs) ----
+            bool ateBefore = s.Stats.canEat;
+            int outerT = s.body.sections[0].layers[s.body.sections[0].layers.Count - 1].tissue;
+            s.body.tissues[outerT].intake = 0.5f; s.TissueChanged(outerT);
+            Check(!ateBefore && s.Stats.canEat, "giving its outer tissue intake (it takes in what it touches) lets it eat");
 
             // ---- delete and mirror copy ----
             int n0 = g.sections.Count;

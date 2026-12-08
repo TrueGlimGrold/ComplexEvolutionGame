@@ -24,7 +24,7 @@ namespace Evolution.Body
 
         public static readonly string[] Labels =
             { "", BodyConvert.Trunk, BodyConvert.Branch, BodyConvert.Twig, BodyConvert.Root, BodyConvert.Leaves,
-              BodyConvert.Segment, BodyConvert.Limb, BodyConvert.Claw, BodyConvert.Weapon };
+              BodyConvert.Segment, BodyConvert.Limb, BodyConvert.Point, BodyConvert.Point };   // (the last two were claw and weapon before Phase 20)
 
         static int LabelCode(string l) { int i = Array.IndexOf(Labels, l ?? ""); return i < 0 ? 0 : i; }
 
@@ -66,7 +66,7 @@ namespace Evolution.Body
             {
                 var f = g.features[i];
                 string p = "f." + i;
-                x.Put(p + ".kind", (int)f.kind); x.Put(p + ".section", f.section); x.Put(p + ".size", f.size); x.Put(p + ".value", f.value); x.Put(p + ".tissue", f.tissue);
+                x.Put(p + ".kind", (int)f.kind); x.Put(p + ".section", f.section); x.Put(p + ".size", f.size); x.Put(p + ".value", f.value);
             }
             if (brain != null) foreach (var k in brain.Keys) if (k.StartsWith("brain.")) x.Put(k, brain[k]);
             return new BodyGenome { genes = x, names = names };
@@ -109,14 +109,34 @@ namespace Evolution.Body
             for (int i = 0; i < nf; i++)
             {
                 string p = "f." + i;
-                g.features.Add(new BodyFeature
-                {
-                    kind = (FeatureKind)x.I(p + ".kind", 0), section = x.I(p + ".section", 0), size = x.F(p + ".size", 0f),
-                    value = x.F(p + ".value", 0f), tissue = x.I(p + ".tissue", -1),
-                });
+                int kind = x.I(p + ".kind", 0), sec = x.I(p + ".section", 0);
+                float size = x.F(p + ".size", 0f), value = x.F(p + ".value", 0f);
+                if (kind == (int)FeatureKind.Offspring) g.features.Add(new BodyFeature { kind = FeatureKind.Offspring, section = sec, size = size, value = value });
+                else ConvertOldFeature(g, kind, sec);
             }
             return g;
         }
+
+        /// <summary>
+        /// Phase 20 (step 191): an organ from an old save becomes a trait of the tissue it sat on, where there is one: a mouth makes
+        /// that section's outer tissue take things in (intake), eyes make it see (light sense). Noses, hearts, brains, thorns, toxin
+        /// and camouflage are dropped (the outer layer's colour already evolves).
+        /// </summary>
+        public static void ConvertOldFeature(BodyGraph g, int kind, int section)
+        {
+            if (kind != OldFeature.Mouth && kind != OldFeature.Eyes) return;
+            if (section < 0 || section >= g.sections.Count || g.sections[section].layers.Count == 0) return;
+            var layer = g.sections[section].layers[g.sections[section].layers.Count - 1];
+            var t = g.tissues[layer.tissue].Clone();
+            if (kind == OldFeature.Mouth) { t.intake = Mathf.Max(t.intake, OldMouthIntake); if (!t.name.EndsWith(" (takes in)")) t.name += " (takes in)"; }
+            else { t.SetSense(Sense.Light, Mathf.Max(t.GetSense(Sense.Light), 1f)); if (!t.name.EndsWith(" (sees)")) t.name += " (sees)"; }
+            t.RecalculateDerived();
+            g.tissues.Add(t);
+            layer.tissue = g.tissues.Count - 1;
+        }
+
+        /// <summary>The intake an old mouth turns into.</summary>
+        public const float OldMouthIntake = 0.5f;
 
         /// <summary>The brain genes (a creature's), or null.</summary>
         public Genes Brain()
@@ -266,7 +286,7 @@ namespace Evolution.Body
     {
         ResizeSection, AddSection, RemoveSection, SplitJoint, FuseJoint,
         AddLayer, RemoveLayer, ThickenLayer, TraitChange, DuplicateBranch, MirrorRepeat, RadialRepeat,
-        JointChange, AddFeature, RemoveFeature, NewTissue,   // (AnchorChange removed, step 184: rooted is where a body's soil tissue is)
+        JointChange, OffspringSpacing, NewTissue,   // (AnchorChange removed, step 184: rooted is where a body's soil tissue is)
         /// <summary>Phase 15: flatten a tube (or round it off again): fins, wings and blades.</summary>
         Flatten,
     }
@@ -499,14 +519,13 @@ namespace Evolution.Body
                     what = $"branch at section {i} repeated {copies + 1}× around its parent";
                     break;
                 }
-                case BodyMutation.AddFeature:
+                case BodyMutation.OffspringSpacing:
                 {
-                    var k = (FeatureKind)rng.Next(Enum.GetValues(typeof(FeatureKind)).Length);
-                    var f = g.Feature(k);
-                    int i = Pick();
-                    if (f != null) { f.section = i; f.value = Mathf.Clamp01(f.value * Rand(0.8f, 1.25f) + 0.02f); }
-                    else g.features.Add(new BodyFeature { kind = k, section = i, size = DefaultSize(k, g.sections[i]), value = 0.3f });
-                    what = $"{k} on section {i}";
+                    // How far offspring are put down (the only setting left that isn't tissue, Phase 20).
+                    var f = g.Feature(FeatureKind.Offspring);
+                    if (f == null) g.features.Add(f = new BodyFeature { kind = FeatureKind.Offspring, section = 0, size = 1f });
+                    f.size = Mathf.Clamp(f.size * Rand(0.7f, 1.4f) + 0.05f, 0.1f, 50f);
+                    what = $"offspring put down {f.size:0.0} m away";
                     break;
                 }
                 case BodyMutation.Flatten:
@@ -520,28 +539,15 @@ namespace Evolution.Body
                     what = $"section {i} ({s.label}) flatness {s.aspect:0.0}";
                     break;
                 }
-                case BodyMutation.RemoveFeature:
-                    if (g.features.Count == 0) return null;
-                    { int i = rng.Next(g.features.Count); what = $"{g.features[i].kind} lost"; g.features.RemoveAt(i); }
-                    break;
             }
             return g.Buildable ? g : null;
         }
 
-        static float DefaultSize(FeatureKind k, Section s) => k switch
-        {
-            FeatureKind.Mouth => 0.6f,
-            FeatureKind.Eyes => 0.12f * s.MaxRadius,
-            FeatureKind.Nose => 0.1f * s.MaxRadius,
-            FeatureKind.Heart => 1f,
-            FeatureKind.Brain => 0.004f,
-            _ => 0f,
-        };
-
         static string MutateTrait(Tissue t, System.Random rng)
         {
             float F() => 0.8f + 0.45f * (float)rng.NextDouble();
-            switch (rng.Next(13))
+            float Step() => rng.Next(2) == 0 ? 0.05f : -0.05f;   // up or down, so a trait can be lost as well as gained
+            switch (rng.Next(16))
             {
                 case 0: t.density *= F(); return "density";
                 case 1: t.hardness *= F(); return "hardness";
@@ -555,6 +561,16 @@ namespace Evolution.Body
                 case 9: t.elasticStorage = Mathf.Max(0f, t.elasticStorage * F() + 5f); return "stored elastic energy";
                 case 10: t.contractility = Mathf.Clamp(t.contractility * F() + 0.05f, 0f, 2f); return "contractility";
                 case 11: t.waterBreathing = Mathf.Clamp01(t.waterBreathing * F() + 0.05f); return "water breathing";
+                case 12: t.intake = Mathf.Clamp01(t.intake * F() + Step()); return "intake";
+                case 13: t.SetSense(Sense.Light, Mathf.Clamp01(t.GetSense(Sense.Light) * F() + Step())); return "sight";
+                case 14:
+                {
+                    // Its colour as an outer layer (Phase 20: the only colour that evolves). It starts from the colour its properties give.
+                    if (t.hue < 0f) { Color.RGBToHSV(PropertyColour.OfTissue(t), out float h0, out _, out float v0); t.hue = h0; t.shade = v0; }
+                    t.hue = Mathf.Repeat(t.hue + ((float)rng.NextDouble() - 0.5f) * 0.08f, 1f);
+                    t.shade = Mathf.Clamp01(t.shade + ((float)rng.NextDouble() - 0.5f) * 0.12f);
+                    return "outer colour";
+                }
                 default: t.lifespanDays = Mathf.Max(5f, t.lifespanDays * F()); return "lifespan";
             }
         }

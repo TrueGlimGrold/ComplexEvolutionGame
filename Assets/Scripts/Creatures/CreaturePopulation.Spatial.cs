@@ -41,7 +41,7 @@ namespace Evolution.Creatures
         NativeArray<int> _senseCount, _senseList;
         bool _senseLive;
         // Flat per-creature inputs (reused).
-        float[] _sTouch = new float[256], _sSight = new float[256], _sHear = new float[256], _sSmell = new float[256], _sReach = new float[256];
+        float[] _sSight = new float[256], _sReach = new float[256];
         float[] _bHalfLen = new float[256], _bSize = new float[256], _bCamo = new float[256];
 
         void BuildGrid(float days)
@@ -76,10 +76,10 @@ namespace Evolution.Creatures
         void RunSenseJob(int n)
         {
             long t0 = SimProfiler.Start();
-            if (_sTouch.Length < n)
+            if (_sSight.Length < n)
             {
                 int m = Mathf.NextPowerOfTwo(n);
-                _sTouch = new float[m]; _sSight = new float[m]; _sHear = new float[m]; _sSmell = new float[m]; _sReach = new float[m];
+                _sSight = new float[m]; _sReach = new float[m];
                 _bHalfLen = new float[m]; _bSize = new float[m]; _bCamo = new float[m];
             }
             float maxHalf = 0f, maxSize = 0f;
@@ -90,8 +90,8 @@ namespace Evolution.Creatures
                 if (sn == null) { _sReach[i] = -1f; }
                 else
                 {
-                    _sTouch[i] = sn.touchRange; _sSight[i] = sn.sightRange; _sHear[i] = sn.hearingRange; _sSmell[i] = sn.smellRange;
-                    _sReach[i] = Mathf.Max(sn.sightRange * 2f, sn.hearingRange * 2f, sn.smellRange, sn.touchRange + 3f);
+                    _sSight[i] = sn.sightRange;
+                    _sReach[i] = Mathf.Max(sn.sightRange * 2f, 0.5f * c.form.body.plan.length + 3f);
                 }
                 var b = c.form.body;
                 _bHalfLen[i] = 0.5f * b.plan.length;
@@ -108,19 +108,19 @@ namespace Evolution.Creatures
             var items = new NativeArray<int>(Mathf.Max(1, n), Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             NativeArray<int>.Copy(_grid.Items, items, n);
             NativeArray<float> F(float[] a) { var x = new NativeArray<float>(n, Allocator.TempJob, NativeArrayOptions.UninitializedMemory); NativeArray<float>.Copy(a, x, n); return x; }
-            var touch = F(_sTouch); var sight = F(_sSight); var hear = F(_sHear); var smell = F(_sSmell); var reach = F(_sReach);
+            var sight = F(_sSight); var reach = F(_sReach);
             var half = F(_bHalfLen); var size = F(_bSize); var camo = F(_bCamo);
             _senseCount = new NativeArray<int>(n, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             _senseList = new NativeArray<int>(n * SenseCap, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             new SenseFilterJob
             {
                 pos = pos, starts = starts, items = items, dim = _grid.Dim, cell = _grid.CellSize, halfExtent = _grid.Half,
-                touch = touch, sight = sight, hearing = hear, smell = smell, reach = reach, halfLen = half, size = size, camo = camo,
+                sight = sight, reach = reach, halfLen = half, size = size, camo = camo,
                 maxHalfLen = maxHalf, maxSize = maxSize, slack = 2f * _gridPad + 1e-3f, cap = SenseCap,
                 count = _senseCount, list = _senseList,
             }.Schedule(n, 32).Complete();
             pos.Dispose(); starts.Dispose(); items.Dispose();
-            touch.Dispose(); sight.Dispose(); hear.Dispose(); smell.Dispose(); reach.Dispose(); half.Dispose(); size.Dispose(); camo.Dispose();
+            sight.Dispose(); reach.Dispose(); half.Dispose(); size.Dispose(); camo.Dispose();
             _senseLive = true;
             SimProfiler.Stop(SimProfiler.Section.SenseJob, t0);
         }
@@ -170,7 +170,7 @@ namespace Evolution.Creatures
             [ReadOnly] public NativeArray<int> starts, items;
             public int dim;
             public float cell, halfExtent;
-            [ReadOnly] public NativeArray<float> touch, sight, hearing, smell, reach, halfLen, size, camo;
+            [ReadOnly] public NativeArray<float> sight, reach, halfLen, size, camo;
             public float maxHalfLen, maxSize, slack;
             public int cap;
             [NativeDisableParallelForRestriction] public NativeArray<int> count, list;
@@ -181,8 +181,8 @@ namespace Evolution.Creatures
             {
                 if (reach[i] < 0f) { count[i] = -1; return; }
                 float2 p = pos[i];
-                // Furthest anyone could be noticed: touch, sight (any direction), hearing (at full noise) or smell; never beyond reach.
-                float far = math.max(math.max(touch[i] + maxHalfLen, sight[i] * maxSize), math.max(hearing[i] * maxSize, smell[i]));
+                // Furthest anyone could be noticed: by contact (overlapping) or sight (any direction); never beyond reach.
+                float far = math.max(halfLen[i] + maxHalfLen, sight[i] * maxSize);
                 float r = math.min(reach[i], far) + slack;
                 int x0 = Coord(p.x - r), x1 = Coord(p.x + r), z0 = Coord(p.y - r), z1 = Coord(p.y + r);
                 int start = i * cap, n = 0;
@@ -195,7 +195,7 @@ namespace Evolution.Creatures
                         int j = items[k];
                         if (j == i) continue;
                         float d = math.distance(p, pos[j]);
-                        float t = math.max(math.max(touch[i] + halfLen[j], sight[i] * size[j] * camo[j]), math.max(hearing[i] * size[j], smell[i]));
+                        float t = math.max(halfLen[i] + halfLen[j], sight[i] * size[j] * camo[j]);
                         if (d > math.min(reach[i], t) + slack) continue;
                         if (n == cap) { count[i] = -1; return; }   // too crowded for the list: the caller falls back to the grid
                         // Insert in ascending order.

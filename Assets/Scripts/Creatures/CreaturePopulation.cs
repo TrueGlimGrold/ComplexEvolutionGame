@@ -102,7 +102,7 @@ namespace Evolution.Creatures
         public Creature killedBy;
         /// <summary>Other lines it remembers (2026-12-07): born with its parent's, added to when it is hurt or sees a relative killed.</summary>
         public System.Collections.Generic.List<LineMemory> memories;
-        /// <summary>What its wounds do to it (sight, smell, speed, bite multipliers).</summary>
+        /// <summary>What its wounds do to it (sight, speed, bite multipliers).</summary>
         public Wounds.Effects fx = Wounds.Effects.None;
         /// <summary>The most dangerous creature it noticed at its last decision (for the HUD), and how dangerous.</summary>
         public Creature threat;
@@ -298,8 +298,9 @@ namespace Evolution.Creatures
         /// </summary>
         void QueueAttackTrial(CreatureForm f, bool now)
         {
+            if (f.Exact && f.ability != null) { f.attacks = AttackProfile.FromCard(f.ability, f.stats?.intakeSection ?? -1); return; }
             if (f.attacks == null) f.attacks = AttackProfile.Estimate(f.body);
-            if (!_sim.settings.attackTrials) return;
+            if (!_sim.settings.attackTrials || f.Exact) return;   // an exact body's attacks come with its ability card (Phase 20)
             f.attackPending = true;
             var trial = new AttackTrial(f, _attackSeed ^ (f.id * 7919), (res, cached) =>
             {
@@ -720,15 +721,9 @@ namespace Evolution.Creatures
                 c.stores[i] = Mathf.Min(f.storeCapacity[i], c.stores[i] + kg * food[i] * f.absorption[i]);
         }
 
-        /// <summary>How far it finds trees and water: sensed range scaled by its eyes (1 for the default eyes).</summary>
-        float SenseRange(CreatureBody body) => BaseSenseRange(body) * body.sight;
-
-        /// <summary>How far it smells fruit and carcasses: the gut's chemical senses scaled by its nose.</summary>
-        float SmellRange(CreatureBody body) => BaseSenseRange(body) * body.smell;
-
-        /// <summary>Range from the gut's smell and chemical senses, before eyes (trees, water) or nose (fruit, carcasses).</summary>
-        float BaseSenseRange(CreatureBody body) =>
-            _sim.settings.creatureSenseRange * (0.5f + body.gut.GetSense(Sense.Smell) + 0.5f * body.gut.GetSense(Sense.Chemical));
+        /// <summary>How far it sees water and food: the sense range scaled by its sight (1 for the moving founder's). Phase 20: sight
+        /// is the only sense.</summary>
+        float SenseRange(CreatureBody body) => _sim.settings.creatureSenseRange * body.sight;
 
         // ---------------- Senses and behaviour towards other creatures (Phase 7) ----------------
 
@@ -812,14 +807,14 @@ namespace Evolution.Creatures
         {
             if (f.senses != null) return f.senses;
             var b = f.body;
-            f.senses = SenseProfile.Compute(b, _sim.settings.creatureSenseRange, BaseSenseRange(b));
+            f.senses = SenseProfile.Compute(b, _sim.settings.creatureSenseRange);
             if (_sim.settings.attackTrials && !f.lookPending)
             {
                 f.lookPending = true;
                 trials.Enqueue(new LookTrial(f, _attackSeed ^ (f.id * 104729), (res, cached) =>
                 {
                     f.lookPending = false;
-                    if (res != null) f.senses = SenseProfile.Compute(f.body, _sim.settings.creatureSenseRange, BaseSenseRange(f.body), res);
+                    if (res != null) f.senses = SenseProfile.Compute(f.body, _sim.settings.creatureSenseRange, res);
                 }), true);
             }
             return f.senses;
@@ -850,15 +845,14 @@ namespace Evolution.Creatures
         }
 
         /// <summary>
-        /// How far away a creature can be seen, compared to one without camouflage: 1 - 0.7 x camouflage. With skin colour on
-        /// (roadmap step 122), the camouflage works fully only when the skin matches the ground it stands on, and a quarter as
-        /// well when it clashes (a dark coat on snow).
+        /// How far away a creature can be seen (1 = as far as any). Phase 20 (step 195): camouflage is not a gene: a body blends in
+        /// when its outer colour (from its outer tissue) looks like the ground it stands on. A close match lets it be seen up to 70%
+        /// less far; a colour no closer than half-way to the ground's hides nothing. With skin colour off, nothing hides.
         /// </summary>
         public float Hidden(Creature o)
         {
-            var p = o.form.body.plan;
-            if (!_sim.settings.skinColour || p.camouflage <= 0f) return 1f - 0.7f * p.camouflage;
-            return 1f - 0.7f * p.camouflage * (0.25f + 0.75f * SkinMatch(o));
+            if (!_sim.settings.skinColour) return 1f;
+            return 1f - 0.7f * Mathf.Clamp01((SkinMatch(o) - 0.5f) / 0.5f);
         }
 
         /// <summary>How well a creature's skin matches the ground under it (1 = the same colour).</summary>
@@ -867,7 +861,7 @@ namespace Evolution.Creatures
             var w = _sim.world;
             int cell = w.CellOf(o.pos);
             if (cell < 0) return 1f;
-            return GroundLook.Match(o.form.body.plan.SkinColor, w.GroundTone(cell, _sim.Day));
+            return GroundLook.Match(o.form.OuterColour, w.GroundTone(cell, _sim.Day));
         }
 
         /// <summary>How empty a nutrient store is, 0 (full) .. 1 (empty). 0 when nutrition is off.</summary>
@@ -891,7 +885,7 @@ namespace Evolution.Creatures
         /// <summary>The direction (of 8, a few metres out) where the ground is wettest.</summary>
         float WetterHeading(Creature c)
         {
-            // Open water it can smell: walk straight to the nearest.
+            // Open water it can see: walk straight to the nearest.
             var w = _sim.world;
             int cell = w.CellOf(c.pos);
             if (cell >= 0 && w.waterDistance[cell] <= SenseRange(c.form.body) * c.fx.sight) return w.HeadingToWater(c.pos, c.heading);
@@ -1019,11 +1013,11 @@ namespace Evolution.Creatures
         }
 
         /// <summary>
-        /// How far it smells food (carcasses, bodies): as far as it can smell, but no further than it can crawl in about 10 days
+        /// How far it looks for food (carcasses): as far as it can see (only what it runs into in the dark), but no further than it can crawl in about 10 days
         /// (creatures crawl only a metre or two a day; a long trip to food that may be gone on arrival is a waste of a life).
         /// </summary>
-        float SmellReach(Creature c) =>
-            Mathf.Min(SmellRange(c.form.body) * c.fx.smell, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * c.fx.speed * 10f));
+        float FoodReach(Creature c, bool dark) =>
+            Mathf.Min(dark ? 0.5f * c.form.body.plan.length + 1f : SenseRange(c.form.body) * c.fx.sight, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * c.fx.speed * 10f));
 
         static readonly float[] SteerAngles = { 35f, -35f, 70f, -70f, 105f, -105f };
 

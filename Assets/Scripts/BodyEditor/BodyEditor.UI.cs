@@ -471,39 +471,18 @@ namespace Evolution.BodyEditing
         void FeaturesPanel(int i)
         {
             GUILayout.Space(6);
-            GUILayout.Label("Organs and extras on this section", _title);
+            GUILayout.Label("Offspring (eating and seeing come from tissue traits: Takes in, and the light sense)", _title);
             foreach (var k in FeatureKinds)
             {
                 var f = _s.FeatureOn(i, k);
                 bool on = GUILayout.Toggle(f != null, " " + FeatureName(k));
                 if (on != (f != null)) { _s.BeginChange(); f = _s.SetFeature(i, k, on); }
                 if (f == null) continue;
-                switch (k)
-                {
-                    case FeatureKind.Mouth:
-                        FeatureSlider(f, "Opening (× radius)", ref f.size, 0.05f, 1.5f);
-                        FeatureSlider(f, "Sharpness", ref f.value, 0f, 1f);
-                        if (_s.S(i).layers.All(l => _s.body.tissues[l.tissue].type != TissueType.Gut)) GUILayout.Label("   Needs a gut ring in this section to digest.", _small);
-                        break;
-                    case FeatureKind.Eyes:
-                        FeatureSlider(f, "Eye radius (mm)", ref f.size, 0.0005f, 0.05f, 1000f);
-                        FeatureSlider(f, "Forward .. side", ref f.value, 0f, 1f);
-                        break;
-                    case FeatureKind.Nose: FeatureSlider(f, "Nose radius (mm)", ref f.size, 0.0005f, 0.05f, 1000f); break;
-                    case FeatureKind.Heart: FeatureSlider(f, "Size (× usual)", ref f.size, 0.2f, 4f); break;
-                    case FeatureKind.Brain: FeatureSlider(f, "Share of body mass", ref f.size, 0.001f, 0.08f); break;
-                    case FeatureKind.Offspring: FeatureSlider(f, "Drops offspring (m)", ref f.size, 0f, 50f); break;
-                    default: FeatureSlider(f, "Strength", ref f.value, 0f, 1f); break;
-                }
+                FeatureSlider(f, "Puts offspring down (m)", ref f.size, 0f, 50f);
             }
         }
 
-        static string FeatureName(FeatureKind k) => k switch
-        {
-            FeatureKind.Mouth => "Mouth", FeatureKind.Eyes => "Eyes (a pair)", FeatureKind.Nose => "Nose", FeatureKind.Heart => "Heart",
-            FeatureKind.Brain => "Brain", FeatureKind.Thorns => "Thorns", FeatureKind.Toxin => "Poison", FeatureKind.Camouflage => "Camouflage",
-            FeatureKind.Offspring => "Offspring spread", _ => k.ToString(),
-        };
+        static string FeatureName(FeatureKind k) => k == FeatureKind.Offspring ? "Offspring spread" : k.ToString();
 
         void FeatureSlider(BodyFeature f, string label, ref float v, float min, float max, float show = 1f)
         {
@@ -711,15 +690,13 @@ namespace Evolution.BodyEditing
             ch |= Field(ref x.buoyancy, "Buoyancy", 0f, 1f, "0.00");
             ch |= Field(ref x.elasticStorage, "Springiness", 0f, 1f, "0.00");
             ch |= Field(ref x.waterBreathing, "Breathes water", 0f, 1f, "0.00");
+            ch |= Field(ref x.intake, "Takes in (intake)", 0f, 1f, "0.00");
             float sun = x.GetAbsorption(Nutrient.Sunlight), sunN = Slider("Catches light", sun, 0f, 1f, "0.00");
             if (sunN != sun) { x.SetAbsorption(Nutrient.Sunlight, sunN); ch = true; }
             float wat = x.GetAbsorption(Nutrient.Water), watN = Slider("Takes in water", wat, 0f, 1f, "0.00");
             if (watN != wat) { x.SetAbsorption(Nutrient.Water, watN); ch = true; }
-            foreach (Sense se in Enum.GetValues(typeof(Sense)))
-            {
-                float v = x.GetSense(se), nv = Slider("Senses " + se, v, 0f, 1f, "0.00");
-                if (nv != v) { x.SetSense(se, nv); ch = true; }
-            }
+            float see = x.GetSense(Sense.Light), seeN = Slider("Sees (light sense)", see, 0f, 1f, "0.00");
+            if (seeN != see) { x.SetSense(Sense.Light, seeN); ch = true; }
             if (ch) { Change("tissue" + t); _s.TissueChanged(t); }
             GUILayout.Label($"Upkeep {x.energyUpkeepPerKg:0.###}/kg/day, build cost {x.buildCostPerKg:0.###}/kg", _small);
             GUILayout.BeginHorizontal();

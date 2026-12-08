@@ -1,5 +1,7 @@
 # Nutrition
 
+> **Phase 20 note (2026-12-07):** a tissue trait **intake** (0..1, paid in potassium): the tissue takes in whatever it touches (soil water and minerals in the ground, food above it). **Light** is the only sense left; other senses in old saves and assets are dropped and cost nothing. A tissue's colour comes from its properties (see VisualsAndSound.md).
+
 ## The 10 nutrients
 
 | Nutrient | Where it comes from |

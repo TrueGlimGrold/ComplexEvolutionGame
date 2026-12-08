@@ -12,7 +12,7 @@ namespace Evolution.Body
         Tube,
         /// <summary>A ball of radius r0 centred on B: leaf clumps, heads, eyes, fruit. A porous fill makes it mostly air.</summary>
         Blob,
-        /// <summary>A cone from a base of radius r0 at A to a point at B: spikes, horns, claws, thorns.</summary>
+        /// <summary>A cone from a base of radius r0 at A to a point at B: a point of tissue.</summary>
         Cone,
     }
 
@@ -109,27 +109,22 @@ namespace Evolution.Body
         }
     }
 
-    /// <summary>Extra parts that aren't tissue shells: organs and body chemistry, attached to a section.</summary>
+    /// <summary>
+    /// Settings attached to a section that aren't tissue. Phase 20 (step 191): there are no organs or extras any more (mouth, eyes,
+    /// nose, heart, brain, thorns, toxin, camouflage and fruit are gone: eating and seeing come from tissue traits). Only how far
+    /// offspring are put down is left. Its number is unchanged so saves load; old saves' other features are turned into tissue
+    /// traits or dropped when they are read (<see cref="BodyGenome"/>).
+    /// </summary>
     public enum FeatureKind
     {
-        /// <summary>size = mouth opening (fraction of the section's radius); value = sharpness 0..1. Needs a gut layer to digest.</summary>
-        Mouth,
-        /// <summary>size = eye radius in metres (a pair); value = placement (0 forward .. 1 side).</summary>
-        Eyes,
-        /// <summary>size = nose radius in metres.</summary>
-        Nose,
-        /// <summary>size = heart relative to the default (1% of body mass).</summary>
-        Heart,
-        /// <summary>size = brain mass as a fraction of body mass.</summary>
-        Brain,
-        /// <summary>value = 0..1 thorns on this section's outer tissue (upkeep 0.6 × value² of that tissue's upkeep).</summary>
-        Thorns,
-        /// <summary>value = 0..1 poison in a tissue. size = upkeep per kg at full strength (0 = 0.6 × the tissue's own upkeep, as for thorns).</summary>
-        Toxin,
-        /// <summary>value = 0..1 camouflage pattern on the outer tissue.</summary>
-        Camouflage,
-        /// <summary>How far the offspring are dropped: size = metres. (Called Seeds before step 175; the number is unchanged so saves load.)</summary>
-        Offspring,
+        /// <summary>How far the offspring are put down: size = metres. (Called Seeds before step 175.)</summary>
+        Offspring = 8,
+    }
+
+    /// <summary>The numbers old saves used for the features removed in Phase 20 (only read, to convert them).</summary>
+    public static class OldFeature
+    {
+        public const int Mouth = 0, Eyes = 1, Nose = 2, Heart = 3, Brain = 4, Thorns = 5, Toxin = 6, Camouflage = 7;
     }
 
     [Serializable]
@@ -138,8 +133,6 @@ namespace Evolution.Body
         public FeatureKind kind;
         public int section;
         public float size, value;
-        /// <summary>For thorns, toxin and camouflage: which tissue they sit in (-1 = the section's outer layer).</summary>
-        public int tissue = -1;
         public BodyFeature Clone() => (BodyFeature)MemberwiseClone();
     }
 
@@ -246,7 +239,7 @@ namespace Evolution.Body
                 map[i] = g.Add(c);
             }
             foreach (var f in features)
-                if (f.section >= 0 && f.section < map.Length && map[f.section] >= 0) { var c = f.Clone(); c.section = map[f.section]; if (c.kind == FeatureKind.Eyes || c.kind == FeatureKind.Nose) c.size *= scale; g.features.Add(c); }
+                if (f.section >= 0 && f.section < map.Length && map[f.section] >= 0) { var c = f.Clone(); c.section = map[f.section]; g.features.Add(c); }
             return g;
         }
 

@@ -142,7 +142,7 @@ namespace Evolution.Sim
             p.gutFraction = F("Gut share", p.gutFraction, 0.1f, 0.8f);
             p.muscleFraction = F("Muscle share", p.muscleFraction, 0.2f, 0.97f);
 
-            GUILayout.Label("<b>Legs and weapons</b>", _label);
+            GUILayout.Label("<b>Legs</b>", _label);
             int legs = I("Leg pairs", p.limbs.Count, 0, CreaturePlan.MaxLimbs);
             if (legs != p.limbs.Count)
             {
@@ -155,38 +155,17 @@ namespace Evolution.Sim
                 var l0 = p.limbs[0];
                 float len = F("Leg length", l0.length, 0.05f, 1f);
                 int parts = I("Leg parts", l0.parts, 1, 3);
-                float claw = F("Claws", l0.claw, 0f, 4f, "0.0");
-                foreach (var l in p.limbs) { l.length = len; l.parts = parts; l.claw = claw; }
-            }
-            int spikes = 0, horns = 0;
-            foreach (var w in p.weapons) if (w.kind == WeaponKind.Horn) horns++; else spikes++;
-            int ns = I("Spike pairs", spikes, 0, 3), nh = I("Horns", horns, 0, 1);
-            if (ns != spikes || nh != horns)
-            {
-                float wl = p.weapons.Count > 0 ? p.weapons[0].length : 0.5f, sh = p.weapons.Count > 0 ? p.weapons[0].sharpness : 0.6f;
-                p.weapons.Clear();
-                for (int k = 0; k < ns; k++) p.weapons.Add(new WeaponDef { kind = WeaponKind.Spike, position = Mathf.Lerp(0.3f, 0.8f, ns == 1 ? 0.5f : k / (ns - 1f)), length = wl, sharpness = sh });
-                if (nh > 0) p.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, paired = true, angle = 30f, length = wl, sharpness = sh });
-            }
-            if (p.weapons.Count > 0)
-            {
-                float wl = F("Weapon length", p.weapons[0].length, 0.05f, 3f);
-                float sh = F("Sharpness", p.weapons[0].sharpness, 0f, 1f);
-                foreach (var w in p.weapons) { w.length = wl; w.sharpness = sh; }
+                foreach (var l in p.limbs) { l.length = len; l.parts = parts; }
             }
 
             GUILayout.Label("<b>Senses, mouth, defences</b>", _label);
             p.eyeSize = F("Eyes", p.eyeSize, 0f, 0.4f);
             p.eyeAngle = F("Eyes forward", p.eyeAngle, 0f, 1f);
-            p.noseSize = F("Nose", p.noseSize, 0f, 0.4f);
             p.heartSize = F("Heart", p.heartSize, 0.2f, 4f);
             p.mouthSharpness = F("Mouth sharpness", p.mouthSharpness, 0f, 1f);
             p.mouthOpening = F("Mouth opening", p.mouthOpening, 0.2f, 1f);
-            p.camouflage = F("Camouflage", p.camouflage, 0f, 1f);
             p.toxin = F("Skin toxin", p.toxin, 0f, 1f);
-            p.skinHue = F("Skin hue", p.skinHue, 0f, 1f);
-            p.skinShade = F("Skin shade (dark..pale)", p.skinShade, 0f, 1f);
-            Swatch(p.SkinColor, ColourName(p.skinHue, p.skinShade) + " skin" + (p.camouflage > 0f ? "" : " (it only hides it with some camouflage)"));
+            Swatch(p.SkinColor, ColourName(p.skinHue, p.skinShade) + " outer colour (it evolves; nothing is coloured by hand)");
             p.boneThickness = F("Bone", p.boneThickness, 0f, 0.3f);
             p.cartilageThickness = F("Cartilage", p.cartilageThickness, 0f, 0.3f);
             p.fatThickness = F("Fat", p.fatThickness, 0f, 0.3f);
@@ -199,7 +178,7 @@ namespace Evolution.Sim
             if (f == null) { GUILayout.Label($"<color=#ff8070>This body can't be built: {_dError}</color>", _small); return; }
             var b = f.body;
             GUILayout.Label($"<b>{b.mass:0.#} kg</b>, body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day, lives {b.lifespanDays / EvolutionSim.DaysPerYear:0.0} years, " +
-                            $"eats {b.biteRate:0.#} kg/day, reaches {b.reach:0.00} m high. {f.Joints} joint(s), {b.limbParts.Length} limb parts, {b.weapons.Length} weapons.", _small);
+                            $"eats {b.biteRate:0.#} kg/day, reaches {b.reach:0.00} m high. {f.Joints} joint(s), {b.limbParts.Length} limb parts.", _small);
             GUILayout.Label(PartsText(b), _small);
 
             // Trials.
@@ -226,7 +205,7 @@ namespace Evolution.Sim
                 }
                 if (_dAttackDone && f.attacks?.Best != null) GUILayout.Label($"Attack trial: fights best with its {f.attacks.Best.Describe()}.", _small);
                 if (_dLookDone && f.senses != null)
-                    GUILayout.Label($"Looking trial: sees {f.senses.sightRange:0.#} m over {f.senses.fieldOfView:0}°, hears {f.senses.hearingRange:0.#} m, smells {f.senses.smellRange:0.#} m.", _small);
+                    GUILayout.Label($"Looking trial: sees {f.senses.sightRange:0.#} m over {f.senses.fieldOfView:0}°.", _small);
             }
 
             // Placing.
@@ -269,8 +248,7 @@ namespace Evolution.Sim
             }));
             _dTrials.Enqueue(new AttackTrial(f, seed, (res, cached) => { if (res != null) f.attacks = res; _dAttackDone = true; }));
             float range = _run.settings.creatureSenseRange;
-            float smell = range * (0.5f + f.body.gut.GetSense(Sense.Smell) + 0.5f * f.body.gut.GetSense(Sense.Chemical));
-            _dTrials.Enqueue(new LookTrial(f, seed ^ 0x51, (res, cached) => { f.senses = SenseProfile.Compute(f.body, range, smell, res); _dLookDone = true; }));
+            _dTrials.Enqueue(new LookTrial(f, seed ^ 0x51, (res, cached) => { f.senses = SenseProfile.Compute(f.body, range, res); _dLookDone = true; }));
         }
 
     }

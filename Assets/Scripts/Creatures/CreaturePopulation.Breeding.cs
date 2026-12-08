@@ -254,7 +254,11 @@ namespace Evolution.Creatures
             if (f == null || f.ability != null || (!_sim.settings.abilityCards && !f.Exact)) return;
             Body.BodyGraph g;
             try { g = f.Exact ? f.graph : Body.BodyConvert.FromCreature(f); } catch (System.Exception) { return; }
-            var trial = new Body.Trials.AbilityTrial(g, (card, cached) => f.ability = card);
+            var trial = new Body.Trials.AbilityTrial(g, (card, cached) =>
+            {
+                f.ability = card;
+                if (f.Exact && card != null) f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1);   // Phase 20: its attacks are what its card measured
+            });
             if (now) abilityTrials.RunNow(trial); else abilityTrials.Enqueue(trial);
         }
 

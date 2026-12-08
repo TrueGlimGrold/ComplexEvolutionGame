@@ -19,21 +19,25 @@ namespace Evolution.Body
 
         public float mass, cost, energyUpkeep, waterUpkeep, turnover;
         public float lifespanDays, regen;
-        /// <summary>Upkeep of features (organs, thorns, toxin, camouflage), already included in <see cref="energyUpkeep"/>.</summary>
-        public float featureUpkeep, featureMass;
 
         // ---- Energy sources (step 138) ----
         /// <summary>m² × light absorption of every outer surface above the ground that absorbs sunlight (not inside a gut).</summary>
         public float lightCapture;
-        /// <summary>m² × water absorption of every outer surface below the ground.</summary>
+        /// <summary>m² × water absorption of every outer surface below the ground with tissue that takes things in (intake: roots).</summary>
         public float soilUptake;
         /// <summary>m² × water absorption of outer surfaces above ground (skin drinking dew, leaves taking rain).</summary>
         public float surfaceWater;
-        /// <summary>A mouth on a section with a gut layer: the body can eat.</summary>
+        /// <summary>Phase 20 (step 193): tissue that takes things in on its surface above the ground. The body can eat.</summary>
         public bool canEat;
-        /// <summary>m³ of gut tissue behind mouths (how much it can process).</summary>
+        /// <summary>m² × intake of the surfaces above the ground that take things in, and the section with the most of it (-1 = none).</summary>
+        public float intakeArea; public int intakeSection = -1;
+        /// <summary>m³ of tissue that digests: its gut tissue, or with no gut, the tissue that takes things in.</summary>
         public float gutVolume;
-        public float mouthOpening, mouthSharpness;
+        /// <summary>The intake surface as a share of its section's radius (0..1), standing in for a mouth's opening.</summary>
+        public float mouthOpening;
+        /// <summary>Phase 20 (step 192): m² × light sense of the outer surfaces above the ground (tissue that sees), the section with the
+        /// most of it, and the height it sits at.</summary>
+        public float sightArea, sightHeight; public int sightSection = -1;
         /// <summary>m³ of gut-type tissue anywhere in the body (with or without a mouth).</summary>
         public float gutAnywhere;
 
@@ -127,11 +131,11 @@ namespace Evolution.Body
 
     public static class BodyMeasure
     {
-        /// <summary>Organ tissue upkeep per kg per day and density (as creatures had them).</summary>
-        public const float EyeUpkeepPerKg = 0.15f, NoseUpkeepPerKg = 0.1f, HeartUpkeepPerKg = 0.06f, OrganDensity = 1050f;
         public const float MuscleLever = 0.25f;
 
         /// <summary>Measures a body. Tissues must have their derived values (<see cref="Tissue.RecalculateDerived"/>).</summary>
+        [System.ThreadStatic] static float _bestTake, _bestSee;
+
         public static BodyStats Measure(BodyGraph g)
         {
             int nt = g.tissues.Count, ns = g.sections.Count;
@@ -139,6 +143,7 @@ namespace Evolution.Body
             float gripSum = 0f, slickSum = 0f, outerArea = 0f, waterVolumeMass = 0f, totalVolume = 0f;
             st.lowest = float.MaxValue; st.height = 0f;
             var crown = new List<(Vector2 c, float r, float w)>();
+            _bestTake = 0f; _bestSee = 0f;
 
             for (int i = 0; i < ns; i++)
             {
@@ -166,8 +171,16 @@ namespace Evolution.Body
                         if (t.type != TissueType.Gut)
                         {
                             st.lightCapture += ea * (1f - buried) * t.GetAbsorption(Nutrient.Sunlight);
-                            if (TakesSoil(t)) st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);   // only tissue that takes soil minerals (skin that soaks up rain doesn't root a body)
+                            if (TakesSoil(t)) st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);   // only tissue that takes things in (roots), not skin that soaks up rain
                             st.surfaceWater += ea * (1f - buried) * t.GetAbsorption(Nutrient.Water);
+                        }
+                        if (outer)
+                        {
+                            // Phase 20: a surface above the ground that takes things in eats; one that senses light sees.
+                            float up = a * (1f - buried);
+                            float take = buried > 0f ? 0f : up * t.intake, see = up * t.GetSense(Sense.Light);   // a section in the ground takes from the soil, not food
+                            if (take > 0f) { st.intakeArea += take; if (take > _bestTake) { _bestTake = take; st.intakeSection = i; } }
+                            if (see > 0f) { st.sightArea += see; st.sightHeight += see * Mathf.Max(s.a.y, s.b.y); if (see > _bestSee) { _bestSee = see; st.sightSection = i; } }
                         }
                         if (outer)
                         {
@@ -218,7 +231,7 @@ namespace Evolution.Body
                 regen += ls.mass * tis.regenerationRate;
             }
             float tissueMass = st.mass;
-            Features(g, st, tissueMass);
+            Intake(g, st);
             float mt = Mathf.Max(1e-6f, st.mass);
             st.lifespanDays = life / Mathf.Max(1e-6f, tissueMass);
             st.regen = regen / Mathf.Max(1e-6f, tissueMass);
@@ -267,12 +280,8 @@ namespace Evolution.Body
         }
 
         /// <summary>Share of a section below the ground (y &lt; 0).</summary>
-        /// <summary>Tissue that takes minerals from the ground (any of <see cref="Organism.Nutrients.Ground"/>): only it takes from the soil and roots a body.</summary>
-        public static bool TakesSoil(Organism.Tissue t)
-        {
-            foreach (var n in Organism.Nutrients.Ground) if (t.GetAbsorption(n) > 0f) return true;
-            return false;
-        }
+        /// <summary>Tissue that takes things in (Phase 20: the intake trait): in the ground it takes from the soil and roots a body.</summary>
+        public static bool TakesSoil(Organism.Tissue t) => t.intake > 0f;
 
         /// <summary>The least share of a section in the ground that counts as buried (roots it if its tissue takes from the soil).</summary>
         public const float MinBuried = 0.1f;
@@ -286,55 +295,19 @@ namespace Evolution.Body
             return ya < 0f ? -ya / (yb - ya) : -yb / (ya - yb);
         }
 
-        static void Features(BodyGraph g, BodyStats st, float tissueMass)
+        /// <summary>Phase 20 (steps 192-193): eating and seeing come from tissues. A body eats with tissue that takes things in on
+        /// its surface; how much it processes is the volume of that tissue and of any gut tissue.</summary>
+        static void Intake(BodyGraph g, BodyStats st)
         {
-            // Organs and chemistry. Organ tissue is built at the cost of the body's pulling tissue (else its average tissue).
-            float buildPerKg = tissueMass > 0f ? st.cost / tissueMass : 6f;
-            foreach (var t in g.tissues) if (t.Pull > 0f) { buildPerKg = t.buildCostPerKg; break; }
-            foreach (var f in g.features)
-            {
-                var s = g.sections[f.section];
-                float R = s.MaxRadius;
-                float m = 0f, up = 0f;
-                switch (f.kind)
-                {
-                    case FeatureKind.Mouth:
-                        st.mouthOpening = Mathf.Max(st.mouthOpening, f.size);
-                        st.mouthSharpness = f.value;
-                        foreach (var l in s.layers)
-                            if (g.tissues[l.tissue].type == TissueType.Gut) { st.canEat = true; }
-                        if (st.canEat)
-                            for (int i = 0; i < g.tissues.Count; i++) if (g.tissues[i].type == TissueType.Gut) st.gutVolume = Mathf.Max(st.gutVolume, st.volume[i]);
-                        break;
-                    case FeatureKind.Eyes:
-                    { float er = f.size; m = 2f * 4f / 3f * Mathf.PI * er * er * er * OrganDensity; up = m * EyeUpkeepPerKg; break; }
-                    case FeatureKind.Nose:
-                    { float nr = f.size; m = 4f / 3f * Mathf.PI * nr * nr * nr * OrganDensity; up = m * NoseUpkeepPerKg; break; }
-                    case FeatureKind.Heart:
-                        m = 0.01f * tissueMass * Mathf.Max(0.05f, f.size); up = m * HeartUpkeepPerKg; break;
-                    case FeatureKind.Brain:
-                        m = f.size * tissueMass; break;   // neurons pay their own upkeep (in the brain genes)
-                    case FeatureKind.Thorns:
-                    case FeatureKind.Toxin:
-                    {
-                        int ti = f.tissue >= 0 ? f.tissue : s.layers[s.layers.Count - 1].tissue;
-                        // size                         up = st.layers[ti].mass * g.tissues[ti].energyUpkeepPerKg * 0.6f * f.value * f.value;gt; 0: upkeep per kg of the tissue (creature skin toxin: 0.01); 0: 0.6 × the tissue's own upkeep (tree thorns and leaf toxin).
-                        up = st.layers[ti].mass * (f.size > 0f ? f.size : g.tissues[ti].energyUpkeepPerKg * 0.6f) * f.value * f.value;
-                        break;
-                    }
-                    case FeatureKind.Camouflage:
-                    {
-                        int ti = f.tissue >= 0 ? f.tissue : s.layers[s.layers.Count - 1].tissue;
-                        up = 0.005f * f.value * f.value * st.layers[ti].mass;
-                        break;
-                    }
-                }
-                st.featureMass += m;
-                st.featureUpkeep += up;
-                st.mass += m;
-                st.cost += m * buildPerKg;
-                st.energyUpkeep += up;
-            }
+            st.canEat = st.intakeArea > 0f;
+            if (st.sightArea > 0f) st.sightHeight /= st.sightArea;
+            if (!st.canEat) return;
+            // What it can process: its gut tissue, or (with no gut) the tissue that takes things in.
+            for (int t = 0; t < g.tissues.Count; t++) if (g.tissues[t].type == TissueType.Gut) st.gutVolume = Mathf.Max(st.gutVolume, st.volume[t]);
+            if (st.gutVolume <= 0f) for (int t = 0; t < g.tissues.Count; t++) if (g.tissues[t].intake > 0f) st.gutVolume += st.volume[t];
+            var s = g.sections[st.intakeSection];
+            float r = Mathf.Max(1e-4f, s.MaxRadius);
+            st.mouthOpening = Mathf.Clamp(Mathf.Sqrt(st.intakeArea / Mathf.PI) / r, 0.2f, 1f);
         }
 
         /// <summary>Bend limits and pulling strength of every joint (as creatures had them, for any layers).</summary>

@@ -15,7 +15,9 @@ namespace Evolution.Organism
 
     public enum Sense
     {
-        Light, Touch, Gravity, Temperature, Moisture, Chemical, Vibration, Sound, Smell, Pain
+        /// <summary>Phase 20 (step 192): sight is the only sense. Tissue with it on the surface sees. (Touch, gravity, temperature,
+        /// moisture, chemical, vibration, sound, smell and pain are gone; old saves drop them.)</summary>
+        Light = 0,
     }
 
     [Serializable]
@@ -159,7 +161,10 @@ namespace Evolution.Organism
 
         public static float ReferenceAbsorption(Nutrient n) => Tissue.ReferenceAbsorption(n);
 
-        void OnValidate() => RecalculateDerived();
+        void OnValidate() { DropOldSenses(); RecalculateDerived(); }
+        void OnEnable() => DropOldSenses();
+        /// <summary>Phase 20: sight is the only sense; assets saved with others lose them.</summary>
+        void DropOldSenses() => sensory.RemoveAll(s => s.sense != Sense.Light);
 
         /// <summary>The plain-data tissue the simulation uses (a copy, with its derived values calculated).</summary>
         public Tissue ToTissue()

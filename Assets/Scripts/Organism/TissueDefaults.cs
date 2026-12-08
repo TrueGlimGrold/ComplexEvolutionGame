@@ -25,11 +25,7 @@ namespace Evolution.Organism
             neutralization = 0.5f,
             chemicalResistance = new ChemicalResistance { acid = 0.4f, alkali = 0.4f, poison = 0.3f, salt = 0.2f, oxidizer = 0.3f },
             elasticity = 0.04f, tensileStrength = 15f, grip = 0.85f,
-            sensory = new List<SenseStrength>
-            {
-                new SenseStrength(Sense.Gravity, 0.8f), new SenseStrength(Sense.Moisture, 0.9f),
-                new SenseStrength(Sense.Chemical, 0.6f), new SenseStrength(Sense.Touch, 0.4f),
-            },
+            sensory = new List<SenseStrength>(),
             lifespanDays = 1500f, regenerationRate = 0.03f, thermalConductivity = 0.4f,
         });
 
@@ -41,7 +37,7 @@ namespace Evolution.Organism
             neutralization = 0.2f,
             chemicalResistance = new ChemicalResistance { acid = 0.6f, alkali = 0.5f, poison = 0.7f, salt = 0.5f, oxidizer = 0.6f },
             elasticity = 0.015f, tensileStrength = 80f, grip = 0.35f,
-            sensory = new List<SenseStrength> { new SenseStrength(Sense.Gravity, 0.5f), new SenseStrength(Sense.Touch, 0.2f) },
+            sensory = new List<SenseStrength>(),
             lifespanDays = 36500f, regenerationRate = 0.005f, thermalConductivity = 0.12f,
         });
 
@@ -57,11 +53,7 @@ namespace Evolution.Organism
             neutralization = 0.8f,
             chemicalResistance = new ChemicalResistance { acid = 0.15f, alkali = 0.15f, poison = 0.2f, salt = 0.1f, oxidizer = 0.2f },
             elasticity = 0.08f, tensileStrength = 5f, grip = 0.1f,
-            sensory = new List<SenseStrength>
-            {
-                new SenseStrength(Sense.Light, 1f), new SenseStrength(Sense.Temperature, 0.5f),
-                new SenseStrength(Sense.Chemical, 0.3f), new SenseStrength(Sense.Touch, 0.2f),
-            },
+            sensory = new List<SenseStrength>(),
             lifespanDays = 180f, regenerationRate = 0.02f, thermalConductivity = 0.5f,
         });
 
@@ -80,7 +72,7 @@ namespace Evolution.Organism
             neutralization = 1f,
             chemicalResistance = new ChemicalResistance { acid = 0.7f, alkali = 0.3f, poison = 0.3f, salt = 0.3f, oxidizer = 0.3f },
             elasticity = 0.3f, tensileStrength = 0.5f, grip = 0.1f,
-            sensory = new List<SenseStrength> { new SenseStrength(Sense.Chemical, 0.6f), new SenseStrength(Sense.Smell, 0.4f) },
+            sensory = new List<SenseStrength>(),
             lifespanDays = 400f, regenerationRate = 0.05f, thermalConductivity = 0.5f,
         });
 
@@ -95,7 +87,7 @@ namespace Evolution.Organism
             elasticity = 0.4f,
             tensileStrength = 0.3f,        // real muscle: ~0.3 MPa
             grip = 0.2f,
-            sensory = new List<SenseStrength> { new SenseStrength(Sense.Touch, 0.2f) },
+            sensory = new List<SenseStrength>(),
             lifespanDays = 3000f, regenerationRate = 0.02f, thermalConductivity = 0.45f,
         });
 
@@ -160,10 +152,7 @@ namespace Evolution.Organism
             neutralization = 0.1f,
             chemicalResistance = new ChemicalResistance { acid = 0.5f, alkali = 0.5f, poison = 0.5f, salt = 0.5f, oxidizer = 0.5f },
             elasticity = 0.5f, tensileStrength = 15f, grip = 0.6f,
-            sensory = new List<SenseStrength>
-            {
-                new SenseStrength(Sense.Touch, 0.7f), new SenseStrength(Sense.Temperature, 0.4f), new SenseStrength(Sense.Light, 0.2f),
-            },
+            sensory = new List<SenseStrength>(),
             lifespanDays = 800f, regenerationRate = 0.04f, thermalConductivity = 0.3f,
         });
     }

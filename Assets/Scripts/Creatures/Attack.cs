@@ -5,7 +5,9 @@ using UnityEngine;
 
 namespace Evolution.Creatures
 {
-    public enum AttackSource { Mouth, Horn, Spike, Claw }
+    /// <summary>Where an attack strikes from: the section that takes things in (it eats with it too, so wounds that slow eating
+    /// slow it), or any other part of the body (Phase 20: a point is hard tissue in a cone, not a horn, spike or claw).</summary>
+    public enum AttackSource { Intake, Body }
 
     /// <summary>One way a body can hurt another: an attack with one striking point (bludgeoning from a large point, piercing from a small one).</summary>
     public class Attack
@@ -50,51 +52,45 @@ namespace Evolution.Creatures
             }
         }
 
-        /// <summary>Everything this body can attack with: the mouth, every weapon (one side of a pair) and every clawed limb.</summary>
+        /// <summary>What an old-style body can attack with: its front section. (An exact body's attacks are measured by its
+        /// ability card: <see cref="FromCard"/>.)</summary>
         public static List<Attack> Options(CreatureBody b)
         {
             var list = new List<Attack>();
             int segs = b.boneZ.Length, head = segs - 1;
             float headLen = b.plan.length - b.boneZ[head];
-            var mouthType = DamageTypes.ForPoint(b.plan.mouthSharpness);
+            var frontType = DamageTypes.ForPoint(b.plan.mouthSharpness);
             list.Add(new Attack
             {
-                name = $"attack (section {head + 1})", source = AttackSource.Mouth, type = mouthType, hardness = b.mouthHardness,
+                name = $"attack (section {head + 1})", source = AttackSource.Intake, type = frontType, hardness = b.mouthHardness,
                 sharpness = b.plan.mouthSharpness, part = head, localTip = new Vector3(0f, 0f, headLen), strikeMass = 0.5f * PartMass(b, head),
             });
-            var seenWeapon = new HashSet<WeaponDef>();
-            foreach (var w in b.weapons)
-            {
-                if (w.side < 0 || !seenWeapon.Add(w.def)) continue;
-                b.RestPose(w.segment, out Vector3 segPos, out _);
-                list.Add(new Attack
-                {
-                    name = $"attack (point on section {w.segment + 1})", source = w.def.kind == WeaponKind.Horn ? AttackSource.Horn : AttackSource.Spike,
-                    type = DamageTypes.ForPoint(w.sharpness), hardness = w.hardness, sharpness = w.sharpness, part = w.segment,
-                    localTip = w.pivot + w.direction * w.length - segPos, strikeMass = 0.5f * PartMass(b, w.segment),
-                });
-            }
-            for (int i = 0; i < b.limbParts.Length; i++)
-            {
-                var lp = b.limbParts[i];
-                if (!lp.tip || lp.claw <= 0f || lp.side < 0) continue;
-                list.Add(new Attack
-                {
-                    name = $"attack (tip of limb {lp.limb + 1})", source = AttackSource.Claw, type = DamageTypes.ForPoint(0.8f),
-                    hardness = ClawHardness(b), sharpness = 0.8f, part = segs + i,
-                    localTip = lp.rotation * new Vector3(0f, 0f, lp.length + lp.claw), strikeMass = 0.5f * lp.mass,
-                });
-            }
             return list;
         }
 
-        static float ClawHardness(CreatureBody b)
-        {
-            var l = b.Layer(LayerKind.Chitin) ?? b.Layer(LayerKind.Bone) ?? b.Layer(LayerKind.Skin);
-            return l.tissue.hardness;
-        }
-
         static float PartMass(CreatureBody b, int part) => part < b.boneZ.Length ? b.segmentMass[part] : b.limbParts[part - b.boneZ.Length].mass;
+
+        /// <summary>
+        /// Phase 20 (step 194): an exact body's attacks are the ones its ability card measured: every section that can strike (a
+        /// cone's tip, a free tip, the surface that takes things in, a running body slam), each with its own damage, reach and speed.
+        /// </summary>
+        public static AttackProfile FromCard(Body.Trials.AbilityCard card, int intakeSection)
+        {
+            var p = new AttackProfile();
+            if (card?.attacks == null) return p;
+            foreach (var a in card.attacks)
+            {
+                var x = new Attack
+                {
+                    name = a.source, source = a.section >= 0 && a.section == intakeSection ? AttackSource.Intake : AttackSource.Body, type = a.type,
+                    part = Mathf.Max(0, a.section), sharpness = a.type == DamageType.Piercing ? 0.8f : 0.3f, hardness = 5f,
+                };
+                x.impactSpeed = a.speed; x.impactEnergy = a.energy;
+                x.damagePerHit = a.damage; x.hitsPerSecond = 1f / Mathf.Max(0.1f, a.cooldown); x.reach = a.reach;
+                p.attacks.Add(x);
+            }
+            return p;
+        }
 
         /// <summary>A rough profile before the attack trial has run: every attack strikes at 1 m/s once a second.</summary>
         public static AttackProfile Estimate(CreatureBody b)

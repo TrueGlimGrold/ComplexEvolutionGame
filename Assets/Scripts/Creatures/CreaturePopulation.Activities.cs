@@ -226,12 +226,12 @@ namespace Evolution.Creatures
                 Consider(c, brain, t, (eat && (move || there) ? E : 0) | (move && !there ? A : 0));
             }
 
-            // Bodies it notices (roadmap step 76: sight, hearing, smell, touch).
+            // Bodies it notices (roadmap step 76; Phase 20: by sight, or by running into them).
             c.threat = null; c.threatLevel = 0f; c.threatSensed = Detection.How.None;
             if (s.creatureBehaviour)
             {
                 var senses = SensesOf(c.form);
-                float reach = Mathf.Max(senses.sightRange * 2f, senses.hearingRange * 2f, senses.smellRange, senses.touchRange + 3f);
+                float reach = Mathf.Max(senses.sightRange * 2f, 0.5f * c.form.body.plan.length + 3f);
                 float reach2 = reach * reach;
                 long tp = SimProfiler.Start();
                 SensedNear(c, reach, _nearCreatures);
@@ -240,7 +240,7 @@ namespace Evolution.Creatures
                     var o = creatures[oi];
                     if (o == c || o.dead || (o.pos - c.pos).sqrMagnitude > reach2) continue;
                     if (!SameSpace(InCave(c), c.caveY, InCave(o), o.caveY)) continue;   // step 172: rock between them
-                    var how = Detection.Notices(senses, c.pos, c.heading, o.form.body, o.pos, Noise(o), Hidden(o));
+                    var how = Detection.Notices(senses, c.pos, c.heading, c.form.body, o.form.body, o.pos, Hidden(o));
                     if (how == Detection.How.Sight && inCave && Dark(c)) how = Detection.How.None;   // no light, no sight
                     if (how == Detection.How.None) continue;
                     var aim = Target.Of(o);
@@ -253,9 +253,9 @@ namespace Evolution.Creatures
                 SimProfiler.Stop(SimProfiler.Section.Perceive, tp);
             }
 
-            // Carcasses it can smell.
+            // Carcasses it can see (Phase 20: sight only; in the dark, only one it runs into).
             {
-                float r = SmellReach(c), r2 = r * r;
+                float r = FoodReach(c, inCave && Dark(c)), r2 = r * r;
                 _sim.CarcassesNear(c.pos, r, _nearFood);
                 foreach (int mi in _nearFood)
                 {
@@ -269,7 +269,7 @@ namespace Evolution.Creatures
                 }
             }
 
-            // The film on the cave floor around it (smell and touch: it needs no light to find).
+            // The film on the cave floor right around it (within a step or two: it walks onto it, it needs no light).
             if (inCave && _sim.caveFilm != null) ConsiderFilm(c, brain, x, moving, move, eat ? E : 0);
 
             Choose(c, _bestAct, _bestAim, _bestScore);
@@ -405,8 +405,8 @@ namespace Evolution.Creatures
                 x[CreatureBrain.Shelter] = 1f;
                 x[CreatureBrain.Warmer] = Mathf.Clamp((AirAt(t) - AirHere(c)) / 10f, -1f, 1f);
                 x[CreatureBrain.TargetOxygen] = Mathf.Clamp01(c.form.breatheAir * _sim.world.AirOxygen(q));
-                // The smell of the film on the floor there: a place worth walking to for a grazer.
-                if (_sim.caveFilm != null && cell >= 0 && CanEat(c)) x[CreatureBrain.Food] = FilmFood(c, FilmAround(cell, t.y));
+                // Film it can see on the floor there (lit): a place worth walking to for a grazer.
+                if (_sim.caveFilm != null && cell >= 0 && CanEat(c) && _sim.world.CaveLight(q) >= 0.1f) x[CreatureBrain.Food] = FilmFood(c, FilmAround(cell, t.y));
             }
             if (t.water) x[CreatureBrain.Food] = WaterFood(c);
         }
@@ -491,7 +491,7 @@ namespace Evolution.Creatures
         float BodyFood(Creature c, CreatureForm f, float kg, float hardness)
         {
             float res = Mathf.Clamp01(c.form.gut.chemicalResistance.poison);
-            return FoodValue(c, CreatureNutrition.MeatFood(f), CreatureNutrition.MeatEnergyPerKg(f), c.form.body.BiteRateAgainst(hardness, FoodKind.Meat),
+            return FoodValue(c, CreatureNutrition.MeatFood(f), CreatureNutrition.MeatEnergyPerKg(f), c.form.body.BiteRateAgainst(hardness),
                              kg, 1f - 0.6f * f.plan.toxin * (1f - res));
         }
 
@@ -651,16 +651,16 @@ namespace Evolution.Creatures
 
         /// <summary>Food value of the film: soft, wet food for a grazing mouth.</summary>
         float FilmFood(Creature c, float kg) =>
-            FoodValue(c, _sim.CaveFilmFood(), EvolutionSim.CaveFilmEnergyPerKg, c.form.body.BiteRateAgainst(FilmHardness, FoodKind.Leaves), kg, 1f);
+            FoodValue(c, _sim.CaveFilmFood(), EvolutionSim.CaveFilmEnergyPerKg, c.form.body.BiteRateAgainst(FilmHardness), kg, 1f);
 
         const float FilmHardness = 0.2f;
 
-        /// <summary>The richest patch of film it can smell or feel on its own cave floor, offered to the brain as something to eat.</summary>
+        /// <summary>The richest patch of film within a step or two on its own cave floor (it walks onto it), offered to the brain as something to eat.</summary>
         void ConsiderFilm(Creature c, CreatureBrain brain, float[] x, int moving, bool move, int eatMask)
         {
             if (eatMask == 0) return;
             var w = _sim.world;
-            // Only film it can reach from here (the floors it can walk to); film further off is smelt from the places around it.
+            // Only film it can reach from here (the floors it can walk to); film further off is seen from the places around it, where they are lit.
             float r = move ? 1.6f : 0.8f;
             int ri = Mathf.CeilToInt(r / w.cellSize), here = w.CellOf(c.pos);
             if (here < 0) return;
@@ -698,7 +698,7 @@ namespace Evolution.Creatures
             var s = _sim.settings;
             var w = _sim.world;
             int cell = w.CellOf(c.aim.place);
-            float want = c.form.body.BiteRateAgainst(FilmHardness, FoodKind.Leaves) * vigor * days;
+            float want = c.form.body.BiteRateAgainst(FilmHardness) * vigor * days;
             float kg = 0f;
             if (cell >= 0)
             {
@@ -729,7 +729,7 @@ namespace Evolution.Creatures
         {
             var s = _sim.settings;
             var m = c.aim.carcass;
-            float kg = Mathf.Min(m.kg, c.form.body.BiteRateAgainst(m.form.skin.hardness * 0.5f, FoodKind.Meat) * vigor * days);
+            float kg = Mathf.Min(m.kg, c.form.body.BiteRateAgainst(m.form.skin.hardness * 0.5f) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, m.form, kg);
             m.kg -= kg;
@@ -764,12 +764,12 @@ namespace Evolution.Creatures
         {
             var o = c.aim.body;
             float mass = Mathf.Max(1e-3f, o.form.body.mass * o.growth);
-            float kg = Mathf.Min(mass * LivingBitePerDay * days, c.form.body.BiteRateAgainst(o.form.skin.hardness, FoodKind.Meat) * vigor * days);
+            float kg = Mathf.Min(mass * LivingBitePerDay * days, c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, o.form, kg);
             killedKgEaten += kg;
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
-            o.health -= 2f * kg / mass;
+            o.health -= kg / mass;   // Phase 20: health in proportion to the share lost (it was twice that; with true attacks a rooted body no longer scares eaters off)
             if (o.decisionTimer > -1f) o.decisionTimer = -1f;
             Remember(o, c.form, MemoryPerHurt);   // bitten: it remembers the biter's line (2026-12-07)
             if (o.health <= 0f && !o.dead)
@@ -795,14 +795,6 @@ namespace Evolution.Creatures
             c.state = CreatureState.Idle;
             c.decisionTimer = 0f;
         }
-
-        /// <summary>How loud a creature is to others: moving 1, eating, fighting or idle 0.6, resting 0.3.</summary>
-        static float Noise(Creature o) => o.state switch
-        {
-            CreatureState.Moving => 1f,
-            CreatureState.Acting => o.activity == CreatureActivity.Rest ? 0.3f : 0.6f,
-            _ => 0.6f,
-        };
 
         /// <summary>
         /// Competition over food (roadmap step 86): arriving to eat a living body that unrelated bodies are eating, it sizes them up.

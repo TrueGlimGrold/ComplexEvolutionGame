@@ -154,7 +154,7 @@ namespace Evolution.Sim
             "Each body has a small evolving neural network. For every target it notices (a body, a carcass, water, a spot nearby) it scores eight activities: approach, avoid, eat, attack, reproduce, rest, warm up, cool down. The best pair wins. " +
             "It sees, hears and smells others, within ranges its body allows. Camouflage hides it, best when its skin matches the ground.\n\n" +
             "<b>Fights</b>\n" +
-            "A body that attacks another and reaches it fights it: blows land on body parts and are resisted layer by layer. Sharp points on its skin hurt the attacker, and poisonous skin sickens whoever eats it. " +
+            "A body that attacks another and reaches it fights it: blows land on body parts and are resisted layer by layer. Hard points of tissue hurt the attacker, and poisonous skin sickens whoever eats it. " +
             "The winner eats the carcass; carcasses that nobody eats rot back into the soil.",
 
             "<b>Climate and soil</b>\n" +

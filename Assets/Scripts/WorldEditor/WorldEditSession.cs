@@ -582,7 +582,7 @@ namespace Evolution.WorldEditing
             {
                 var m = map.materials[i];
                 if (m.Name != match) continue;
-                m.displayName = t.name; m.name = t.name; m.type = t.baseType; m.kind = t.Kind; m.color = t.color;
+                m.displayName = t.name; m.name = t.name; m.type = t.baseType; m.kind = t.Kind;
                 m.density = t.density; m.hardness = t.hardness; m.porosity = t.porosity; m.permeability = t.permeability;
                 m.weatheringRate = t.weatheringRate; m.retention = t.retention; m.content = new List<NutrientContent>(t.content);
                 for (int c = 0; c < CellCount; c++)

@@ -1,5 +1,7 @@
 # One body model for all life (Phase 14)
 
+> **Phase 20 note (2026-12-07):** everything is tissue. The section features (mouth, eyes, nose, heart, brain, thorns, toxin, camouflage, fruit) are gone; only how far offspring are put down is left (its number, 8, is unchanged so saves load). A body eats with tissue that **takes things in** (the intake trait) on a surface above the ground; in the ground the same trait takes water and minerals, and only that roots a body. It sees with tissue that **senses light** on its surface. Old saves turn a mouth into intake and eyes into a light sense on that section's outer tissue; the rest is dropped.
+
 > **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
 
 A tree and a worm are now the same kind of thing: a **body graph**. Code: `Assets/Scripts/Body/`.

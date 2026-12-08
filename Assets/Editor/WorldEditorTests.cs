@@ -74,7 +74,7 @@ namespace Evolution.EditorTools
             var granite = GroundMaterialLibrary.Create(GroundType.Granite);
             var t = s.NewTypeFrom(granite);
             Check(t.name.Contains("rock") && t.Kind == GroundKind.Bedrock, $"a new cell type copies a material and gets a name from its values (\"{t.name}\")");
-            t.hardness = 9f; t.Set(Nutrient.Phosphorus, 60f); t.color = new Color(0.6f, 0.2f, 0.7f);
+            t.hardness = 9f; t.Set(Nutrient.Phosphorus, 60f);
             string suggested = CellTypeLibrary.SuggestName(t);
             Check(suggested.StartsWith("Very hard") && suggested.Contains("phosphorus-rich"), $"its suggested name follows its values (\"{suggested}\")");
             t.name = s.UniqueName("Glowstone");

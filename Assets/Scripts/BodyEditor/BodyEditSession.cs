@@ -82,8 +82,8 @@ namespace Evolution.BodyEditing
                 s.layers.Add(new SectionLayer { tissue = k, outer = 1f });
                 g.Add(s);
             }
-            g.features.Add(new BodyFeature { kind = FeatureKind.Mouth, section = n - 1, size = 0.6f, value = 0.3f });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Eyes, section = n - 1, size = 0.004f, value = 0.5f });
+            BodyGenome.ConvertOldFeature(g, OldFeature.Mouth, n - 1);   // Phase 20: the head's outer tissue takes things in and sees
+            BodyGenome.ConvertOldFeature(g, OldFeature.Eyes, n - 1);
             return g;
         }
 
@@ -113,9 +113,8 @@ namespace Evolution.BodyEditing
                     joint = new SectionJoint { kind = JointKind.Hinge, maxBend = 80f, axis = Vector3.right } };
                 Limb(low); g.Add(low);
             }
-            g.features.Add(new BodyFeature { kind = FeatureKind.Mouth, section = 1, size = 0.5f, value = 0.5f });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Eyes, section = 1, size = 0.008f, value = 0.6f });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Brain, section = 1, size = 0.01f });
+            BodyGenome.ConvertOldFeature(g, OldFeature.Mouth, 1);   // Phase 20: the head's outer tissue takes things in and sees
+            BodyGenome.ConvertOldFeature(g, OldFeature.Eyes, 1);
             return g;
         }
 
@@ -197,9 +196,9 @@ namespace Evolution.BodyEditing
             if (body.JointCount == 0) list.Add("No joints: nothing can bend, so it can't move. Give a section a joint at its base.");
             else if (st.poweredJoints == 0) list.Add("No joint has pulling tissue (muscle, or tissue with contractility) crossing it, so it can't move.");
             if (st.rooted) list.Add("It is rooted (soil-taking tissue in the ground): it stays where it is.");
-            if (!st.canEat && st.lightCapture <= 0f && st.soilUptake <= 0f) list.Add("It has no way to get energy: add a mouth on a section with gut tissue, or light-catching tissue outside.");
-            if (st.gutAnywhere > 0f && !st.canEat) list.Add("It has gut tissue but no mouth on a section with gut: add a Mouth there to eat.");
-            if (body.Feature(FeatureKind.Eyes) == null && body.Feature(FeatureKind.Nose) == null) list.Add("No eyes or nose: it can only find things by touch.");
+            if (!st.canEat && st.lightCapture <= 0f && st.soilUptake <= 0f) list.Add("It has no way to get energy: give a surface above the ground tissue that takes things in (intake), or light-catching tissue outside.");
+            if (st.gutAnywhere > 0f && !st.canEat) list.Add("It has gut tissue but no surface that takes things in (intake) above the ground, so it can't eat.");
+            if (st.sightArea <= 0f) list.Add("No tissue on its surface senses light: it can't see anything.");
             return list;
         }
 
@@ -583,7 +582,6 @@ namespace Evolution.BodyEditing
             if (t < 0 || t >= body.tissues.Count || TissueUses(t) > 0 || body.tissues.Count <= 1) return false;
             body.tissues.RemoveAt(t);
             foreach (var s in body.sections) foreach (var l in s.layers) if (l.tissue > t) l.tissue--;
-            foreach (var f in body.features) if (f.tissue > t) f.tissue--; else if (f.tissue == t) f.tissue = -1;
             Notify();
             return true;
         }
@@ -595,27 +593,15 @@ namespace Evolution.BodyEditing
 
         public BodyFeature FeatureOn(int section, FeatureKind k) => body.features.Find(f => f.section == section && f.kind == k);
 
-        /// <summary>Adds (or moves here) an organ or body chemistry feature on a section, with sensible starting values.</summary>
+        /// <summary>Adds (or moves here) a feature on a section. Phase 20: the only one left is how far offspring are put down.</summary>
         public BodyFeature SetFeature(int section, FeatureKind k, bool on)
         {
             var f = FeatureOn(section, k);
             if (!on) { if (f != null) body.features.Remove(f); Notify(); return null; }
             if (f == null)
             {
-                bool single = k == FeatureKind.Heart || k == FeatureKind.Brain || k == FeatureKind.Offspring;
-                if (single) body.features.RemoveAll(x => x.kind == k);
-                float r = S(section).MaxRadius;
-                f = new BodyFeature { kind = k, section = section };
-                switch (k)
-                {
-                    case FeatureKind.Mouth: f.size = 0.5f; f.value = 0.5f; break;
-                    case FeatureKind.Eyes: f.size = Mathf.Max(0.001f, r * 0.2f); f.value = 0.5f; break;
-                    case FeatureKind.Nose: f.size = Mathf.Max(0.001f, r * 0.15f); break;
-                    case FeatureKind.Heart: f.size = 1f; break;
-                    case FeatureKind.Brain: f.size = 0.01f; break;
-                    case FeatureKind.Offspring: f.size = 2f; break;
-                    default: f.value = 0.5f; break;
-                }
+                body.features.RemoveAll(x => x.kind == k);
+                f = new BodyFeature { kind = k, section = section, size = 2f };
                 body.features.Add(f);
             }
             Notify();

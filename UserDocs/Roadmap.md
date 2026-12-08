@@ -620,6 +620,17 @@ Abilities come only from tissues, combined with behaviour, as the body and the b
    - two things with the same properties look the same, and harder looks darker;
    - every founder still sees, eats and lives without features.
 
+**Phase 20 notes (2026-12-07).**
+- **191:** `FeatureKind` keeps only `Offspring = 8`. Old saves turn a mouth into intake and eyes into a light sense on that section's outer tissue (`BodyGenome.ConvertOldFeature`); noses, hearts, brains, thorns, toxin and camouflage are dropped. The Body Editor's feature tools, feature upkeep and the feature mutations are gone (offspring spacing still mutates).
+- **192:** `Sense` is `Light` only; other senses in old saves and tissue assets are dropped. A body sees with surface tissue that senses light (`BodyStats.sightArea`); its area sets the range, and how spread over the body it is sets the field of view. Hearing, smell and touch are gone (there were no brain inputs per sense). Bodies that overlap still meet (`Detection.How.Contact`: running into something, not a sense). Water, carcasses and food are found by sight; in a dark cave only what a body walks onto. The old-style body lost its nose.
+- **193:** a tissue trait `intake` (0..1). Above the ground it lets a body eat; in the ground it takes soil water and minerals, and only it roots a body. The founders' tissues have it (the mover's front tissue also senses light). Mouth types and food factors are gone. Intake and sight can mutate up or down.
+- **194:** spikes, horns and claws are not parts any more. An exact body's attacks come from its ability card (`AttackProfile.FromCard`); "its points hit back" comes from hard cones of tissue (`Combat.PointRetaliation`).
+- **195:** the rule is `Organism.PropertyColour`, used for ground cells (`GroundMaterial.color` is worked out, never stored) and tissues. The World Editor's colour sliders are gone. The camouflage gene is gone: a body is seen up to 70% less far when its outer colour matches the ground. The outer tissue carries the colour that evolves (`Tissue.hue`/`shade`, -1 = from properties).
+- **196:** `TissueTests`.
+- **Changed while testing:** with attacks from ability cards, a rooted body's real attack is almost nothing (before, it was given an old-style front attack that made eaters wary of it). Eaters then grazed rooted bodies to death and the small test world died out in six years. Grazing now costs a body health in proportion to the share of it eaten (it was twice that); the daily cap of 10% per eater stays.
+- **Mouth and eyes for old-style numbers** are scaled against the section they are on (fully covered at an old mouth's intake, or fully sensing light), so a body converted from an old one keeps its opening and eyes.
+- **Not done:** the old-style body still has its skin toxin gene, mouth sharpness (the damage type of its front) and skin colour genes, and exact bodies still build an old-style body for some numbers (the removal noted under Phase 19).
+
 ## Phase 21 — The environment: temperature, rain and sunlight
 
 These are the only three weather values.

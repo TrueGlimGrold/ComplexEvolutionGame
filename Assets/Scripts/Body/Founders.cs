@@ -17,6 +17,8 @@ namespace Evolution.Body
         /// <summary>The moving founder's size next to the old default creature it takes its shape from (lengths; mass goes with the cube).
         /// 0.46 makes it about 8 kg, the rooted founder's size, instead of the old creature's 81 kg.</summary>
         public static float MoverScale = 0.46f;
+        /// <summary>Phase 20: how strongly the founders' tissues take things in (the rooted one's in the ground, the mover's front).</summary>
+        public static float RootedIntake = 0.5f, MoverIntake = 0.5f;
 
         /// <summary>
         /// One section: a porous ball of a single tissue, its lower part in the ground. Above the ground the tissue catches
@@ -36,6 +38,7 @@ namespace Evolution.Body
                 if (!found) t.absorption.Add(new NutrientRate(r.nutrient, r.rate));
             }
             t.lifespanDays = TissueDefaults.Roots().lifespanDays;   // it lives as long as the root tissue it takes its soil uptake from
+            t.intake = RootedIntake;   // Phase 20: in the ground it takes in water and minerals (a section in the ground doesn't eat)
             t.surfaceAreaMultiplier = RootedSurface;
             t.RecalculateDerived();
             var g = new BodyGraph { name = "Rooted founder" };
@@ -74,16 +77,19 @@ namespace Evolution.Body
                 parent = 0, attach = 1f, shape = SectionShape.Tube, a = new Vector3(0f, y, half), b = new Vector3(0f, y, len),
                 r0 = r, r1 = r * 0.65f, label = "body", layers = Layers(), joint = hinge,
             });
-            foreach (var f in old.features)
-            {
-                var c = f.Clone();
-                c.section = f.kind == FeatureKind.Heart ? 0 : 1;
-                g.features.Add(c);
-            }
+            // Phase 20: no organs. The front section's outer tissue takes things in (it eats with it) and sees (it is the old skin, with
+            // the intake and light sense the old mouth and eyes gave). Its other surfaces are plain skin.
+            int skinT = g.sections[1].layers[g.sections[1].layers.Count - 1].tissue;
+            var front = g.tissues[skinT].Clone();
+            front.name = "Front tissue";
+            front.intake = MoverIntake;
+            front.SetSense(Sense.Light, 1f);
+            front.RecalculateDerived();
+            g.tissues.Add(front);
+            g.sections[1].layers[g.sections[1].layers.Count - 1].tissue = g.tissues.Count - 1;
             // Small, like the rooted founder: every length scales (eyes and nose are sized in metres; mouth, heart and brain are shares).
             float k = MoverScale;
             foreach (var s in g.sections) { s.a *= k; s.b *= k; s.r0 *= k; s.r1 *= k; }
-            foreach (var f in g.features) if (f.kind == FeatureKind.Eyes || f.kind == FeatureKind.Nose) f.size *= k;
             g.Reattach();
             return g;
         }

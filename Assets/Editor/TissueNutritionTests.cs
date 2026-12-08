@@ -13,8 +13,8 @@ namespace Evolution.EditorTools
         // Energy upkeep per kg of the default tissues before the nutrient system existed: the economy must not change.
         static readonly Dictionary<string, float> EnergyBefore = new Dictionary<string, float>
         {
-            { "Roots", 0.010111f }, { "Bark", 0.002347f }, { "Leaves", 0.027000f },
-            { "Gut", 0.039877f }, { "Muscle", 0.020645f }, { "Skin", 0.013969f },
+            { "Roots", 0.009401f }, { "Bark", 0.002294f }, { "Leaves", 0.026316f },   // (Phase 20: senses other than sight no longer cost)
+            { "Gut", 0.038941f }, { "Muscle", 0.020573f }, { "Skin", 0.013384f },
         };
 
         public static void Run()
@@ -86,7 +86,7 @@ namespace Evolution.EditorTools
             yield return (TissueTrait.Neutralization, t => t.neutralization += 0.5f);
             yield return (TissueTrait.Elasticity, t => t.elasticity *= 2f);
             yield return (TissueTrait.TensileStrength, t => t.tensileStrength = t.tensileStrength * 2f + 1f);
-            yield return (TissueTrait.Sensory, t => t.sensory = new List<SenseStrength>(t.sensory) { new SenseStrength(Sense.Smell, 0.5f) });
+            yield return (TissueTrait.Sensory, t => t.sensory = new List<SenseStrength>(t.sensory) { new SenseStrength(Sense.Light, 0.5f) });
             yield return (TissueTrait.Lifespan, t => t.lifespanDays *= 2f);
             yield return (TissueTrait.Grip, t => t.grip = Mathf.Min(1f, t.grip + 0.3f));
             yield return (TissueTrait.Regeneration, t => t.regenerationRate = Mathf.Min(1f, t.regenerationRate * 2f));

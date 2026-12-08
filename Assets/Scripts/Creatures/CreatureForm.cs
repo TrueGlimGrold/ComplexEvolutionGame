@@ -221,6 +221,9 @@ namespace Evolution.Creatures
             Tissue gutTissue = null; float most = 0f;
             for (int t = 0; t < g.tissues.Count; t++)
                 if (g.tissues[t].type == Organism.TissueType.Gut && m.volume[t] > most) { most = m.volume[t]; gutTissue = g.tissues[t]; }
+            if (gutTissue == null && m.canEat)   // Phase 20: with no gut, the tissue that takes things in digests too
+                for (int t = 0; t < g.tissues.Count; t++)
+                    if (g.tissues[t].intake > 0f && m.volume[t] > most) { most = m.volume[t]; gutTissue = g.tissues[t]; }
             absorption = m.canEat && gutTissue != null ? CreatureNutrition.Efficiencies(gutTissue) : new float[n];
             absorption[CreatureNutrition.OxygenIndex] = 0f;
             body.biteRate = m.canEat ? 10f * Mathf.Pow(Mathf.Max(0f, m.gutVolume) / 0.0367f, 2f / 3f) : 0f;
@@ -247,6 +250,23 @@ namespace Evolution.Creatures
 
         /// <summary>Moves as its ability card says: every exact body, and (Phase 19: no more gait races) an old-style form without a walk.</summary>
         bool UsesCard => Exact || gait == null;
+
+        /// <summary>
+        /// The colour others see (Phase 20 step 195): its outer tissue's, which can evolve (hue and shade), or else the colour that
+        /// tissue's properties give. An old-style body shows its skin colour genes.
+        /// </summary>
+        public Color OuterColour
+        {
+            get
+            {
+                if (Exact && graph != null && graph.sections.Count > 0)
+                {
+                    var t = graph.Outer(graph.sections[0]);
+                    if (t != null) return t.hue >= 0f ? CreaturePlan.SkinColorOf(t.hue, t.shade) : Organism.PropertyColour.OfTissue(t);
+                }
+                return plan.SkinColor;
+            }
+        }
 
         /// <summary>Energy per metre: dragging the body along (mass) plus the muscle work its walk needed per metre in the race.</summary>
         public float MoveCostPerMetre(Sim.SimSettings s) => body.moveCostPerMetre +
@@ -315,13 +335,11 @@ namespace Evolution.Creatures
                 for (int k = first; k < list.Count; k++) list[k].weight = 0.25f;   // 16 segment traits: don't let them crowd out the rest
             }
 
-            // Organs and the mouth's shape. Eyes and a nose can be lost (and regrown from nothing), like a layer.
+            // Organs and the mouth's shape. Eyes can be lost (and regrown from nothing), like a layer.
             list.Add(new T { name = "Eye size", min = 0f, max = 0.4f, geometry = true, layer = true, get = f => f.plan.eyeSize, set = (f, v) => f.plan.eyeSize = v });
-            list.Add(new T { name = "Nose size", min = 0f, max = 0.4f, geometry = true, layer = true, get = f => f.plan.noseSize, set = (f, v) => f.plan.noseSize = v });
             G("Heart size", 0.2f, 4f, f => f.plan.heartSize, (f, v) => f.plan.heartSize = v);
             G("Mouth sharpness", 0f, 1f, f => f.plan.mouthSharpness, (f, v) => f.plan.mouthSharpness = v);
             A("Eye placement", 0f, 1f, f => f.plan.eyeAngle, (f, v) => f.plan.eyeAngle = v);
-            list.Add(new T { name = "Camouflage", min = 0f, max = 1f, geometry = true, layer = true, get = f => f.plan.camouflage, set = (f, v) => f.plan.camouflage = v });
             list.Add(new T { name = "Skin toxin", min = 0f, max = 1f, geometry = true, layer = true, get = f => f.plan.toxin, set = (f, v) => f.plan.toxin = v });
             // Skin colour (roadmap step 122): the hue wraps round the colour wheel. Left out of the pool when the setting is off.
             list.Add(new T { name = "Skin hue", min = -0.5f, max = 1.5f, geometry = true, additive = true, colour = true, get = f => f.plan.skinHue, set = (f, v) => f.plan.skinHue = Mathf.Repeat(v, 1f) });
@@ -346,24 +364,7 @@ namespace Evolution.Creatures
                 G($"{ln} thickness", 0.1f, 0.8f, f => Get(f, l => l.thickness), (f, v) => Set(f, l => l.thickness = v));
                 G($"{ln} taper", 0.2f, 1f, f => Get(f, l => l.taper), (f, v) => Set(f, l => l.taper = v));
                 G($"{ln} joint bend", 10f, 150f, f => Get(f, l => l.maxBend), (f, v) => Set(f, l => l.maxBend = v));
-                list.Add(new T { name = $"{ln} claw", min = 0f, max = 4f, geometry = true, layer = true, get = f => Get(f, l => l.claw), set = (f, v) => Set(f, l => l.claw = v) });
                 for (int k = first; k < list.Count; k++) list[k].weight = 0.12f;
-            }
-
-            // Weapons: add / duplicate / remove, then each one's numbers.
-            list.Add(new T { name = "Weapons", geometry = true, weight = 0.5f, custom = MutateWeapons });
-            for (int i = 0; i < CreaturePlan.MaxWeapons; i++)
-            {
-                int wi = i;
-                string wn = $"Weapon {wi + 1}";
-                float Get(CreatureForm f, Func<WeaponDef, float> g) => wi < f.plan.weapons.Count ? g(f.plan.weapons[wi]) : 0f;
-                void Set(CreatureForm f, Action<WeaponDef> a) { if (wi < f.plan.weapons.Count) a(f.plan.weapons[wi]); }
-                int first = list.Count;
-                G($"{wn} position", 0.05f, 0.95f, f => Get(f, w => w.position), (f, v) => Set(f, w => w.position = v));
-                A($"{wn} angle", -90f, 90f, f => Get(f, w => w.angle), (f, v) => Set(f, w => w.angle = v));
-                G($"{wn} length", 0.05f, 3f, f => Get(f, w => w.length), (f, v) => Set(f, w => w.length = v));
-                G($"{wn} sharpness", 0.02f, 1f, f => Get(f, w => w.sharpness), (f, v) => Set(f, w => w.sharpness = v));
-                for (int k = first; k < list.Count; k++) list[k].weight = 0.1f;
             }
 
             M("Muscle tensile strength", 0.05f, 2f, f => f.muscle.tensileStrength, (f, v) => f.muscle.tensileStrength = v);
@@ -373,14 +374,10 @@ namespace Evolution.Creatures
             M("Skin elasticity", 0.05f, 1f, f => f.skin.elasticity, (f, v) => f.skin.elasticity = v);
             M("Skin density", 600f, 1600f, f => f.skin.density, (f, v) => f.skin.density = v);
             M("Skin thermal conductivity", 0.03f, 1.5f, f => f.skin.thermalConductivity, (f, v) => f.skin.thermalConductivity = v);
-            M("Skin hearing", 0f, 1f, f => f.skin.GetSense(Sense.Sound), (f, v) => f.skin.SetSense(Sense.Sound, v));
-            M("Skin vibration sense", 0f, 1f, f => f.skin.GetSense(Sense.Vibration), (f, v) => f.skin.SetSense(Sense.Vibration, v));
-            M("Skin touch", 0f, 1f, f => f.skin.GetSense(Sense.Touch), (f, v) => f.skin.SetSense(Sense.Touch, v));
             M("Gut hardness", 0.2f, 10f, f => f.gut.hardness, (f, v) => f.gut.hardness = v);
             M("Gut elasticity", 0.05f, 1f, f => f.gut.elasticity, (f, v) => f.gut.elasticity = v);
             M("Gut energy absorption", 0.05f, 3f, f => f.gut.GetAbsorption(Nutrient.Sunlight), (f, v) => f.gut.SetAbsorption(Nutrient.Sunlight, v));
             M("Gut protein absorption", 0.02f, 3f, f => f.gut.GetAbsorption(Nutrient.Protein), (f, v) => f.gut.SetAbsorption(Nutrient.Protein, v));
-            M("Gut smell", 0f, 1f, f => f.gut.GetSense(Sense.Smell), (f, v) => f.gut.SetSense(Sense.Smell, v));
             M("Gut poison resistance", 0f, 1f, f => f.gut.chemicalResistance.poison, (f, v) => f.gut.chemicalResistance.poison = v);
             M("Bone hardness", 1f, 10f, f => f.bone.hardness, (f, v) => f.bone.hardness = v);
             M("Bone density", 1000f, 2500f, f => f.bone.density, (f, v) => f.bone.density = v);
@@ -448,36 +445,6 @@ namespace Evolution.Creatures
             };
             limbs.Add(l);
             return $"grew {(l.paired ? "a pair of limbs" : "a limb")} ({l.parts} part{(l.parts == 1 ? "" : "s")}, {l.length * f.plan.length:0.00} m) at {l.position:0.00} of the body";
-        }
-
-        /// <summary>Grows a spike or a horn, duplicates one, or loses one.</summary>
-        static string MutateWeapons(CreatureForm f, System.Random rng)
-        {
-            var ws = f.plan.weapons;
-            double roll = rng.NextDouble();
-            if (ws.Count > 0 && (roll < 0.4 || ws.Count >= CreaturePlan.MaxWeapons && roll < 0.7))
-            {
-                int i = rng.Next(ws.Count);
-                string what = ws[i].kind.ToString().ToLowerInvariant();
-                ws.RemoveAt(i);
-                return $"lost {what} {i + 1}";
-            }
-            if (ws.Count >= CreaturePlan.MaxWeapons) return null;
-            if (ws.Count > 0 && roll < 0.6)
-            {
-                int i = rng.Next(ws.Count);
-                var copy = ws[i].Clone();
-                copy.position = Mathf.Clamp(copy.position + (rng.NextDouble() < 0.5 ? -1f : 1f) * R(rng, 0.1f, 0.25f), 0.05f, 0.95f);
-                ws.Add(copy);
-                return $"{copy.kind.ToString().ToLowerInvariant()} {i + 1} duplicated";
-            }
-            var w = new WeaponDef
-            {
-                kind = rng.NextDouble() < 0.5 ? WeaponKind.Spike : WeaponKind.Horn, position = R(rng, 0.1f, 0.9f),
-                angle = R(rng, 0f, 90f), paired = rng.NextDouble() < 0.6, length = R(rng, 0.1f, 0.5f), sharpness = R(rng, 0.2f, 0.9f),
-            };
-            ws.Add(w);
-            return $"grew {(w.paired ? "a pair of " + w.kind.ToString().ToLowerInvariant() + "s" : "a " + w.kind.ToString().ToLowerInvariant())}";
         }
 
         /// <summary>Mutates 1-2 traits (body plan or material, 50/50) and rebuilds the body. Returns what changed.</summary>

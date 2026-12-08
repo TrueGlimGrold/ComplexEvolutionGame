@@ -135,14 +135,9 @@ namespace Evolution.Creatures
             _grip = new PhysicsMaterial("Grip") { staticFriction = muGrip, dynamicFriction = muGrip, bounciness = 0f, frictionCombine = PhysicsMaterialCombine.Multiply, bounceCombine = PhysicsMaterialCombine.Minimum };
             _slide = new PhysicsMaterial("Slide") { staticFriction = muSlide, dynamicFriction = muSlide, bounciness = 0f, frictionCombine = PhysicsMaterialCombine.Multiply, bounceCombine = PhysicsMaterialCombine.Minimum };
             _groundMat = new PhysicsMaterial("Ground") { staticFriction = 1f, dynamicFriction = 1f, bounciness = 0f };
-            // Gripping material per part: the skin's grip, more for clawed feet.
+            // Gripping material per part: the skin's grip.
             _partGrip = new PhysicsMaterial[_parts];
-            for (int p = 0; p < _parts; p++)
-            {
-                float bonus = p < _segments ? 1f : body.limbParts[p - _segments].gripBonus;
-                _partGrip[p] = bonus <= 1f ? _grip
-                    : new PhysicsMaterial("Claw grip") { staticFriction = muGrip * bonus, dynamicFriction = muGrip * bonus, bounciness = 0f, frictionCombine = PhysicsMaterialCombine.Multiply, bounceCombine = PhysicsMaterialCombine.Minimum };
-            }
+            for (int p = 0; p < _parts; p++) _partGrip[p] = _grip;
 
             laneSpacing = Mathf.Max(2.5f, R * 8f + 1f);
             int n = genomes.Length;
@@ -218,7 +213,7 @@ namespace Evolution.Creatures
                 var cap = shape.AddComponent<CapsuleCollider>();
                 cap.direction = 2;
                 cap.radius = Mathf.Max(0.004f, 0.5f * (lp.radiusBase + lp.radiusTip) * 0.95f);
-                float len = lp.length + (lp.tip ? lp.claw * 0.5f : 0f);
+                float len = lp.length;
                 cap.height = Mathf.Max(len, 2f * cap.radius);
                 cap.center = new Vector3(0f, 0f, len * 0.5f);
                 cap.sharedMaterial = _slide;

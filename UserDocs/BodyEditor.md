@@ -1,5 +1,7 @@
 # Body Editor (designer tool 2)
 
+> **Phase 20 note (2026-12-07):** the organ and extras tools are gone (mouth, eyes, nose, heart, brain, thorns, poison, camouflage). Eating and seeing are tissue traits: **Takes in (intake)** and **Sees (light sense)** in the tissue panel. The only section setting left is how far offspring are put down. Colours come from properties; there are no colour controls.
+
 The Body Editor lets the designer build any body by hand, then run it through every ability trial the game runs. It is for the designer, not the player.
 
 - **Scene:** `Assets/Scenes/BodyEditorScene.unity`. It is not part of the game's build.

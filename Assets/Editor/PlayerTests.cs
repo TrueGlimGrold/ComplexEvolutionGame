@@ -57,7 +57,6 @@ namespace Evolution.EditorTools
             // ---- 115: the designer's body, its trials and placing it ----
             var plan = pop.founder.plan.Clone();
             plan.limbs.Add(new LimbDef { position = 0.5f, parts = 2, length = 0.25f });
-            plan.weapons.Add(new WeaponDef { kind = WeaponKind.Spike, length = 0.6f });
             plan.eyeSize = 0.2f;
             var src = pop.founder;
             var design = CreatureForm.Create(plan, src.gut, src.muscle, src.skin, src.brain, false, src.bone, src.cartilage, src.fat, src.chitin);
@@ -87,7 +86,7 @@ namespace Evolution.EditorTools
             for (int d = 0; d < 6 * 360; d++) sim.Advance(1f);
             var kid = pop.creatures.FirstOrDefault(c => c.motherId >= 0);
             Check(kid != null && kid.history != null && kid.history[0].what == LifeEvent.Born && kid.history[0].otherId == kid.motherId,
-                  "babies know their mother, and their diary starts with their birth");
+                  $"babies know their mother, and their diary starts with their birth (alive {pop.creatures.Count(c => !c.dead)}: rooted {pop.creatures.Count(c => !c.dead && c.form.rooted)}, moving {pop.creatures.Count(c => !c.dead && !c.form.rooted)}; deaths {string.Join(", ", pop.fx.All.Where(e => e.kind == FxKind.Death).GroupBy(e => e.cause).Select(gr => gr.Key + " " + gr.Count()))}; ever moving {pop.forms.Count(f => f != null && !f.rooted)} forms)");
             var mum = kid != null ? pop.Find(kid.motherId) : null;
             Check(mum == null || mum.history.Any(e => e.what == LifeEvent.GaveBirth), $"mothers' diaries record their litters (mother alive: {mum != null}; {string.Join(" / ", mum?.history?.Select(CreatureHistory.Describe) ?? new string[0])})");
             Check(pop.creatures.All(c => c.history == null || c.history.Count <= CreatureHistory.Cap), "diaries stay short");

@@ -144,13 +144,11 @@ namespace Evolution.Creatures
                 g.Put($"plan.seg.{s}.fat", sh.fat);
                 g.Put($"plan.seg.{s}.armour", sh.armour);
             }
-            // Organs, mouth shape, limbs and weapons.
+            // Organs, mouth shape and limbs (old saves' claws and weapons are ignored: Phase 20 step 194).
             g.Put("plan.eyes", plan.eyeSize);
-            g.Put("plan.nose", plan.noseSize);
             g.Put("plan.heart", plan.heartSize);
             g.Put("plan.mouth.sharp", plan.mouthSharpness);
             g.Put("plan.eyes.side", plan.eyeAngle);
-            g.Put("plan.camouflage", plan.camouflage);
             g.Put("plan.toxin", plan.toxin);
             g.Put("plan.skin.hue", plan.skinHue);
             g.Put("plan.skin.shade", plan.skinShade);
@@ -163,16 +161,7 @@ namespace Evolution.Creatures
                 string k = $"plan.limb.{i}.";
                 g.Put(k + "position", l.position); g.Put(k + "angle", l.angle); g.Put(k + "sweep", l.sweep);
                 g.Put(k + "paired", l.paired ? 1 : 0); g.Put(k + "parts", l.parts); g.Put(k + "length", l.length);
-                g.Put(k + "thickness", l.thickness); g.Put(k + "taper", l.taper); g.Put(k + "bend", l.maxBend); g.Put(k + "claw", l.claw);
-            }
-            int nw = plan.weapons?.Count ?? 0;
-            g.Put("plan.weapons.n", nw);
-            for (int i = 0; i < nw; i++)
-            {
-                var w = plan.weapons[i];
-                string k = $"plan.weapon.{i}.";
-                g.Put(k + "kind", (int)w.kind); g.Put(k + "position", w.position); g.Put(k + "angle", w.angle);
-                g.Put(k + "paired", w.paired ? 1 : 0); g.Put(k + "length", w.length); g.Put(k + "sharp", w.sharpness);
+                g.Put(k + "thickness", l.thickness); g.Put(k + "taper", l.taper); g.Put(k + "bend", l.maxBend);
             }
             g.PutTissue("gut", gut);
             g.PutTissue("muscle", muscle);
@@ -229,11 +218,9 @@ namespace Evolution.Creatures
                     fat = g.F($"plan.seg.{s}.fat", 1f), armour = g.F($"plan.seg.{s}.armour", 1f),
                 });
             p.eyeSize = g.F("plan.eyes", d.eyeSize);
-            p.noseSize = g.F("plan.nose", d.noseSize);
             p.heartSize = g.F("plan.heart", d.heartSize);
             p.mouthSharpness = g.F("plan.mouth.sharp", d.mouthSharpness);
             p.eyeAngle = g.F("plan.eyes.side", d.eyeAngle);
-            p.camouflage = g.F("plan.camouflage", d.camouflage);
             p.toxin = g.F("plan.toxin", d.toxin);
             p.skinHue = g.F("plan.skin.hue", d.skinHue);
             p.skinShade = g.F("plan.skin.shade", d.skinShade);
@@ -246,17 +233,7 @@ namespace Evolution.Creatures
                 l.position = g.F(k + "position", l.position); l.angle = g.F(k + "angle", l.angle); l.sweep = g.F(k + "sweep", l.sweep);
                 l.paired = g.I(k + "paired", 1) != 0; l.parts = g.I(k + "parts", l.parts); l.length = g.F(k + "length", l.length);
                 l.thickness = g.F(k + "thickness", l.thickness); l.taper = g.F(k + "taper", l.taper); l.maxBend = g.F(k + "bend", l.maxBend);
-                l.claw = g.F(k + "claw", 0f);
                 p.limbs.Add(l);
-            }
-            int nw = g.I("plan.weapons.n", 0);
-            for (int i = 0; i < nw; i++)
-            {
-                var w = new WeaponDef();
-                string k = $"plan.weapon.{i}.";
-                w.kind = (WeaponKind)g.I(k + "kind", 0); w.position = g.F(k + "position", w.position); w.angle = g.F(k + "angle", w.angle);
-                w.paired = g.I(k + "paired", 1) != 0; w.length = g.F(k + "length", w.length); w.sharpness = g.F(k + "sharp", w.sharpness);
-                p.weapons.Add(w);
             }
             return p;
         }

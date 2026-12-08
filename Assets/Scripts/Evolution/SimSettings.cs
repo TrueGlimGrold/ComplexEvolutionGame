@@ -122,7 +122,7 @@ namespace Evolution.Sim
         [Tooltip("Chance that a baby creature's body mutates (a new form, which runs its own gait race).")]
         [Range(0, 1)] public float creatureMutationChance = 0.1f;
         [Range(0.01f, 1f)] public float creatureMutationStrength = 0.25f;
-        [Tooltip("Skin colour is an evolvable trait (roadmap step 122): two genes (hue and shade) that mutate like the rest, and camouflage only works fully when the skin matches the ground the creature stands on (snow, sand, grass, soil). Off: no colour mutations and camouflage ignores colour, exactly as before.")]
+        [Tooltip("The outer colour is an evolvable trait (roadmap step 122; Phase 20: the outer tissue's colour, the only colour that evolves), and a body blends in when that colour matches the ground it stands on (snow, sand, grass, soil). Off: nothing blends in.")]
         public bool skinColour = true;
         [Tooltip("Chance per year that each living creature form races again, to see if a better walk exists for the same body.")]
         [Range(0, 1)] public float gaitRelearnChance = 0.1f;

@@ -122,13 +122,6 @@ namespace Evolution.Body.Trials
                 t.segs.Add(sg);
             }
 
-            // Organs ride on their sections.
-            if (g.features.Count > 0 && st.featureMass > 0f)
-            {
-                int organs = 0;
-                foreach (var f in g.features) if (f.kind <= FeatureKind.Brain) organs++;
-                foreach (var f in g.features) if (f.kind <= FeatureKind.Brain && organs > 0) t.sectionMass[f.section] += st.featureMass / organs;
-            }
             int np = roots.Count;
             t.partRoot = roots.ToArray();
             t.partSections = new List<int>[np];
@@ -203,11 +196,9 @@ namespace Evolution.Body.Trials
             for (int p = 0; p < np; p++) t.partParent[p] = -1;
             foreach (var j in t.joints) t.partParent[j.part] = j.parentPart;
 
-            foreach (var f in g.features)
-            {
-                if (f.kind == FeatureKind.Mouth) t.mouthSection = f.section;
-                if (f.kind == FeatureKind.Eyes) t.eyeSection = f.section;
-            }
+            // Phase 20: the surface that takes things in, and the one that sees (tissue traits, not organs).
+            t.mouthSection = st.intakeSection;
+            t.eyeSection = st.sightSection;
             // Size and lowest point.
             Vector3 lo = Vector3.one * float.MaxValue, hi = Vector3.one * float.MinValue;
             foreach (var s in g.sections)

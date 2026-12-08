@@ -35,14 +35,16 @@ namespace Evolution.Sim
     [Serializable]
     public class SimHistory
     {
+        static float ShadeOf(Color c) { Color.RGBToHSV(c, out _, out _, out float v); return v; }
+
         public List<SpeciesSeries> species = new List<SpeciesSeries>();
         public List<TraitSeries> creatureTraits = new List<TraitSeries>();
 
         public static readonly (string name, string unit)[] CreatureTraitNames =
         {
-            ("Body mass", "kg"), ("Length", "m"), ("Walking speed", "m/day"), ("Sight range", "m"), ("Hearing range", "m"),
-            ("Attack readiness", ""), ("Avoid danger", ""), ("Brain neurons", ""), ("Limb parts", ""), ("Weapons", ""),
-            ("Litter size", ""), ("Birth size", "%"), ("Lifespan", "years"), ("Camouflage", "%"), ("Skin toxin", "%"),
+            ("Body mass", "kg"), ("Length", "m"), ("Walking speed", "m/day"), ("Sight range", "m"), ("Field of view", "°"),
+            ("Attack readiness", ""), ("Avoid danger", ""), ("Brain neurons", ""), ("Limb parts", ""), ("Ways to attack", ""),
+            ("Litter size", ""), ("Birth size", "%"), ("Lifespan", "years"), ("Outer shade", "%"), ("Skin toxin", "%"),
         };
 
         static void Ensure(List<TraitSeries> list, (string name, string unit)[] names)
@@ -71,9 +73,9 @@ namespace Evolution.Sim
                 var sen = f.senses;   // only read: working it out here could queue a trial and change the run
                 float[] x =
                 {
-                    b.mass, f.plan.length, f.SpeedPerDay(s.crawlSecondsPerDay), sen?.sightRange ?? 0f, sen?.hearingRange ?? 0f,
-                    f.brain?.W(CreatureActivity.Attack, CreatureBrain.Bias) ?? 0f, f.brain?.W(CreatureActivity.Avoid, CreatureBrain.Danger) ?? 0f, f.brain?.Hidden ?? 0, b.limbParts.Length, b.weapons.Length,
-                    cp.LitterSize(f), f.plan.birthSize * 100f, b.lifespanDays / EvolutionSim.DaysPerYear, f.plan.camouflage * 100f, f.plan.toxin * 100f,
+                    b.mass, f.plan.length, f.SpeedPerDay(s.crawlSecondsPerDay), sen?.sightRange ?? 0f, sen?.fieldOfView ?? 0f,
+                    f.brain?.W(CreatureActivity.Attack, CreatureBrain.Bias) ?? 0f, f.brain?.W(CreatureActivity.Avoid, CreatureBrain.Danger) ?? 0f, f.brain?.Hidden ?? 0, b.limbParts.Length, f.attacks?.attacks.Count ?? 0,
+                    cp.LitterSize(f), f.plan.birthSize * 100f, b.lifespanDays / EvolutionSim.DaysPerYear, ShadeOf(f.OuterColour) * 100f, f.plan.toxin * 100f,
                 };
                 for (int k = 0; k < x.Length; k++) sum[k] += x[k] * f.alive;
                 n += f.alive;

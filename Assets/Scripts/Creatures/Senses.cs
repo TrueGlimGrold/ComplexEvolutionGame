@@ -8,13 +8,13 @@ namespace Evolution.Creatures
 {
     /// <summary>
     /// How far and how widely a form senses other creatures (roadmap steps 74-75). Sight comes from the eyes (size, placement)
-    /// and how high it can lift them (the looking trial); hearing, vibration and touch from the skin's senses; smell from the
-    /// gut's chemical senses and the nose.
+    /// and how high it can lift them (the looking trial). Phase 20 (step 192): sight is the only sense (hearing, smell and touch
+    /// are gone).
     /// </summary>
     public class SenseProfile
     {
         public float fieldOfView;         // degrees
-        public float sightRange, hearingRange, smellRange, touchRange;   // m
+        public float sightRange;   // m
         /// <summary>Eye height lying down, and on average while looking around (from the looking trial).</summary>
         public float restEyeHeight, lookEyeHeight;
         /// <summary>How much further it sees by lifting its eyes (horizon grows with the square root of eye height), 1..2.</summary>
@@ -22,9 +22,8 @@ namespace Evolution.Creatures
         public Gait lookAnimation;
         public bool measured;
 
-        public static SenseProfile Compute(CreatureBody b, float baseRange, float smellBase, LookResult look = null)
+        public static SenseProfile Compute(CreatureBody b, float baseRange, LookResult look = null)
         {
-            var skin = b.skin;
             var p = new SenseProfile
             {
                 fieldOfView = b.plan.eyeSize > 0f ? b.fieldOfView : 0f,
@@ -35,9 +34,6 @@ namespace Evolution.Creatures
             p.lookAnimation = look?.animation;
             p.measured = look != null;
             p.sightRange = b.plan.eyeSize > 0f ? baseRange * b.sight * b.eyeRangeFactor * p.horizon : 0f;
-            p.hearingRange = baseRange * (skin.GetSense(Sense.Sound) + 0.5f * skin.GetSense(Sense.Vibration) + 0.2f * skin.GetSense(Sense.Touch));
-            p.smellRange = smellBase * b.smell * 0.5f;
-            p.touchRange = 0.5f * b.plan.length + 0.3f * skin.GetSense(Sense.Touch);
             return p;
         }
 
@@ -155,31 +151,29 @@ namespace Evolution.Creatures
     }
 
     /// <summary>
-    /// Can creature A notice creature B (roadmap step 76)? By touch (right next to it), sight (within range and field of view,
-    /// further for big targets, less far for camouflaged ones), hearing (a moving target is loud, a resting one quiet) or smell.
+    /// Can creature A notice creature B (roadmap step 76)? By sight (within range and field of view, further for big targets,
+    /// less far for ones that blend in), or by running into it: bodies that overlap meet (contact is not a sense: Phase 20 has
+    /// sight alone).
     /// </summary>
     public static class Detection
     {
-        public enum How { None, Touch, Sight, Hearing, Smell }
+        public enum How { None, Contact, Sight }
 
         public static float SizeFactor(CreatureBody b) => Mathf.Clamp(Mathf.Sqrt(b.mass / 100f), 0.3f, 2f);
 
-        /// <param name="noise">How loud B is: 1 moving, 0.6 eating or standing, 0.3 resting.</param>
-        /// <param name="hidden">How far B can be seen compared to an uncamouflaged body: 1 - 0.7 x its camouflage (x how well its skin matches the ground, when skin colour is on).</param>
-        public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, CreatureBody bBody, Vector2 bPos, float noise, float hidden = -1f)
+        /// <param name="hidden">How far B can be seen (1 = fully; less when its outer colour matches the ground). Negative = 1.</param>
+        public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, CreatureBody aBody, CreatureBody bBody, Vector2 bPos, float hidden = -1f)
         {
             Vector2 to = bPos - aPos;
             float d = to.magnitude;
             float size = SizeFactor(bBody);
-            if (d <= a.touchRange + 0.5f * bBody.plan.length) return How.Touch;
-            if (hidden < 0f) hidden = 1f - 0.7f * bBody.plan.camouflage;
+            if (d <= 0.5f * (aBody.plan.length + bBody.plan.length)) return How.Contact;
+            if (hidden < 0f) hidden = 1f;
             if (a.sightRange > 0f && d <= a.sightRange * size * hidden)
             {
                 float bearing = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
                 if (Mathf.Abs(Mathf.DeltaAngle(aHeadingDeg, bearing)) <= a.fieldOfView * 0.5f) return How.Sight;
             }
-            if (d <= a.hearingRange * noise * size) return How.Hearing;
-            if (d <= a.smellRange) return How.Smell;
             return How.None;
         }
     }

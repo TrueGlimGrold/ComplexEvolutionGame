@@ -18,7 +18,8 @@ namespace Evolution.World
     {
         public string name = "New cell type";
         public GroundType baseType = GroundType.Sand;
-        public Color color = new Color(0.8f, 0.7f, 0.5f);
+        /// <summary>Its colour, from its properties (Phase 20: no colour picker).</summary>
+        public Color Colour => GroundMaterial.ColourOf(hardness, content, Kind, porosity, retention, density);
         public float density = 1600f;
         [Tooltip("How hard the ground is, in clay = 1.")]
         public float hardness = 1f;
@@ -38,7 +39,6 @@ namespace Evolution.World
             m.displayName = name;
             m.type = baseType;
             m.kind = Kind;
-            m.color = color;
             m.density = density; m.hardness = hardness; m.porosity = porosity; m.permeability = permeability;
             m.weatheringRate = weatheringRate; m.retention = retention;
             m.content = new List<NutrientContent>(content);
@@ -47,7 +47,7 @@ namespace Evolution.World
 
         public static CellTypeDef From(GroundMaterial m, string newName = null) => new CellTypeDef
         {
-            name = newName ?? m.Name, baseType = m.type, color = m.color, density = m.density, hardness = m.hardness,
+            name = newName ?? m.Name, baseType = m.type, density = m.density, hardness = m.hardness,
             porosity = m.porosity, permeability = m.permeability, weatheringRate = m.weatheringRate, retention = m.retention,
             content = new List<NutrientContent>(m.content),
         };

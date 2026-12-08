@@ -22,23 +22,21 @@ namespace Evolution.EditorTools
 
             var plain = CreatureForm.CreateDefault();
             CreatureForm With(System.Action<CreatureForm> change) { var f = plain.CloneDNA(); change(f); f.Rebuild(); return f; }
-            const float baseRange = 14f, smellBase = 16.8f;
-            SenseProfile S(CreatureForm f, LookResult look = null) => SenseProfile.Compute(f.body, baseRange, smellBase, look);
+            const float baseRange = 14f;
+            SenseProfile S(CreatureForm f, LookResult look = null) => SenseProfile.Compute(f.body, baseRange, look);
 
             // 74/75: senses.
             var forward = With(f => f.plan.eyeAngle = 0f);
             var sideways = With(f => f.plan.eyeAngle = 1f);
             var bigEyes = With(f => f.plan.eyeSize = 0.25f);
             var blind = With(f => f.plan.eyeSize = 0f);
-            var hearing = With(f => f.skin.SetSense(Sense.Sound, 0.8f));
-            var camo = With(f => f.plan.camouflage = 1f);
             var sp = S(plain);
             Check(S(forward).fieldOfView < sp.fieldOfView && S(forward).sightRange > sp.sightRange && S(sideways).fieldOfView > sp.fieldOfView && S(sideways).sightRange < sp.sightRange,
                   $"eye placement: forward eyes see {S(forward).sightRange:0.0} m over {S(forward).fieldOfView:0}°, default {sp.sightRange:0.0} m over {sp.fieldOfView:0}°, side eyes {S(sideways).sightRange:0.0} m over {S(sideways).fieldOfView:0}°");
             Check(S(bigEyes).sightRange > sp.sightRange && S(blind).sightRange == 0f, $"bigger eyes see further ({S(bigEyes).sightRange:0.0} m); a blind creature sees nothing");
-            Check(S(hearing).hearingRange > sp.hearingRange * 2f, $"hearing comes from the skin's senses ({sp.hearingRange:0.0} m by default, {S(hearing).hearingRange:0.0} m with good hearing)");
-            Check(sp.smellRange > 0f && sp.touchRange > 0.5f * plain.body.plan.length, $"smell ({sp.smellRange:0.0} m) and touch ({sp.touchRange:0.00} m) ranges");
-            Check(camo.body.energyUpkeep > plain.body.energyUpkeep && camo.body.camouflageUpkeep > 0f, $"camouflage costs upkeep ({camo.body.camouflageUpkeep:0.000}/day at 100%)");
+            Check(typeof(SenseProfile).GetField("hearingRange") == null && typeof(SenseProfile).GetField("smellRange") == null && typeof(SenseProfile).GetField("touchRange") == null && System.Enum.GetValues(typeof(Sense)).Length == 1,
+                  "sight is the only sense (Phase 20: no hearing, smell or touch)");
+            Check(typeof(CreaturePlan).GetField("camouflage") == null, "camouflage is not a gene (Phase 20: a body blends in when its outer colour matches the ground)");
 
             var queue = new TrialQueue();
             LookResult Look(CreatureForm f, int seed) { LookResult r = null; queue.RunNow(new LookTrial(f, seed, (res, c) => r = res)); return r; }
@@ -53,25 +51,20 @@ namespace Evolution.EditorTools
             var me = S(plain);
             Vector2 o = Vector2.zero;
             var target = plain.body;
-            Check(Detection.Notices(me, o, 0f, target, new Vector2(0f, me.sightRange * 0.8f), 0.3f) == Detection.How.Sight, "a creature in front, within range, is seen");
-            Check(Detection.Notices(me, o, 0f, target, new Vector2(0f, -me.sightRange * 0.8f), 0.3f) == Detection.How.None, "a quiet creature right behind (outside the field of view) goes unnoticed");
-            Check(Detection.Notices(me, o, 0f, target, new Vector2(0f, -0.9f), 0.3f) == Detection.How.Touch, "one right next to it is felt");
-            var hearer = S(hearing);
-            float hd = hearer.hearingRange * 0.8f;
-            Check(Detection.Notices(hearer, o, 0f, target, new Vector2(0f, -hd), 1f) == Detection.How.Hearing && Detection.Notices(hearer, o, 0f, target, new Vector2(0f, -hd), 0.3f) == Detection.How.None,
-                  "a moving creature behind it is heard; the same creature resting is not");
+            Check(Detection.Notices(me, o, 0f, plain.body, target, new Vector2(0f, me.sightRange * 0.8f)) == Detection.How.Sight, "a creature in front, within range, is seen");
+            Check(Detection.Notices(me, o, 0f, plain.body, target, new Vector2(0f, -me.sightRange * 0.8f)) == Detection.How.None, "a creature right behind (outside the field of view) goes unnoticed");
+            Check(Detection.Notices(me, o, 0f, plain.body, target, new Vector2(0f, -0.5f * plain.body.plan.length)) == Detection.How.Contact, "one it runs into (bodies overlapping) meets it, even from behind");
             float camoD = me.sightRange * 0.6f;
-            Check(Detection.Notices(me, o, 0f, camo.body, new Vector2(0f, camoD), 0.3f) == Detection.How.None, $"camouflage hides it at {camoD:0.0} m, where a plain one is seen");
+            Check(Detection.Notices(me, o, 0f, plain.body, target, new Vector2(0f, camoD), 0.3f) == Detection.How.None, $"a body that blends in (seen at ×0.3 the distance) is hidden at {camoD:0.0} m, where a plain one is seen");
             var big = With(f => { f.plan.length = 3f; f.plan.radius = 0.3f; });
             float far = me.sightRange * 1.3f;
-            Check(Detection.Notices(me, o, 0f, big.body, new Vector2(0f, far), 0.3f) == Detection.How.Sight && Detection.Notices(me, o, 0f, target, new Vector2(0f, far), 0.3f) == Detection.How.None,
+            Check(Detection.Notices(me, o, 0f, plain.body, big.body, new Vector2(0f, far)) == Detection.How.Sight && Detection.Notices(me, o, 0f, plain.body, target, new Vector2(0f, far)) == Detection.How.None,
                   $"a big creature ({big.body.mass:0} kg) is seen further away than a small one");
 
             // 79: combat odds.
-            var horned = With(f => f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, length = 1.5f, sharpness = 0.9f }));
             var armoured = With(f => f.plan.chitinThickness = 0.12f);
             AttackProfile Trial(CreatureForm f, int seed) { AttackProfile r = null; queue.RunNow(new AttackTrial(f, seed, (res, c) => r = res)); f.attacks = r; return r; }
-            Trial(plain, 2); Trial(horned, 3); Trial(armoured, 4); Trial(big, 5);
+            Trial(plain, 2); Trial(armoured, 4); Trial(big, 5);
             float even = CombatOdds.WinChance(plain, plain), bigOdds = CombatOdds.WinChance(big, plain);
             Check(Mathf.Abs(even - 0.5f) < 1e-3f, "two identical creatures: 50% each");
             Check(bigOdds > 0.6f, $"a big creature expects to beat a small one ({bigOdds * 100f:0}%)");
@@ -83,11 +76,11 @@ namespace Evolution.EditorTools
             // 78 (Phase 16): behaviour lives in the brain's weights, which are genes.
             var moody = plain.CloneDNA();
             moody.brain.direct[(int)CreatureActivity.Avoid * CreatureBrain.Inputs + CreatureBrain.Danger] = 0.77f;
-            moody.plan.eyeAngle = 0.2f; moody.plan.camouflage = 0.4f;
+            moody.plan.eyeAngle = 0.2f;
             moody.Rebuild(); moody.UpdateGenome();
             var back = moody.genome.ToForm();
-            Check(back.brain.W(CreatureActivity.Avoid, CreatureBrain.Danger) == 0.77f && back.brain.Hidden == moody.brain.Hidden && back.plan.eyeAngle == 0.2f && back.plan.camouflage == 0.4f,
-                  "brain weights, eye placement and camouflage are genes (survive genome -> body -> genome)");
+            Check(back.brain.W(CreatureActivity.Avoid, CreatureBrain.Danger) == 0.77f && back.brain.Hidden == moody.brain.Hidden && back.plan.eyeAngle == 0.2f,
+                  "brain weights and eye placement are genes (survive genome -> body -> genome)");
             var rngM = new System.Random(3);
             int changes = 0;
             for (int i = 0; i < 50; i++) if (!plain.CloneDNA().brain.Mutate(rngM, 0.3f, 0f, 4).StartsWith("brain: 0 ")) changes++;
@@ -103,16 +96,16 @@ namespace Evolution.EditorTools
             Vector2 spot = pop.creatures.Count > 0 ? pop.creatures[0].pos : Vector2.zero;
             var preyForm = pop.founder;
 
-            // An attacker: big, horned, eager to attack moving bodies (its brain learned not to bother with anchored ones).
+            // An attacker: big, with a sharp front, eager to attack moving bodies (its brain learned not to bother with anchored ones).
             var hunterForm = big.CloneDNA();
-            hunterForm.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, length = 1.5f, sharpness = 0.9f });
+            hunterForm.plan.mouthSharpness = 0.95f; hunterForm.plan.length = 4f; hunterForm.plan.radius = 0.4f;   // (no horns since Phase 20: size makes it dangerous)
             hunterForm.Rebuild();
             hunterForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = 10f;
             hunterForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Anchored] = -20f;
             hunterForm.attacks = Trial(hunterForm, 6);
             var hunter = pop.Introduce(hunterForm, spot + new Vector2(0f, -3f));
             var prey = pop.Introduce(preyForm, spot + new Vector2(0f, 2f));
-            hunter.heading = 0f; prey.heading = 0f;   // the target faces away: it has to hear or smell the attacker coming
+            hunter.heading = 0f; prey.heading = 180f;   // the target faces the attacker: sight is the only sense (Phase 20)
             pop.DecideNow(hunter);
             Check(hunter.activity == CreatureActivity.Attack && hunter.aim.body != null && hunter.aim.body.form == preyForm,
                   $"a creature whose brain favours attacking picks Attack aimed at a weaker body it noticed ({hunter.activity} -> {(hunter.aim.body != null ? hunter.aim.body.form.name : "?")})");

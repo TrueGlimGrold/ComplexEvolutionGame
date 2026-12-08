@@ -69,33 +69,24 @@ namespace Evolution.EditorTools
                   $"layers and segment shapes survive genome -> body -> genome ({g.genome.DeltaCount} changed genes)");
 
             // 54: organs. The default ones work exactly as before (effect 1) but cost upkeep; bigger ones work better and cost more.
-            var eyes = plain.body.OrganOf(OrganKind.Eyes); var nose = plain.body.OrganOf(OrganKind.Nose); var heart = plain.body.OrganOf(OrganKind.Heart);
-            Check(eyes != null && nose != null && heart != null && plain.body.sight == 1f && plain.body.smell == 1f && plain.body.endurance == 1f && heart.vital,
-                  $"the default creature has eyes, a nose and a heart that work as before (sight, smell, endurance all ×1)");
-            Check(eyes.upkeep > 0f && nose.upkeep > 0f && heart.upkeep > 0f,
-                  $"organs cost energy (eyes {eyes.upkeep:0.000}, nose {nose.upkeep:0.000}, heart {heart.upkeep:0.000} per day) and can be damaged (durability {eyes.durability:0.0}/{nose.durability:0.0}/{heart.durability:0.0})");
+            var eyes = plain.body.OrganOf(OrganKind.Eyes); var heart = plain.body.OrganOf(OrganKind.Heart);
+            Check(eyes != null && heart != null && plain.body.sight == 1f && plain.body.endurance == 1f && heart.vital,
+                  $"the default creature has eyes and a heart that work as before (sight, endurance ×1)");
+            Check(eyes.upkeep > 0f && heart.upkeep > 0f,
+                  $"organs cost energy (eyes {eyes.upkeep:0.000}, heart {heart.upkeep:0.000} per day) and can be damaged (durability {eyes.durability:0.0}/{heart.durability:0.0})");
             var bigEyes = With(f => f.plan.eyeSize = 0.25f); var blind = With(f => f.plan.eyeSize = 0f); var bigHeart = With(f => f.plan.heartSize = 2f);
             Check(bigEyes.body.sight > 1.2f && bigEyes.body.energyUpkeep > plain.body.energyUpkeep && blind.body.sight < 0.5f,
                   $"bigger eyes see further (×{bigEyes.body.sight:0.00}) for more upkeep; blind sees ×{blind.body.sight:0.00}");
             Check(bigHeart.body.endurance > 1.3f && bigHeart.body.energyUpkeep > plain.body.energyUpkeep,
                   $"a bigger heart keeps it active longer each day (×{bigHeart.body.endurance:0.00}) for more upkeep");
 
-            // 55: mouth types from geometry plus hardness.
-            var beak = With(f => { f.plan.mouthSharpness = 0.9f; f.plan.mouthOpening = 0.3f; });
-            var jaws = With(f => { f.plan.mouthSharpness = 0.9f; f.plan.mouthOpening = 0.9f; });
-            var grinder = With(f => { f.plan.mouthSharpness = 0.05f; f.plan.mouthOpening = 0.9f; });
-            Check(plain.body.foodFactor.All(x => Mathf.Abs(x - 1f) < 1e-5f), $"the default mouth ({plain.body.mouthType}) eats every food as before");
-            Check(grinder.body.mouthType == MouthType.Grinding && grinder.body.foodFactor[(int)FoodKind.Bark] > 1.2f && grinder.body.foodFactor[(int)FoodKind.Meat] < 1f,
-                  $"blunt and wide = grinding: bark ×{grinder.body.foodFactor[(int)FoodKind.Bark]:0.00}, meat ×{grinder.body.foodFactor[(int)FoodKind.Meat]:0.00}");
-            Check(jaws.body.mouthType == MouthType.Tearing && jaws.body.foodFactor[(int)FoodKind.Meat] > 1.5f && jaws.body.foodFactor[(int)FoodKind.Bark] < 1f,
-                  $"sharp and wide = tearing: meat ×{jaws.body.foodFactor[(int)FoodKind.Meat]:0.00}, bark ×{jaws.body.foodFactor[(int)FoodKind.Bark]:0.00}");
-            Check(beak.body.mouthType == MouthType.Piercing && beak.body.foodFactor[(int)FoodKind.Leaves] < 1f,
-                  $"sharp and narrow = piercing: leaves ×{beak.body.foodFactor[(int)FoodKind.Leaves]:0.00}");
+            // 55: no mouth types (Phase 20 step 193): every food is eaten alike; hardness still matters.
+            Check(typeof(CreatureBody).GetField("foodFactor") == null && typeof(CreatureBody).GetField("mouthType") == null, "no mouth types or food factors");
             Check(armoured.body.mouthHardness > plain.body.mouthHardness && armoured.body.BiteRateAgainst(5f) > plain.body.BiteRateAgainst(5f) * 0.9f,
                   $"chitin mouthparts are harder ({plain.body.mouthHardness:0.0} -> {armoured.body.mouthHardness:0.0})");
 
             // 52/53: limbs. A pair of legs (two parts each) pointing down lifts the body and adds mass, upkeep and heat loss.
-            var legged = With(f => f.plan.limbs.Add(new LimbDef { position = 0.5f, angle = -75f, parts = 2, length = 0.3f, thickness = 0.35f, claw = 1.5f }));
+            var legged = With(f => f.plan.limbs.Add(new LimbDef { position = 0.5f, angle = -75f, parts = 2, length = 0.3f, thickness = 0.35f}));
             var lb = legged.body;
             Check(lb.limbParts.Length == 4 && lb.PartCount == plain.body.PartCount + 4 && lb.GaitJoints == plain.body.GaitJoints + 4,
                   $"a pair of two-part legs = 4 limb parts, each a bone and a gait joint ({lb.PartCount} parts)");
@@ -103,8 +94,8 @@ namespace Evolution.EditorTools
                   $"legs weigh {lb.LimbMass:0.0} kg, cost upkeep ({plain.body.energyUpkeep:0.00} -> {lb.energyUpkeep:0.00}/day) and lose heat");
             Check(lb.standHeight > 0.05f && lb.reach > plain.body.reach,
                   $"legs lift the body {lb.standHeight * 100:0} cm and reach higher leaves ({plain.body.reach:0.00} -> {lb.reach:0.00} m)");
-            Check(lb.limbParts.All(x => x.torque > 0f && x.bend > 0f) && lb.limbParts.Count(x => x.tip && x.gripBonus > 1f) == 2,
-                  $"each limb joint has its own muscle torque ({lb.limbParts[0].torque:0.0} N m at the hip) and bend (±{lb.limbParts[0].bend * Mathf.Rad2Deg:0}°); clawed feet grip ×{lb.limbParts[1].gripBonus:0.00}");
+            Check(lb.limbParts.All(x => x.torque > 0f && x.bend > 0f),
+                  $"each limb joint has its own muscle torque ({lb.limbParts[0].torque:0.0} N m at the hip) and bend (±{lb.limbParts[0].bend * Mathf.Rad2Deg:0}°)");
             var legRace = GaitLab.Race(lb, GaitLab.FreshVariants(legged.GaitJoints, new System.Random(3)));
             Check(legRace != null && legRace.winner != null && legRace.winner.segments == lb.PartCount && !float.IsNaN(legRace.winner.raceDistance),
                   $"a legged body runs a gait race with its legs as rigid parts (best {legRace?.winner?.raceDistance:0.00} m in 10 s; " +
@@ -122,30 +113,21 @@ namespace Evolution.EditorTools
             }
             Check(added > 0 && removed > 0 && duplicated > 0, $"mutations add ({added}), remove ({removed}) and duplicate ({duplicated}) limbs (2000 tries); resize and move via per-limb traits");
 
-            // 56: weapons.
-            var horned = With(f => f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, length = 1f, sharpness = 0.8f, angle = 50f }));
-            var clubbed = With(f => f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Spike, position = 0.2f, length = 0.6f, sharpness = 0.1f, angle = 90f, paired = false }));
-            Check(horned.body.weapons.Length == 2 && horned.body.weapons[0].damage == DamageType.Piercing && horned.body.segmentMass[horned.body.segmentMass.Length - 1] > plain.body.segmentMass[plain.body.segmentMass.Length - 1],
-                  $"a pair of sharp horns: piercing, {horned.body.weapons[0].mass * 2:0.00} kg on the head, made of {horned.body.weapons[0].material}");
-            Check(clubbed.body.weapons.Length == 1 && clubbed.body.weapons[0].damage == DamageType.Bludgeoning && clubbed.body.energyUpkeep > plain.body.energyUpkeep,
-                  $"a blunt spike bludgeons, and weapons cost upkeep ({plain.body.energyUpkeep:0.000} -> {clubbed.body.energyUpkeep:0.000})");
-            var hornedChitin = With(f => { f.plan.chitinThickness = 0.08f; f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, length = 1f }); });
-            Check(hornedChitin.body.weapons[0].material == LayerKind.Chitin && hornedChitin.body.weapons[0].hardness > horned.body.weapons[0].hardness,
-                  $"weapons are made of the hardest outer tissue (chitin {hornedChitin.body.weapons[0].hardness:0} vs skin {horned.body.weapons[0].hardness:0})");
+            // 56: weapons. Phase 20 (step 194): spikes, horns and claws are not parts any more.
+            Check(typeof(CreaturePlan).GetField("weapons") == null && typeof(LimbDef).GetField("claw") == null, "no spike, horn or claw parts (a point is hard tissue in a cone, in the exact model)");
 
             // Genome round trip with everything.
             var all = legged.CloneDNA();
-            all.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Spike, position = 0.3f });
             all.plan.eyeSize = 0.2f; all.plan.mouthSharpness = 0.7f; all.plan.heartSize = 1.4f;
             all.Rebuild(); all.UpdateGenome();
             var allBack = all.genome.ToForm();
-            Check(allBack.body.mass == all.body.mass && allBack.body.limbParts.Length == all.body.limbParts.Length && allBack.body.weapons.Length == all.body.weapons.Length
+            Check(allBack.body.mass == all.body.mass && allBack.body.limbParts.Length == all.body.limbParts.Length
                   && allBack.body.sight == all.body.sight && allBack.genome.ToString() == all.genome.ToString(),
-                  $"limbs, weapons, organs and mouth survive genome -> body -> genome ({all.genome.DeltaCount} changed genes)");
+                  $"limbs, organs and mouth survive genome -> body -> genome ({all.genome.DeltaCount} changed genes)");
 
             // 59: random body plans always build a valid body and mesh, and can race.
             var rng = new System.Random(5);
-            int bad = 0, raced = 0, layersSeen = 0, withLimbs = 0, withWeapons = 0, racedLimbs = 0, maxParts = 0; string firstBad = "";
+            int bad = 0, raced = 0, layersSeen = 0, withLimbs = 0, racedLimbs = 0, maxParts = 0; string firstBad = "";
             for (int i = 0; i < 200; i++)
             {
                 var f = plain.CloneDNA();
@@ -155,13 +137,11 @@ namespace Evolution.EditorTools
                 {
                     position = (float)rng.NextDouble(), angle = -90f + 180f * (float)rng.NextDouble(), sweep = -60f + 120f * (float)rng.NextDouble(),
                     paired = rng.NextDouble() < 0.7, parts = 1 + rng.Next(3), length = 0.05f + 0.9f * (float)rng.NextDouble(),
-                    thickness = 0.1f + 0.7f * (float)rng.NextDouble(), taper = 0.2f + 0.8f * (float)rng.NextDouble(), claw = rng.NextDouble() < 0.5 ? 3f * (float)rng.NextDouble() : 0f,
+                    thickness = 0.1f + 0.7f * (float)rng.NextDouble(), taper = 0.2f + 0.8f * (float)rng.NextDouble(),
                 });
-                if (i % 4 == 1) f.plan.weapons.Add(new WeaponDef { kind = (WeaponKind)rng.Next(2), position = (float)rng.NextDouble(), angle = -90f + 180f * (float)rng.NextDouble(), length = 3f * (float)rng.NextDouble(), sharpness = (float)rng.NextDouble() });
                 while (f.plan.limbs.Count > CreaturePlan.MaxLimbs) f.plan.limbs.RemoveAt(0);
                 f.Rebuild();
                 if (f.body.limbParts.Length > 0) withLimbs++;
-                if (f.body.weapons.Length > 0) withWeapons++;
                 maxParts = Mathf.Max(maxParts, f.body.PartCount);
                 string why = Validate(f);
                 Mesh mesh = null;
@@ -187,7 +167,7 @@ namespace Evolution.EditorTools
                 layersSeen = Mathf.Max(layersSeen, f.body.layers.Length);
                 if (why != null) { bad++; if (firstBad == "") firstBad = $" — e.g. {why} ({f.plan.Layers().Count} layers, {f.Joints} joints, {f.body.limbParts.Length} limb parts)"; }
             }
-            Check(bad == 0, $"200 random body plans (up to {layersSeen} layers, {maxParts} rigid parts; {withLimbs} with limbs, {withWeapons} with weapons) all build a valid body, skeleton and mesh ({bad} bad){firstBad}");
+            Check(bad == 0, $"200 random body plans (up to {layersSeen} layers, {maxParts} rigid parts; {withLimbs} with limbs) all build a valid body, skeleton and mesh ({bad} bad){firstBad}");
             Check(raced == 12 && racedLimbs > 0, $"random body plans can run a gait race ({raced}/12, {racedLimbs} of them with limbs)");
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
@@ -213,8 +193,7 @@ namespace Evolution.EditorTools
                 if (lp.parent < 0 || lp.parent >= b.boneZ.Length + System.Array.IndexOf(b.limbParts, lp)) return "limb parent";
                 if (Bad(lp.pivot.x) || Bad(lp.pivot.y) || Bad(lp.pivot.z) || Bad(lp.rotation.w)) return "limb pose";
             }
-            foreach (var w in b.weapons) if (Bad(w.mass) || w.mass < 0f || Bad(w.length)) return "weapon";
-            if (Bad(b.standHeight) || b.standHeight < 0f || Bad(b.sight) || Bad(b.smell) || Bad(b.endurance)) return "organs/stance";
+            if (Bad(b.standHeight) || b.standHeight < 0f || Bad(b.sight) || Bad(b.endurance)) return "organs/stance";
             foreach (var a in b.jointBend) if (Bad(a) || a <= 0f) return "joint bend";
             foreach (var t in b.jointTorque) if (Bad(t) || t <= 0f) return "joint torque";
             if (Bad(b.heatConductance) || b.heatConductance <= 0f) return "heat";

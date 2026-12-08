@@ -36,7 +36,6 @@ namespace Evolution.EditorTools
             var predatorForm = Make(f =>
             {
                 f.plan.length = 2.4f; f.plan.radius = 0.25f; f.plan.mouthSharpness = 0.9f; f.plan.mouthOpening = 0.9f;   // big, tearing jaws
-                f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Horn, length = 1.2f, sharpness = 0.9f });
                 f.gut.SetAbsorption(Organism.Nutrient.Protein, 2f);
             });
             predatorForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = 10f;
@@ -96,19 +95,37 @@ namespace Evolution.EditorTools
             float resistValue = pop.FoodValueOf(resistant, toxicForm, toxicForm.body.mass);
             Check(toxicValue < plainValue * 0.7f && resistValue > toxicValue, $"a poisonous body has less food value (the brain's \"target food value\": {plainValue:0.00} -> {toxicValue:0.00}; {resistValue:0.00} to a poison-resistant gut)");
 
-            var spiky = Make(f => { f.plan.chitinThickness = 0.06f; for (int i = 0; i < 3; i++) f.plan.weapons.Add(new WeaponDef { kind = WeaponKind.Spike, position = 0.2f + 0.3f * i, length = 1.2f, sharpness = 0.9f, angle = 70f }); });
-            float stab = Combat.SpikeRetaliation(spiky.body);
+            // Phase 20 (step 194): points are hard tissue in cones on an exact body (the moving founder with three on its back).
+            var spikyG = Evolution.Body.Founders.Mover();
+            {
+                var hard = Organism.TissueDefaults.Skin().Clone(); hard.name = "Hard tissue"; hard.hardness = 8f; hard.RecalculateDerived();
+                spikyG.tissues.Add(hard);
+                var back = spikyG.sections[0];
+                for (int i = 0; i < 3; i++)
+                {
+                    var at = Vector3.Lerp(back.a, back.b, 0.2f + 0.3f * i) + Vector3.up * back.MaxRadius * 0.9f;
+                    var cone = new Evolution.Body.Section { parent = 0, attach = 0.2f + 0.3f * i, shape = Evolution.Body.SectionShape.Cone, a = at, b = at + Vector3.up * back.MaxRadius * 1.5f, r0 = back.MaxRadius * 0.15f, r1 = 0f, label = Evolution.Body.BodyConvert.Point };
+                    cone.layers.Add(new Evolution.Body.SectionLayer { tissue = spikyG.tissues.Count - 1 });
+                    spikyG.Add(cone);
+                }
+            }
+            var spiky = CreatureForm.FromGraph(spikyG, preyForm.brain); Measure(spiky, makeSeed++);
+            var smooth = CreatureForm.FromGraph(Evolution.Body.Founders.Mover(), preyForm.brain); Measure(smooth, makeSeed++);
+            float stab = Combat.PointRetaliation(spiky);
             var biter = Make(f => { });
             var fight = Combat.Resolve(new Combatant(biter, null, "biter"), new Combatant(spiky, null, "spiky"), new System.Random(2), 60f, true);
             Check(stab > 0f && fight.log.Any(l => l.Contains("points hit back")), $"sharp points on the skin hit back at whoever attacks (for {stab:0} J a hit)");
-            int spikyWins = 0, plainWins = 0;
+            // (The founder mover strikes only once its ability card is measured, so "beating" an attacker is judged by what the attacker suffers and who lives.)
+            int spikyLives = 0, plainLives = 0; float hurtBySpiky = 0f, hurtByPlain = 0f;
             var rng = new System.Random(4);
             for (int i = 0; i < 100; i++)
             {
-                if (Combat.Resolve(new Combatant(biter, null, "p"), new Combatant(spiky, null, "s"), rng, 120f).Winner?.name == "s") spikyWins++;
-                if (Combat.Resolve(new Combatant(biter, null, "p"), new Combatant(preyForm, null, "s"), rng, 120f).Winner?.name == "s") plainWins++;
+                var r1 = Combat.Resolve(new Combatant(biter, null, "p"), new Combatant(spiky, null, "s"), rng, 120f);
+                var r2 = Combat.Resolve(new Combatant(biter, null, "p"), new Combatant(smooth, null, "s"), rng, 120f);
+                if (!r1.b.Dead) spikyLives++; if (!r2.b.Dead) plainLives++;
+                hurtBySpiky += r1.a.damage.Sum(); hurtByPlain += r2.a.damage.Sum();
             }
-            Check(spikyWins > plainWins + 15, $"spines and armour help prey beat an attacker that bites ({spikyWins}/100 vs {plainWins}/100 for plain prey)");
+            Check(hurtBySpiky > hurtByPlain * 1.5f + 1e-3f && spikyLives >= plainLives, $"hard points help a body against an attacker (the attacker takes {hurtBySpiky / 100f:0.00} damage vs {hurtByPlain / 100f:0.00}; the body lives {spikyLives}/100 vs {plainLives}/100)");
 
             // 86: competition over food (a living rooted body that others are eating).
             var land = System.Array.FindIndex(sim.world.blocked, x => !x);

@@ -1,5 +1,7 @@
 # Senses and behaviour (Phase 7)
 
+> **Phase 20 note (2026-12-07):** sight is the only sense. Hearing, smell and touch are gone. A body sees with tissue on its surface that senses light: more of it sees further, and spread over the body it sees wider. Bodies that run into each other meet (that is contact, not a sense). Camouflage is not a gene: a body is harder to see when its outer colour matches the ground. Food and water are found by sight too; in a dark cave, only what a body walks onto.
+
 > **Phase 16 update:** the named states (flee, hunt, fight, rest, mate, wander) and the dispositions are gone. Senses, detection, camouflage and combat odds below still apply; behaviour is now the eight universal activities aimed at any target. See `Activities.md`.
 
 Creatures now notice each other, size each other up, and flee, stand their ground, hunt, rest or herd. Hunts don't end in attacks yet: that is Phase 8 (setting **Creature Attacks**, off for now).

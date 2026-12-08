@@ -898,7 +898,7 @@ namespace Evolution.Body.Trials
             return 0.5f * TrialEnv.AirDensity * 400f * 1.2f * area;
         }
 
-        /// <summary>Sections that can strike: the mouth, every cone (spike, horn, claw), and the free tips of jointed chains.</summary>
+        /// <summary>Sections that can strike: the surface that takes things in, every cone (a point of tissue), and the free tips of jointed chains.</summary>
         List<int> AttackSources()
         {
             var g = _t.graph;
@@ -941,8 +941,7 @@ namespace Evolution.Body.Trials
             string name;
             if (si == _t.mouthSection)
             {
-                var m = g.Feature(FeatureKind.Mouth);
-                sharp = m != null ? m.value : 0.3f;
+                sharp = 0.3f;   // (mouth types are gone, Phase 20: the shape of the part decides; a surface is a large point)
                 foreach (var l in s.layers) if (g.tissues[l.tissue].type == TissueType.Gut) hardness = Mathf.Max(hardness, g.tissues[l.tissue].hardness);
                 type = DamageTypes.ForPoint(sharp);
                 name = $"attack (section {si})";
@@ -1011,30 +1010,23 @@ namespace Evolution.Body.Trials
             Card.crushMass = crush == float.MaxValue ? 0f : crush;
             if (_t.rooted) Card.safeFall = 0f;
 
-            // 154: senses.
-            var eyes = g.Feature(FeatureKind.Eyes);
-            var nose = g.Feature(FeatureKind.Nose);
-            const float SightBase = 12f, SmellBase = 8f, HearBase = 12f, DefaultEye = 0.018f, DefaultNose = 0.015f;
-            float sound = 0f, vib = 0f, touch = 0f, area = 0f;
-            foreach (var s in g.sections)
+            // 154: senses. Phase 20 (step 192): sight only, from tissue that senses light on the surface. More of it sees further; it
+            // sees widest when that tissue is spread over the body rather than on one section.
+            const float SightBase = 12f;
+            if (st.sightArea > 0f)
             {
-                BodyMeasure.Shell(s, s.Length, 0f, 1f, out _, out float a);
-                var o = g.Outer(s);
-                sound += o.GetSense(Organism.Sense.Sound) * a; vib += o.GetSense(Organism.Sense.Vibration) * a; touch += o.GetSense(Organism.Sense.Touch) * a; area += a;
-            }
-            if (area > 0f) { sound /= area; vib /= area; touch /= area; }
-            if (eyes != null && eyes.size > 0f)
-            {
-                float side = Mathf.Clamp01(eyes.value);
-                float effect = Mathf.Min(3f, 0.3f + 0.7f * Mathf.Sqrt(eyes.size / DefaultEye));
+                float effect = Mathf.Min(3f, 0.3f + 0.7f * Mathf.Sqrt(st.sightArea / BodyConvert.FounderSight));
                 float horizon = Card.eyeHeight > 0f ? Mathf.Clamp(Mathf.Sqrt(Card.eyeHeight / 0.3f), 0.5f, 2f) : 1f;
-                Card.senses.Add(new SenseAbility { sense = Organism.Sense.Light, range = SightBase * effect * (1.25f - 0.5f * side) * horizon, fieldOfView = 100f + 230f * side, scanSpeed = _scan });
+                float spreadShare = 0f;   // how much of the seeing surface is off its main section
+                if (st.sightSection >= 0)
+                {
+                    float main = 0f; var ms = g.sections[st.sightSection];
+                    BodyMeasure.Shell(ms, ms.Length, 0f, 1f, out _, out float ma);
+                    main = ma * g.Outer(ms).GetSense(Organism.Sense.Light);
+                    spreadShare = Mathf.Clamp01(1f - main / st.sightArea);
+                }
+                Card.senses.Add(new SenseAbility { sense = Organism.Sense.Light, range = SightBase * effect * (1.25f - 0.5f * spreadShare) * horizon, fieldOfView = 100f + 230f * spreadShare, scanSpeed = _scan });
             }
-            if (nose != null && nose.size > 0f)
-                Card.senses.Add(new SenseAbility { sense = Organism.Sense.Smell, range = SmellBase * 0.5f * Mathf.Min(3f, 0.3f + 0.7f * Mathf.Sqrt(nose.size / DefaultNose)), fieldOfView = 360f, scanSpeed = _scan });
-            float hear = HearBase * (sound + 0.5f * vib + 0.2f * touch);
-            if (hear > 0f) Card.senses.Add(new SenseAbility { sense = Organism.Sense.Sound, range = hear, fieldOfView = 360f, scanSpeed = _scan });
-            Card.senses.Add(new SenseAbility { sense = Organism.Sense.Touch, range = 0.5f * _t.size + 0.3f * touch, fieldOfView = 360f, scanSpeed = _scan });
 
             // 155: a body slam from running, and a bite for a mouth that can't move (it eats what comes to it).
             if (Card.run > 0f)

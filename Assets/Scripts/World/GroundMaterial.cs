@@ -41,8 +41,18 @@ namespace Evolution.World
         [Header("Identity")]
         public GroundType type = GroundType.Granite;
         public GroundKind kind = GroundKind.Bedrock;
-        [Tooltip("Colour on the world map.")]
-        public Color color = Color.gray;
+        /// <summary>Colour on the world map, from its properties (Phase 20 step 195: <see cref="PropertyColour"/>; never set by hand).</summary>
+        public Color color => ColourOf(hardness, content, kind, porosity, retention, density);
+
+        /// <summary>The ground's colour rule: its water content is what it holds (pore space × how well it keeps water; water and ice
+        /// are all water).</summary>
+        public static Color ColourOf(float hardness, List<NutrientContent> content, GroundKind kind, float porosity, float retention, float density)
+        {
+            float g = 0f;
+            if (content != null) foreach (var c in content) if (c.nutrient != Nutrient.Water) g += c.gramsPerKg;
+            float water = kind == GroundKind.Water || kind == GroundKind.Ice ? 1f : Mathf.Clamp01(porosity * retention);
+            return PropertyColour.Of(hardness, g, water, density);
+        }
         [Tooltip("Name of a cell type made in the World Editor (empty: a built-in type, named after its type).")]
         public string displayName = "";
         /// <summary>The name to show and to match by: the designed name, or the type.</summary>

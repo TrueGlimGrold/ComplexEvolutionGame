@@ -133,7 +133,7 @@ namespace Evolution.Creatures.Trials
                 {
                     Add(lp.parent); Add(lp.pivot.x); Add(lp.pivot.y); Add(lp.pivot.z);
                     Add(lp.rotation.x); Add(lp.rotation.y); Add(lp.rotation.z); Add(lp.rotation.w);
-                    Add(lp.length); Add(lp.radiusBase); Add(lp.radiusTip); Add(lp.mass); Add(lp.bend); Add(lp.torque * 0.001f); Add(lp.gripBonus); Add(lp.claw);
+                    Add(lp.length); Add(lp.radiusBase); Add(lp.radiusTip); Add(lp.mass); Add(lp.bend); Add(lp.torque * 0.001f);
                 }
             }
             return h;

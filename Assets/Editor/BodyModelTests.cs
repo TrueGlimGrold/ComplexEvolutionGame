@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using Evolution.Body;
 using Evolution.Creatures;
@@ -65,9 +66,12 @@ namespace Evolution.EditorTools
                 Check(wg.Buildable, $"default creature converts to a buildable graph ({wg.sections.Count} sections, {wg.JointCount} joints) {wg.Problem()}");
                 var ws = BodyMeasure.Measure(wg);
                 var wb = worm.body;
-                Check(Near(ws.mass, wb.mass), "worm mass " + Pct(ws.mass, wb.mass));
+                // Phase 20: a graph has no organs (eyes, heart and brain are not tissue), so it is compared with the body less its organs.
+                float OrganMass(CreatureBody b) => b.organs.Sum(o => o.mass);
+                float OrganUpkeep(CreatureBody b) => b.organs.Sum(o => o.upkeep);
+                Check(Near(ws.mass, wb.mass - OrganMass(wb)), "worm mass (less organs) " + Pct(ws.mass, wb.mass - OrganMass(wb)));
                 Check(Near(ws.cost, wb.cost), "worm cost " + Pct(ws.cost, wb.cost));
-                Check(Near(ws.energyUpkeep, wb.energyUpkeep), "worm energy upkeep " + Pct(ws.energyUpkeep, wb.energyUpkeep));
+                Check(Near(ws.energyUpkeep, wb.energyUpkeep - OrganUpkeep(wb)), "worm energy upkeep (less organs) " + Pct(ws.energyUpkeep, wb.energyUpkeep - OrganUpkeep(wb)));
                 Check(Near(ws.lifespanDays, wb.lifespanDays), "worm tissue lifespan " + Pct(ws.lifespanDays, wb.lifespanDays));
                 Check(ws.jointCount == wb.jointBend.Length, $"worm joints {ws.jointCount} vs {wb.jointBend.Length}");
                 float minBend = float.MaxValue; foreach (var b in ws.jointBend) if (b > 0f) minBend = Mathf.Min(minBend, b);
@@ -82,18 +86,17 @@ namespace Evolution.EditorTools
                 Check(mv.Viable, $"the moving founder pays for itself (balance {mv.Balance:0.00})");
                 var wback = BodyConvert.ToCreature(wg);
                 Check(Near(wback.body.mass, wb.mass) && Near(wback.body.energyUpkeep, wb.energyUpkeep),
-                      $"creature -> graph -> creature: mass {Pct(wback.body.mass, wb.mass)}, upkeep {Pct(wback.body.energyUpkeep, wb.energyUpkeep)}");
+                      $"creature -> graph -> creature: mass {Pct(wback.body.mass, wb.mass)}, upkeep {Pct(wback.body.energyUpkeep, wb.energyUpkeep)} mouth {wback.plan.mouthOpening:0.00}/{worm.plan.mouthOpening:0.00} eyes {wback.plan.eyeSize:0.000}/{worm.plan.eyeSize:0.000} layers {string.Join(" ", wback.body.layers.Select(l => l.kind + ":" + l.stats.mass.ToString("0.0")))} vs {string.Join(" ", wb.layers.Select(l => l.kind + ":" + l.stats.mass.ToString("0.0")))} heart {wback.plan.heartSize:0.00}/{worm.plan.heartSize:0.00} organs {OrganMass(wback.body):0.00}/{OrganMass(wb):0.00} kg gut {wback.plan.gutFraction:0.000}/{worm.plan.gutFraction:0.000} L {wback.plan.length:0.000}/{worm.plan.length:0.000} R {wback.plan.radius:0.0000}/{worm.plan.radius:0.0000}");
 
-                // A creature with limbs, bone and weapons converts too.
+                // A creature with limbs and bone converts too.
                 var rich = worm.plan.Clone();
                 rich.boneThickness = 0.08f; rich.fatThickness = 0.05f;
-                rich.limbs = new List<LimbDef> { new LimbDef { position = 0.3f, claw = 1f }, new LimbDef { position = 0.7f } };
-                rich.weapons = new List<WeaponDef> { new WeaponDef { position = 0.6f } };
+                rich.limbs = new List<LimbDef> { new LimbDef { position = 0.3f }, new LimbDef { position = 0.7f } };
                 var richForm = CreatureForm.Create(rich, worm.gut, worm.muscle, worm.skin, worm.brain, false);
                 var rg = BodyConvert.FromCreature(richForm);
                 var rs = BodyMeasure.Measure(rg);
-                Check(rg.Buildable && Near(rs.mass, richForm.body.mass) && Near(rs.energyUpkeep, richForm.body.energyUpkeep),
-                      $"a boned, legged, spiked creature: mass {Pct(rs.mass, richForm.body.mass)}, upkeep {Pct(rs.energyUpkeep, richForm.body.energyUpkeep)} {rg.Problem()}");
+                Check(rg.Buildable && Near(rs.mass, richForm.body.mass - OrganMass(richForm.body)) && Near(rs.energyUpkeep, richForm.body.energyUpkeep - OrganUpkeep(richForm.body)),
+                      $"a boned, legged creature (less organs): mass {Pct(rs.mass, richForm.body.mass - OrganMass(richForm.body))}, upkeep {Pct(rs.energyUpkeep, richForm.body.energyUpkeep - OrganUpkeep(richForm.body))} {rg.Problem()}");
 
                 // ---- Step 139: growth by section ----
                 var baby = tree.AtStage(0, 0.5f);

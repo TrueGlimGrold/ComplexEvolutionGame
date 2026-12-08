@@ -1,5 +1,7 @@
 # Creature body plans (Phase 5)
 
+> **Phase 20 note (2026-12-07):** spikes, horns and claws are not parts any more (a point is hard tissue in a cone shape, in the exact body model). The nose and smell are gone. There are no mouth types or food factors: every food is eaten alike. Camouflage is not a gene. This page describes the old-style body, which exact bodies still build for some of their numbers.
+
 ## Layers
 
 A creature is a tube of concentric layers, from the inside out:

@@ -182,12 +182,12 @@ namespace Evolution.Creatures
             {
                 if (o.mass <= 1e-6f) continue;
                 var part = new HitPart { name = o.kind.ToString().ToLowerInvariant(), kind = HitPartKind.Organ, index = (int)o.kind, hp = Durability.Hp(o.mass), vital = o.vital };
-                if (o.kind == OrganKind.Eyes || o.kind == OrganKind.Nose)
+                if (o.kind == OrganKind.Eyes)
                 {
-                    float rr = (o.kind == OrganKind.Eyes ? plan.eyeSize : plan.noseSize) * R;
+                    float rr = plan.eyeSize * R;
                     part.layers = new LayerHit[0];
                     list.Add(part);
-                    area.Add(Mathf.PI * rr * rr * (o.kind == OrganKind.Eyes ? 2f : 1f));
+                    area.Add(Mathf.PI * rr * rr * 2f);
                 }
                 else
                 {
@@ -259,18 +259,17 @@ namespace Evolution.Creatures
 
         public struct Effects
         {
-            public float sight, smell, speed, bite;
-            public static readonly Effects None = new Effects { sight = 1f, smell = 1f, speed = 1f, bite = 1f };
+            public float sight, speed, bite;
+            public static readonly Effects None = new Effects { sight = 1f, speed = 1f, bite = 1f };
         }
 
-        /// <summary>Multipliers on sight range, smell range, speed and bite rate from the damage.</summary>
+        /// <summary>Multipliers on sight range, speed and bite rate from the damage.</summary>
         public static Effects Of(CreatureBody b, DamageProfile p, float[] dmg)
         {
             if (dmg == null) return Effects.None;
             var e = Effects.None;
-            int eyes = p.Find(HitPartKind.Organ, (int)OrganKind.Eyes), nose = p.Find(HitPartKind.Organ, (int)OrganKind.Nose);
+            int eyes = p.Find(HitPartKind.Organ, (int)OrganKind.Eyes);
             if (eyes >= 0 && b.sight > 0f) e.sight = Mathf.Lerp(0.3f, b.sight, Health(p, dmg, eyes)) / b.sight;
-            if (nose >= 0 && b.smell > 0f) e.smell = Mathf.Lerp(0.3f, b.smell, Health(p, dmg, nose)) / b.smell;
             // Body: crawling suffers with the share of the body's hit points lost; legs more so.
             float segLost = 0f, segHp = 0f, limbLost = 0f, limbHp = 0f;
             for (int i = 0; i < p.parts.Length; i++)
@@ -370,13 +369,13 @@ namespace Evolution.Creatures
                 var (att, def, atk) = aFirst ? (a, b, aa) : (b, a, ab);
                 // A wounded attacker hits weaker.
                 var fx = Wounds.Of(att.form.body, att.form.damage, att.damage);
-                float dmg = atk.damagePerHit * att.strength * (atk.source == AttackSource.Mouth ? fx.bite : 0.4f + 0.6f * fx.speed);
+                float dmg = atk.damagePerHit * att.strength * (atk.source == AttackSource.Intake ? fx.bite : 0.4f + 0.6f * fx.speed);
                 string what = Hit(def, dmg, atk.type, rng);
                 att.hitsLanded++;
-                // Biting or clawing a spiny creature hurts: its points hit back (prey defence, roadmap step 85).
-                if (!att.Dead && !def.Dead && (atk.source == AttackSource.Mouth || atk.source == AttackSource.Claw))
+                // Striking a body with hard points hurts: its points hit back (roadmap step 85; Phase 20: points are hard cones of tissue).
+                if (!att.Dead && !def.Dead)
                 {
-                    float spikes = SpikeRetaliation(def.form.body) * def.strength;
+                    float spikes = PointRetaliation(def.form) * def.strength;
                     if (spikes > 0f) what += $"; its points hit back ({spikes:0.0} J): " + Hit(att, spikes, DamageType.Piercing, rng);
                 }
                 if (log) res.log.Add($"{t:0.0} s: {att.name} {atk.name} ({atk.type.ToString().ToLower()}, {dmg:0.0} J): {what}");
@@ -385,12 +384,24 @@ namespace Evolution.Creatures
             return res;
         }
 
-        /// <summary>Joules of piercing damage a creature's spikes deal back to whoever bites or claws it (longer, harder, sharper spikes hurt more).</summary>
-        public static float SpikeRetaliation(CreatureBody b)
+        /// <summary>
+        /// Joules of piercing damage a body's points deal back to whoever strikes it: every cone of its exact body that sticks out
+        /// (not a jointed limb part), longer against its parent's thickness and harder hurting more. Old-style bodies have none.
+        /// </summary>
+        public static float PointRetaliation(CreatureForm f)
         {
+            var g = f?.graph;
+            if (g == null) return 0f;
             float d = 0f;
-            foreach (var w in b.weapons)
-                if (w.def.kind == WeaponKind.Spike) d += 2f * (w.length / Mathf.Max(0.01f, b.plan.radius)) * (w.hardness / 5f) * (0.5f + w.sharpness);
+            for (int i = 0; i < g.sections.Count; i++)
+            {
+                var s = g.sections[i];
+                if (s.shape != Body.SectionShape.Cone || s.parent < 0 || s.layers.Count == 0) continue;
+                if (s.joint != null && s.joint.kind != Body.JointKind.Fused) continue;   // a jointed part is a limb, not a point
+                float thick = Mathf.Max(0.01f, g.sections[s.parent].MaxRadius);
+                float hard = g.Outer(s).hardness;
+                d += 2f * (s.Length / thick) * (hard / 5f) * 1.3f;
+            }
             return d;
         }
 

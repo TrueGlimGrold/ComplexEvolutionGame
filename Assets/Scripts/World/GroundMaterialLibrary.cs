@@ -105,11 +105,10 @@ namespace Evolution.World
         }
 
         static void Phys(GroundMaterial m, float density, float hardness, float porosity, float permeability,
-                         float weathering, float retention, string hex)
+                         float weathering, float retention, string hex)   // (hex: the old hand-picked colour, no longer used)
         {
             m.density = density; m.hardness = hardness; m.porosity = porosity; m.permeability = permeability;
             m.weatheringRate = weathering; m.retention = retention;
-            ColorUtility.TryParseHtmlString("#" + hex, out m.color);
         }
 
         static void Chem(GroundMaterial m, params float[] gPerKg)

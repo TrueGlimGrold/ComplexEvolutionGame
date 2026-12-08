@@ -111,7 +111,7 @@ namespace Evolution.Sim
             var s = f.senses;
             if (s == null) GUILayout.Label("Not worked out yet.", _small);
             else GUILayout.Label($"Sight {s.sightRange:0.#} m over {s.fieldOfView:0}°" + (s.measured ? $" (eyes up to {s.lookEyeHeight * 100f:0} cm: ×{s.horizon:0.00})" : " (estimate)") +
-                                 $", hearing {s.hearingRange:0.#} m, smell {s.smellRange:0.#} m, touch {s.touchRange:0.#} m.", _small);
+                                 ".", _small);
         }
 
         void CreatureFamilyTab(Creature c, EvolutionSim sim)
@@ -183,9 +183,8 @@ namespace Evolution.Sim
         /// <summary>"; dark green skin, matches the ground 80% (seen at ×0.55 the distance)".</summary>
         public static string SkinNote(Creatures.Creature c, Creatures.CreaturePopulation pop)
         {
-            var p = c.form.plan;
-            string name = ColourName(p.skinHue, p.skinShade);
-            if (p.camouflage <= 0f) return $"; {name} skin";
+            Color.RGBToHSV(c.form.OuterColour, out float hh, out _, out float vv);
+            string name = ColourName(hh, vv);
             return $"; {name} skin, matching the ground {pop.SkinMatch(c) * 100f:0}% (seen at ×{pop.Hidden(c):0.00} the distance)";
         }
 

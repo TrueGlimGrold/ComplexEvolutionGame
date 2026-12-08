@@ -567,7 +567,7 @@ namespace Evolution.WorldEditing
                 GUILayout.BeginHorizontal();
                 var prev = GUI.color;
                 var custom = _s.CustomType(name);
-                GUI.color = custom != null ? custom.color : (Enum.TryParse(name, out GroundType gt) ? GroundColor(gt) : Color.white);
+                GUI.color = custom != null ? custom.Colour : (Enum.TryParse(name, out GroundType gt) ? GroundColor(gt) : Color.white);
                 GUILayout.Label("■", GUILayout.Width(16));
                 GUI.color = prev;
                 if (GUILayout.Button(name + (custom != null ? "  (designed)" : ""))) PickedMaterial(name);
@@ -669,8 +669,7 @@ namespace Evolution.WorldEditing
             GUILayout.EndHorizontal();
             GUILayout.Label($"Kind: {t.Kind} (rock, loose deposit, water or ice decide where it can be painted).", _small);
 
-            float r = Slider("Colour R", t.color.r, 0f, 1f, "0.00"), g = Slider("Colour G", t.color.g, 0f, 1f, "0.00"), b = Slider("Colour B", t.color.b, 0f, 1f, "0.00");
-            if (r != t.color.r || g != t.color.g || b != t.color.b) { t.color = new Color(r, g, b); changed = true; }
+            GUILayout.Label(Organism.PropertyColour.Legend, _small);
             changed |= LogField(ref t.hardness, "Hardness (clay = 1)", 0.01f, CellTypeLibrary.MaxHardness);
             GUILayout.Label($"   {CellTypeLibrary.HardnessWord(t.hardness)}: {t.hardness:0.##} × clay (granite is 6.5, the most is 1000 — diamond against clay).", _small);
             changed |= Field(ref t.density, "Density (kg/m³)", 1f, 6000f, "0");

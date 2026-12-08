@@ -8,13 +8,13 @@ namespace Evolution.Body
 {
     /// <summary>
     /// Converts the older creature body model to a section graph and back (roadmap step 141): a creature's body becomes a
-    /// run of tube sections (split at its joints), plus limb parts, claws, weapons and organs. (The tree model and its
+    /// run of tube sections (split at its joints), plus limb parts and organs. (The tree model and its
     /// conversion went with the tree engine in Phase 19.)
     /// </summary>
     public static class BodyConvert
     {
         public const string Trunk = "trunk", Branch = "branch", Twig = "twig", Root = "root", Leaves = "leaves",
-                            Segment = "body", Limb = "limb", Claw = "claw", Weapon = "weapon";
+                            Segment = "body", Limb = "limb", Point = "point";
 
         public static BodyGraph DefaultCreature() => FromCreature(CreatureForm.CreateDefault());
 
@@ -99,8 +99,6 @@ namespace Evolution.Body
 
             // Limbs: frustums of the limb layers; a hinge or ball joint at each part's base.
             var limbIndex = new int[built.limbParts.Length];
-            int hard = tissue[(int)(byKind[(int)LayerKind.Chitin] != null && tissue[(int)LayerKind.Chitin] >= 0 ? LayerKind.Chitin
-                                   : tissue[(int)LayerKind.Bone] >= 0 ? LayerKind.Bone : LayerKind.Skin)];
             int segCount = jz.Count + 1;
             var f = new float[CreaturePlan.KindCount];
             for (int i = 0; i < built.limbParts.Length; i++)
@@ -126,40 +124,12 @@ namespace Evolution.Body
                 }
                 s.layers[s.layers.Count - 1].outer = 1f;
                 limbIndex[i] = g.Add(s);
-                if (lp.claw > 0f)
-                {
-                    var c = new Section
-                    {
-                        parent = limbIndex[i], attach = 1f, shape = SectionShape.Cone, a = lp.TipPoint,
-                        b = lp.TipPoint + lp.rotation * Vector3.forward * lp.claw, r0 = lp.radiusTip * 0.5f, r1 = 0f, label = Claw,
-                    };
-                    c.layers.Add(new SectionLayer { tissue = hard });
-                    g.Add(c);
-                }
             }
 
-            // Weapons: cones of the hard tissue.
-            foreach (var w in built.weapons)
-            {
-                var s = new Section
-                {
-                    parent = SliceAt(w.pivot.z), attach = 0.5f, shape = SectionShape.Cone, a = w.pivot, b = w.pivot + w.direction * w.length,
-                    r0 = w.baseRadius, r1 = 0f, label = Weapon,
-                };
-                s.layers.Add(new SectionLayer { tissue = tissue[(int)w.material] });
-                g.Add(s);
-            }
 
-            // Organs and chemistry.
-            int middle = SliceAt(0.5f * L);
-            g.features.Add(new BodyFeature { kind = FeatureKind.Mouth, section = head, size = p.mouthOpening, value = p.mouthSharpness });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Eyes, section = head, size = p.eyeSize * R, value = p.eyeAngle });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Nose, section = head, size = p.noseSize * R });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Heart, section = middle, size = p.heartSize });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Brain, section = head, size = 0.004f });
-            int skinT = tissue[(int)LayerKind.Skin];
-            if (p.camouflage > 0f) g.features.Add(new BodyFeature { kind = FeatureKind.Camouflage, section = head, value = p.camouflage, tissue = skinT });
-            if (p.toxin > 0f) g.features.Add(new BodyFeature { kind = FeatureKind.Toxin, section = head, value = p.toxin, size = 0.01f, tissue = skinT });
+            // Phase 20 (step 191): no organs. The head's outer tissue takes things in where the mouth was, and sees if it had eyes.
+            if (p.mouthOpening > 0f) BodyGenome.ConvertOldFeature(g, OldFeature.Mouth, head);
+            if (p.eyeSize > 0f) BodyGenome.ConvertOldFeature(g, OldFeature.Eyes, head);
             // A moving body stands on the ground: legs that hang below it in the rest pose are lifted out (Phase 19: a body is rooted only
             // when its soil-taking tissue is in the ground, and an old creature never was).
             float low = 0f;
@@ -191,6 +161,20 @@ namespace Evolution.Body
         /// joints), layer fractions come from its middle section, tissues by type (the pulling tissue is the muscle, the
         /// outermost is the skin), mouth and organs from features, and each chain of limb-like branches a limb. Lossy.
         /// </summary>
+        /// <summary>The moving founder's intake and sight surfaces, and the mouth opening and eye size they stand for (the old default
+        /// creature's), so the founder sees and eats as it did with organs (Phase 20).</summary>
+        static float _refIntake = -1f, _refSight;
+        /// <summary>The moving founder's seeing surface (m² × light sense): the yardstick for sight.</summary>
+        public static float FounderSight => RefSight;
+        const float MouthRef = 0.6f, EyeRef = 0.12f;
+        static float RefSight { get { Refs(); return _refSight; } }
+        static void Refs()
+        {
+            if (_refIntake > 0f) return;
+            var m = BodyMeasure.Measure(Founders.Mover());
+            _refIntake = Mathf.Max(1e-6f, m.intakeArea); _refSight = Mathf.Max(1e-6f, m.sightArea);
+        }
+
         public static CreatureForm ToCreature(BodyGraph g, CreatureBrain brain = null)
         {
             var baseForm = CreatureForm.CreateDefault();
@@ -250,17 +234,15 @@ namespace Evolution.Body
             if (chitin == null) p.chitinThickness = 0f;
             gut ??= baseForm.gut; muscle ??= baseForm.muscle; skin ??= baseForm.skin;
 
-            var mouth = g.Feature(FeatureKind.Mouth);
-            if (mouth != null) { p.mouthOpening = Mathf.Clamp(mouth.size, 0.2f, 1f); p.mouthSharpness = Mathf.Clamp01(mouth.value); }
-            var eyes = g.Feature(FeatureKind.Eyes);
-            p.eyeSize = eyes != null ? Mathf.Clamp(eyes.size / p.radius, 0f, 0.4f) : 0f;
-            if (eyes != null) p.eyeAngle = Mathf.Clamp01(eyes.value);
-            var nose = g.Feature(FeatureKind.Nose);
-            p.noseSize = nose != null ? Mathf.Clamp(nose.size / p.radius, 0f, 0.4f) : 0f;
-            var heart = g.Feature(FeatureKind.Heart);
-            if (heart != null) p.heartSize = Mathf.Clamp(heart.size, 0.2f, 4f);
-            p.camouflage = g.FeatureValue(FeatureKind.Camouflage);
-            p.toxin = Mathf.Clamp01(g.FeatureValue(FeatureKind.Toxin));
+            // Phase 20 (steps 192-193): the mouth and eyes come from tissues: the surface that takes things in, and the surface that sees.
+            // Each is scaled against its own section fully covered (at an old mouth's intake, or full sight), so a body converted from an
+            // old one keeps the opening and eyes it had as organs.
+            var st = BodyMeasure.Measure(g);
+            float Full(int si) { if (si < 0) return 1e-6f; var s = g.sections[si]; BodyMeasure.Shell(s, s.Length, 0f, 1f, out _, out float a); return Mathf.Max(1e-6f, a); }
+            p.mouthOpening = st.canEat ? Mathf.Clamp(MouthRef * Mathf.Sqrt(st.intakeArea / (Full(st.intakeSection) * BodyGenome.OldMouthIntake)), 0.2f, 1f) : p.mouthOpening;
+            p.mouthSharpness = Mouth.DefaultSharpness;   // mouth types are gone (step 193)
+            p.eyeSize = st.sightArea > 0f ? Mathf.Clamp(EyeRef * Mathf.Sqrt(st.sightArea / Full(st.sightSection)), 0f, 0.4f) : 0f;
+            p.toxin = 0f;
 
             // Limbs: chains of tubes branching off the spine.
             p.limbs = new List<LimbDef>();
@@ -287,8 +269,6 @@ namespace Evolution.Body
                     if (nx < 0) break;
                     parts++; len += g.sections[nx].Length; tipR = g.sections[nx].r1; cur = nx;
                 }
-                float claw = 0f;
-                foreach (int c in g.Children(cur)) if (g.sections[c].shape == SectionShape.Cone) claw = g.sections[c].Length / Mathf.Max(1e-4f, tipR);
                 var dir = s.Direction;
                 float zAlong = Mathf.Clamp(s.a.z / p.length, 0.05f, 0.95f);
                 float ra = Mathf.Max(1e-4f, p.radius * p.Profile(zAlong));
@@ -302,23 +282,9 @@ namespace Evolution.Body
                     thickness = Mathf.Clamp(s.r0 / ra, 0.1f, 0.8f),
                     taper = Mathf.Clamp(tipR / Mathf.Max(1e-4f, s.r0), 0.2f, 1f),
                     maxBend = s.joint.IsJoint ? Mathf.Clamp(s.joint.maxBend, 10f, 150f) : 60f,
-                    claw = Mathf.Clamp(claw, 0f, 4f),
                 });
             }
-            // Weapons: cones on the spine.
-            p.weapons = new List<WeaponDef>();
-            for (int i = 0; i < g.sections.Count && p.weapons.Count < CreaturePlan.MaxWeapons; i++)
-            {
-                var s = g.sections[i];
-                if (s.shape != SectionShape.Cone || !onSpine.Contains(s.parent) || s.a.x < -1e-4f) continue;
-                var dir = s.Direction;
-                p.weapons.Add(new WeaponDef
-                {
-                    kind = WeaponKind.Spike, position = Mathf.Clamp(s.a.z / p.length, 0.05f, 0.95f),
-                    angle = Mathf.Clamp(Mathf.Atan2(dir.y, Mathf.Max(1e-4f, Mathf.Abs(dir.x))) * Mathf.Rad2Deg, -90f, 90f),
-                    paired = Mathf.Abs(s.a.x) > 1e-4f, length = Mathf.Clamp(s.Length / p.radius, 0.05f, 3f), sharpness = 0.6f,
-                });
-            }
+            // (Cones are not turned into spikes or horns: Phase 20 step 194. An exact body's points strike through its ability card.)
             return CreatureForm.Create(p, gut, muscle, skin, brain ?? baseForm.brain, false, bone, cartilage, fat, chitin);
         }
     }

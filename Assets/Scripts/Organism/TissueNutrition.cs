@@ -12,7 +12,9 @@ namespace Evolution.Organism
         Density, Hardness, Toughness, SurfaceArea, Mass, Absorption, Neutralization, Elasticity,
         TensileStrength, Sensory, Lifespan, Grip, Regeneration, ChemicalResistance, ThermalConductivity,
         // Phase 14 (step 135). All start at 0, which costs nothing, so older tissues are unchanged.
-        Insulation, Buoyancy, Slickness, ElasticStorage, Contractility
+        Insulation, Buoyancy, Slickness, ElasticStorage, Contractility,
+        // Phase 20 (step 193): taking in what the tissue touches.
+        Intake
     }
 
     /// <summary>
@@ -72,6 +74,7 @@ namespace Evolution.Organism
             TissueTrait.Slickness => Nutrient.Water,                                    // slime and wet, waxy surfaces
             TissueTrait.ElasticStorage => plant ? Nutrient.Nitrogen : Nutrient.Protein, // springy proteins (like resilin) store energy
             TissueTrait.Contractility => plant ? Nutrient.Nitrogen : Nutrient.Protein,  // the proteins that pull (like actin and myosin)
+            TissueTrait.Intake => Nutrient.Potassium,                                   // potassium pumps drive what is taken in
             _ => Nutrient.Sunlight,
         };
 

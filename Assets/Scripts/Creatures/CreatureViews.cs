@@ -69,14 +69,11 @@ namespace Evolution.Creatures
         }
 
         /// <summary>
-        /// A form's skin colour (roadmap step 122): the colour its skin genes make (hue and shade), with a little of its skin
-        /// tissue's own colour, so a chitin or fatty skin still looks a touch different.
+        /// A form's colour (roadmap step 122; Phase 20 step 195): its outer colour (<see cref="CreatureForm.OuterColour"/>).
         /// </summary>
         public static Color FormColor(CreatureForm f)
         {
-            var mat = TissueLook.For(f.skin);
-            Color tissue = mat != null && mat.HasProperty("_Color") ? mat.GetColor("_Color") : Color.white;
-            var c = Color.Lerp(f.body.plan.SkinColor, tissue, 0.15f);
+            var c = f.OuterColour;
             c.a = 1f;
             return c;
         }
@@ -297,7 +294,7 @@ namespace Evolution.Creatures
         public static Attack Bite(CreatureForm f)
         {
             if (f.attacks == null) return null;
-            foreach (var a in f.attacks.attacks) if (a.source == AttackSource.Mouth) return a;
+            foreach (var a in f.attacks.attacks) if (a.source == AttackSource.Intake) return a;
             return null;
         }
 

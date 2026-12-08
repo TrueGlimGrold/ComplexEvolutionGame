@@ -416,7 +416,7 @@ namespace Evolution.Sim
         {
             var sb = new StringBuilder($"Form {f.name}");
             if (f.plan.toxin > 0f) sb.Append($". Poisonous to eat ({f.plan.toxin * 100f:0}%)");
-            float spikes = Creatures.Combat.SpikeRetaliation(f.body);
+            float spikes = Creatures.Combat.PointRetaliation(f);
             if (spikes > 0f) sb.Append($". Its points hit back for {spikes:0} J against whoever attacks or eats it");
             return sb.ToString();
         }
@@ -429,7 +429,7 @@ namespace Evolution.Sim
             var br = f.brain;
             var sb = new StringBuilder();
             sb.Append($"<b>{StateTag(c).Item1}</b>. Senses: sight {s.sightRange:0.#} m over {s.fieldOfView:0}°" + (s.measured ? $" (lifts its eyes to {s.lookEyeHeight * 100f:0} cm: ×{s.horizon:0.00})" : "") +
-                      $", hearing {s.hearingRange:0.#} m, smell {s.smellRange:0.#} m, touch {s.touchRange:0.#} m" + (f.plan.camouflage > 0f ? $"; camouflage {f.plan.camouflage * 100f:0}%" : "") + SkinNote(c, pop) + ". ");
+                      "" + SkinNote(c, pop) + ". ");
             if (br != null)
                 sb.Append($"Doing: {DoingText(c)}. ");
             if (c.threat != null && !c.threat.dead) sb.Append($"Noticed a threat by {c.threatSensed.ToString().ToLower()}: {c.threat.form.name} (level {c.threatLevel:0.00}). ");
@@ -453,17 +453,16 @@ namespace Evolution.Sim
                 var hurt = new List<string>();
                 for (int i = 0; i < c.wounds.Length && i < f.damage.parts.Length; i++)
                     if (c.wounds[i] > 0f) hurt.Add($"{f.damage.parts[i].name} {Mathf.Clamp01(c.wounds[i] / f.damage.parts[i].hp) * 100f:0}%" + (c.wounds[i] >= f.damage.parts[i].hp ? " (disabled)" : ""));
-                sb.Append($" <color=#e07070>Wounded</color>: {string.Join(", ", hurt)} - sight ×{c.fx.sight:0.00}, smell ×{c.fx.smell:0.00}, speed ×{c.fx.speed:0.00}, attack and eating ×{c.fx.bite:0.00}; healing.");
+                sb.Append($" <color=#e07070>Wounded</color>: {string.Join(", ", hurt)} - sight ×{c.fx.sight:0.00}, speed ×{c.fx.speed:0.00}, attack and eating ×{c.fx.bite:0.00}; healing.");
             }
             return sb.ToString();
         }
 
-        /// <summary>Organs, mouth, limbs and weapons of a creature body, in one line.</summary>
+        /// <summary>Organs, mouth and limbs of a creature body, in one line.</summary>
         public static string PartsText(Creatures.CreatureBody b)
         {
             var sb = new StringBuilder();
-            sb.Append($"Mouth: {b.mouthType.ToString().ToLower()} (sharpness {b.plan.mouthSharpness:0.00}, opening {b.plan.mouthOpening:0.00}, hardness {b.mouthHardness:0.0}; " +
-                      $"eats leaves ×{b.foodFactor[0]:0.00}, bark ×{b.foodFactor[1]:0.00}, meat ×{b.foodFactor[2]:0.00}). Organs: ");
+            sb.Append($"Takes in: opening {b.plan.mouthOpening:0.00}, hardness {b.mouthHardness:0.0}. Organs: ");
             sb.Append(string.Join(", ", b.organs.Select(o => $"{o.kind.ToString().ToLower()} {o.mass * 1000f:0} g (×{o.effect:0.00}, {o.upkeep:0.000}/day)")));
             if (b.limbParts.Length > 0)
             {
@@ -472,12 +471,10 @@ namespace Evolution.Sim
                     var d = b.plan.limbs[g.Key];
                     float len = g.Where(p => p.side == g.First().side).Sum(p => p.length);
                     return $"{(d.paired ? "pair" : "one")} at {d.position:0.00}: {d.parts} part{(d.parts == 1 ? "" : "s")}, {len * 100f:0} cm, " +
-                           $"{g.Sum(p => p.mass):0.0} kg, hip {g.First().torque:0} N·m ±{g.First().bend * Mathf.Rad2Deg:0}°" + (d.claw > 0f ? ", clawed" : "");
+                           $"{g.Sum(p => p.mass):0.0} kg, hip {g.First().torque:0} N·m ±{g.First().bend * Mathf.Rad2Deg:0}°";
                 });
                 sb.Append($". Limbs (stands {b.standHeight * 100f:0} cm tall): ").Append(string.Join("; ", limbs));
             }
-            if (b.weapons.Length > 0)
-                sb.Append(". Weapons: ").Append(string.Join(", ", b.weapons.Select(w => $"{w.def.kind.ToString().ToLower()} {w.length * 100f:0} cm ({w.damage.ToString().ToLower()}, {w.material.ToString().ToLower()})")));
             return sb.ToString();
         }
 
@@ -807,7 +804,7 @@ namespace Evolution.Sim
                 "• Designer: build a body, run its trials, then click on the ground to place it. Seed strings (EVO-B2:…) copy one body to share or import.\n" +
                 "• Save and Load keep the whole world (F5 quick save, F9 quick load, and an autosave every few years). Menu goes back to the main menu.\n" +
                 "• Look: the Natural ground shows soil, grass, dry ground and snow; Water, Temperature and the nutrients are data views. Day/night light can be switched off.\n" +
-                "• Bodies wear the colour of their tissues; camouflage only works fully when it matches the ground.", _small);
+                "• Colour comes from properties: harder is darker, more nutrients greener, more water bluer, denser redder. A body's outer colour can evolve; it blends in when that colour matches the ground.", _small);
         }
 
         static string F(float v) => v.ToString(Mathf.Abs(v) >= 100f ? "0" : Mathf.Abs(v) >= 1f ? "0.##" : "0.###", System.Globalization.CultureInfo.InvariantCulture);
