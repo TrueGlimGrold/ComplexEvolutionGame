@@ -230,7 +230,10 @@ namespace Evolution.Body
         /// Reads any seed string: <c>EVO-B1</c> (a body), and the older <c>EVO-T1</c> (tree) and <c>EVO-C1</c> (creature),
         /// which are converted to bodies.
         /// </summary>
-        public static bool TryImport(string text, out BodyGenome body, out string error)
+        public static bool TryImport(string text, out BodyGenome body, out string error) => TryImport(text, out body, out error, true);
+
+        /// <param name="strict">False for saves: a body that lived loads even if its parts now just overlap (see <see cref="BodyGraph.Problem(bool)"/>).</param>
+        public static bool TryImport(string text, out BodyGenome body, out string error, bool strict)
         {
             body = null; error = null;
             text = text?.Trim() ?? "";
@@ -240,7 +243,7 @@ namespace Evolution.Body
                                           out _, out var sg, out var sn))
                 { error = "The seed string is damaged (it may have been cut short)."; return false; }
                 body = new BodyGenome { genes = sg, names = sn };
-                var p2 = body.ToGraph().Problem();
+                var p2 = body.ToGraph().Problem(strict);
                 if (p2 != null) { error = "That seed string doesn't make a body: " + p2; body = null; return false; }
                 return true;
             }
@@ -263,7 +266,7 @@ namespace Evolution.Body
             var names = new List<string>();
             for (int i = 1; i < parts.Length - 1; i++) names.Add(parts[i]);
             body = new BodyGenome { genes = CompactGenes.Expand(Base(baseId).genes, d), names = names };
-            var problem = body.ToGraph().Problem();
+            var problem = body.ToGraph().Problem(strict);
             if (problem != null) { error = "That seed string doesn't make a body: " + problem; body = null; return false; }
             return true;
         }

@@ -296,10 +296,13 @@ namespace Evolution.Body
         }
 
         /// <summary>Phase 20 (steps 192-193): eating and seeing come from tissues. A body eats with tissue that takes things in on
-        /// its surface; how much it processes is the volume of that tissue and of any gut tissue.</summary>
+        /// its surface, driven against a body by tissue that pulls (step 193: "a bite when the brain drives it against a body";
+        /// a body with nothing that pulls can't bite); how much it processes is the volume of that tissue and of any gut tissue.</summary>
         static void Intake(BodyGraph g, BodyStats st)
         {
-            st.canEat = st.intakeArea > 0f;
+            bool pulls = false;
+            for (int t = 0; t < g.tissues.Count && !pulls; t++) pulls = g.tissues[t].Pull > 0f && st.volume[t] > 0f;
+            st.canEat = st.intakeArea > 0f && pulls;
             if (st.sightArea > 0f) st.sightHeight /= st.sightArea;
             if (!st.canEat) return;
             // What it can process: its gut tissue, or (with no gut) the tissue that takes things in.

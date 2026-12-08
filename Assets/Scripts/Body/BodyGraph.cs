@@ -248,7 +248,11 @@ namespace Evolution.Body
         public const float MinRadius = 0.0005f, MinLength = 0.001f, MaxSize = 200f;
 
         /// <summary>Null if the body can be built, otherwise what is wrong with it.</summary>
-        public string Problem()
+        public string Problem() => Problem(true);
+
+        /// <summary>What makes it unbuildable; <paramref name="overlaps"/> false skips the check that tubes don't run through each
+        /// other (a saved body loads as it lived, even if reading its numbers back tips two touching parts just over).</summary>
+        public string Problem(bool overlaps)
         {
             if (sections.Count == 0) return "no sections";
             if (tissues.Count == 0) return "no tissues";
@@ -276,7 +280,7 @@ namespace Evolution.Body
             }
             foreach (var f in features)
                 if (f.section < 0 || f.section >= sections.Count) return $"a {f.kind} sits on a missing section";
-            return SelfIntersection();
+            return overlaps ? SelfIntersection() : null;
         }
 
         public bool Buildable => Problem() == null;

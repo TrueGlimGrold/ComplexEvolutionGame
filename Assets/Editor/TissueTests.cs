@@ -72,6 +72,14 @@ namespace Evolution.EditorTools
             Check(rs.rooted && rs.soilUptake > 0f && rs.lightCapture > 0f && !rs.canEat && rs.Viable,
                   $"the rooted founder takes from the soil with tissue that takes things in, catches light, eats nothing and pays for itself (balance {rs.Balance:0.00})");
 
+            // A rooted body that grows a part above the ground made of its intake tissue still can't bite: nothing in it pulls.
+            var stalk = Founders.Rooted();
+            { var b0 = stalk.sections[0]; var top = new Vector3(0f, Mathf.Max(b0.a.y, b0.b.y) + b0.MaxRadius, 0f);
+              var up = new Section { parent = 0, attach = 1f, shape = SectionShape.Tube, a = top, b = top + Vector3.up * 0.3f, r0 = 0.05f, r1 = 0.04f, label = "body" };
+              up.layers.Add(new SectionLayer { tissue = 0, outer = 1f, fill = 1f, cover = 1f }); stalk.Add(up); }
+            var ss = BodyMeasure.Measure(stalk);
+            Check(ss.intakeArea > 0f && !ss.canEat, $"a rooted body with intake tissue above the ground but nothing that pulls doesn't bite (intake surface {ss.intakeArea * 1e4f:0} cm²)");
+
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
             if (failures == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
         }

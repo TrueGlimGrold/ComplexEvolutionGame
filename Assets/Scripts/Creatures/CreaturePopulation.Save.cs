@@ -155,7 +155,7 @@ namespace Evolution.Creatures
                 CreatureForm f;
                 if (!string.IsNullOrEmpty(fs.body))
                 {
-                    if (!Evolution.Body.BodyGenome.TryImport(fs.body, out var bg, out string err)) throw new InvalidDataException($"Bad body for creature form {fs.name}: {err}");
+                    if (!Evolution.Body.BodyGenome.TryImport(fs.body, out var bg, out string err, false)) throw new InvalidDataException($"Bad body for creature form {fs.name}: {err}");
                     var bgenes = bg.Brain();
                     f = CreatureForm.FromGraph(bg.ToGraph(), bgenes != null ? CreatureGenome.GetBrain(bgenes) : null);
                 }
