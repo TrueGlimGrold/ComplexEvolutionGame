@@ -22,7 +22,6 @@ namespace Evolution.Sim
         public readonly float extent;      // world width in metres
         public readonly float[] water;     // supply per m^2 per day
         public readonly float[] toxicity;  // 0..1
-        public readonly int[] occupant;    // tree id, -1 = free
         /// <summary>Open water or ice: no trees can grow here.</summary>
         public readonly bool[] blocked;
         /// <summary>Open fresh or salt water (ponds, rivers, sea): creatures drink at its edge.</summary>
@@ -53,7 +52,7 @@ namespace Evolution.Sim
             cellSize = s.cellSize;
             extent = size * cellSize;
             int n = CellCount;
-            water = new float[n]; toxicity = new float[n]; occupant = new int[n];
+            water = new float[n]; toxicity = new float[n];
             blocked = new bool[n]; openWater = new bool[n]; wadeable = new bool[n]; waterDistance = new float[n];
             temperature = new float[n]; lightFactor = new float[n]; height = new float[n];
             _normal = new Vector3[n];
@@ -78,7 +77,6 @@ namespace Evolution.Sim
             {
                 int i = z * size + x;
                 float wx = x * cellSize, wz = z * cellSize;
-                occupant[i] = -1;
                 // Poisoned patches (not from the rocks: think of them as natural toxins in the ground).
                 float t = Mathf.PerlinNoise(tx + wx * 0.05f, ty + wz * 0.05f);
                 float poison = Mathf.Clamp01((t - 0.62f) / 0.2f) * s.toxicPatchStrength;

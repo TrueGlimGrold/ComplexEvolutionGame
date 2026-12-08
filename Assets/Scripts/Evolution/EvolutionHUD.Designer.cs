@@ -2,19 +2,17 @@ using System.Collections.Generic;
 using Evolution.Creatures;
 using Evolution.Creatures.Trials;
 using Evolution.Organism;
-using Evolution.Tree;
 using UnityEngine;
 
 namespace Evolution.Sim
 {
     /// <summary>
-    /// The creature and tree designer (roadmap step 115): build a body with sliders, run its trials (the same 10-second gait
+    /// The body designer (roadmap step 115): build a body with sliders, run its trials (the same 10-second gait
     /// race, attack trial and looking trial every new form runs), then click to drop it into the world. Also imports and
     /// exports seed strings (step 118).
     /// </summary>
     public partial class EvolutionHUD
     {
-        bool _designTree;
         string _designNote, _seedText = "";
 
         // ---- Creature ----
@@ -28,26 +26,12 @@ namespace Evolution.Sim
         int _dCount = 6;
         string _dName = "";
 
-        // ---- Tree ----
-        TreeDNA _tDna;
-        Variant _tPreview;
-        bool _tDirty = true;
-        int _tCount = 8;
 
         /// <summary>Opens the designer on a copy of this creature's form.</summary>
         public void DesignFrom(CreatureForm f)
         {
             panel = Panel.Designer;
-            _designTree = false;
             SetCreatureSource(f);
-        }
-
-        public void DesignFrom(TreeDNA d)
-        {
-            panel = Panel.Designer;
-            _designTree = true;
-            _tDna = d.Clone();
-            _tDirty = true;
         }
 
         void SetCreatureSource(CreatureForm f)
@@ -94,10 +78,6 @@ namespace Evolution.Sim
 
         void DesignerPanel(EvolutionSim sim)
         {
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Creature", !_designTree ? _buttonOn : _button)) _designTree = false;
-            if (GUILayout.Button("Tree", _designTree ? _buttonOn : _button)) _designTree = true;
-            GUILayout.EndHorizontal();
             if (!string.IsNullOrEmpty(_designNote)) GUILayout.Label("<color=#ffd060>" + _designNote + "</color>", _small);
 
             // Seed strings: paste one to load it into the designer.
@@ -109,15 +89,14 @@ namespace Evolution.Sim
                 GUI.FocusControl(null);
                 if (string.IsNullOrWhiteSpace(_seedText)) _seedText = GUIUtility.systemCopyBuffer ?? "";
                 string kind = SeedString.KindOf(_seedText);
-                if (kind == "creature" && SeedString.TryImport(_seedText, out CreatureForm cf, out string err1)) { DesignFrom(cf); _designNote = "Imported a creature from its seed string."; }
-                else if (kind == "tree" && SeedString.TryImport(_seedText, out TreeDNA td, out string err2)) { DesignFrom(td); _designNote = "Imported a tree from its seed string."; }
-                else _designNote = kind == null ? "That isn't a seed string (they start with EVO-C1: or EVO-T1:)." : "That seed string couldn't be read.";
+                if (kind == "body" && SeedString.TryImport(_seedText, out CreatureForm cf, out string err1)) { DesignFrom(cf); _designNote = "Imported a body from its seed string."; }
+                else _designNote = kind == null ? "That isn't a seed string (they start with EVO-B2:)." : kind == "tree" ? "That is a tree seed string from before Phase 19: trees are gone, so it can't be read." : "That seed string couldn't be read.";
             }
             if (GUILayout.Button("Paste", _button, GUILayout.Width(50))) { _seedText = GUIUtility.systemCopyBuffer ?? ""; GUI.FocusControl(null); }
             GUILayout.EndHorizontal();
 
-            if (_designTree) TreeDesigner(sim); else CreatureDesigner(sim);
-            if (!_designTree) SavedBodiesSection(sim);
+            CreatureDesigner(sim);
+            SavedBodiesSection(sim);
         }
 
         // ---------------- Creature designer ----------------
@@ -220,7 +199,7 @@ namespace Evolution.Sim
             if (f == null) { GUILayout.Label($"<color=#ff8070>This body can't be built: {_dError}</color>", _small); return; }
             var b = f.body;
             GUILayout.Label($"<b>{b.mass:0.#} kg</b>, body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day, lives {b.lifespanDays / EvolutionSim.DaysPerYear:0.0} years, " +
-                            $"bites {b.biteRate:0.#} kg/day, reaches {b.reach:0.00} m high. {f.Joints} joint(s), {b.limbParts.Length} limb parts, {b.weapons.Length} weapons.", _small);
+                            $"eats {b.biteRate:0.#} kg/day, reaches {b.reach:0.00} m high. {f.Joints} joint(s), {b.limbParts.Length} limb parts, {b.weapons.Length} weapons.", _small);
             GUILayout.Label(PartsText(b), _small);
 
             // Trials.
@@ -294,83 +273,5 @@ namespace Evolution.Sim
             _dTrials.Enqueue(new LookTrial(f, seed ^ 0x51, (res, cached) => { f.senses = SenseProfile.Compute(f.body, range, smell, res); _dLookDone = true; }));
         }
 
-        // ---------------- Tree designer ----------------
-
-        void TreeDesigner(EvolutionSim sim)
-        {
-            if (_tDna == null) { _tDna = _run.DefaultTreeDNA(); _tDirty = true; }
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Start from:", _small, GUILayout.Width(72));
-            if (GUILayout.Button("Starting tree", _button)) { _tDna = _run.DefaultTreeDNA(); _tDirty = true; }
-            if (_run.Selected != null && _run.Selected.variant.dna != null && GUILayout.Button($"Selected ({_run.Selected.variant.name})", _button)) { _tDna = _run.Selected.variant.dna.Clone(); _tDirty = true; }
-            GUILayout.EndHorizontal();
-
-            var g = _tDna.genome;
-            bool changed = false;
-            float F(string label, float v, float min, float max, string fmt = "0.00", string unit = "")
-            {
-                float n = SliderRow(label, v, min, max, v.ToString(fmt) + unit);
-                if (Mathf.Abs(n - v) > 1e-5f) changed = true;
-                return n;
-            }
-            int I(string label, int v, int min, int max)
-            {
-                int n = IntRow(label, v, min, max);
-                if (n != v) changed = true;
-                return n;
-            }
-            GUILayout.Label("<b>Shape</b>", _label);
-            g.height = F("Height", g.height, 1f, 25f, "0.0", " m");
-            g.trunkRadius = F("Trunk radius", g.trunkRadius, 0.05f, 1f, "0.00", " m");
-            g.branchCount = I("Branches", g.branchCount, 0, 16);
-            g.branchAngle = F("Branch angle", g.branchAngle, 10f, 90f, "0", "°");
-            g.branchLength = F("Branch length", g.branchLength, 0.1f, 1f);
-            g.leafClumpRadius = F("Leaf clumps", g.leafClumpRadius, 0.2f, 3f, "0.0", " m");
-            g.foliageFill = F("Foliage density", g.foliageFill, 0.001f, 0.2f, "0.000");
-            g.rootCount = I("Roots", g.rootCount, 0, 12);
-            g.rootLength = F("Root length", g.rootLength, 0.3f, 8f, "0.0", " m");
-            g.rootDepth = F("Root depth", g.rootDepth, 0.1f, 4f, "0.0", " m");
-            GUILayout.Label("<b>Offspring and defences</b>", _label);
-            g.seedDispersal = F("Offspring spread", g.seedDispersal, 0.5f, 30f, "0.0", " m");
-            g.thorns = F("Thorns", g.thorns, 0f, 1f);
-            g.leafToxin = F("Leaf toxin", g.leafToxin, 0f, 1f);
-            if (changed) _tDirty = true;
-
-            if (_tDirty)
-            {
-                _tDirty = false;
-                try
-                {
-                    _tPreview = new Variant { name = "design", dna = _tDna.Clone() };
-                    _tPreview.Build(sim.settings);
-                }
-                catch (System.Exception) { _tPreview = null; }
-            }
-            GUILayout.Space(4);
-            if (_tPreview == null) { GUILayout.Label("<color=#ff8070>This tree can't be built.</color>", _small); return; }
-            var a = _tPreview.Body(LifeStage.Adult);
-            GUILayout.Label($"<b>Measured as an adult</b>: {a.height:0.0} m tall (its trunk buckles above about {CriticalHeightOf(_tPreview, a, sim.settings):0.0} m), crown {a.crownRadius:0.0} m, roots reach {a.rootRadius:0.0} m. " +
-                            $"{a.mass:0} kg, body cost {a.cost:0}, upkeep {a.energyUpkeep:0.0}/day, needs {a.waterUpkeep:0.0} water/day. " +
-                            $"Adult for {_tPreview.stats.elderAge / EvolutionSim.DaysPerYear:0.0} years. Trees have no joints, so they have no gait race: these numbers are their trial.", _small);
-            GUILayout.BeginHorizontal();
-            _tCount = IntRow("How many", _tCount, 1, 40);
-            GUILayout.EndHorizontal();
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button($"Plant {_tCount} as a new line…", _button))
-            {
-                var dna = _tDna.Clone();
-                int count = _tCount;
-                _run.AskForClick($"plant {count} of your trees", pt => _designNote = $"Planted {sim.PlantDesigned(dna, pt, count)} trees as a new line.");
-            }
-            if (GUILayout.Button("Copy seed string", _button)) { GUIUtility.systemCopyBuffer = SeedString.Export(_tDna); _designNote = "Seed string copied to the clipboard."; }
-            GUILayout.EndHorizontal();
-        }
-
-        static float CriticalHeightOf(Variant v, StageBody adult, SimSettings s)
-        {
-            var st = v.stats;
-            float stiffness = Mathf.Max(1e-3f, st.barkTensile) / Mathf.Max(1f, st.barkDensity);
-            return s.bucklingConstant * Mathf.Pow(adult.stemRadius, 2f / 3f) * Mathf.Pow(stiffness, 1f / 3f);
-        }
     }
 }

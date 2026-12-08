@@ -43,7 +43,7 @@ namespace Evolution.Sim
             _mainScroll = GUILayout.BeginScrollView(_mainScroll);
             var big = new GUIStyle(_title) { fontSize = 24, alignment = TextAnchor.MiddleCenter };
             GUILayout.Label("Complex Evolution", big);
-            GUILayout.Label("Trees and creatures built from layered tissues evolve on a generated world.", new GUIStyle(_small) { alignment = TextAnchor.MiddleCenter });
+            GUILayout.Label("Bodies built from layered tissues evolve on a generated world.", new GUIStyle(_small) { alignment = TextAnchor.MiddleCenter });
             GUILayout.Space(14);
             var button = new GUIStyle(_button) { fontSize = 14, fixedHeight = 34 };
             if (GUILayout.Button("New world", button)) { _menu = MenuScreen.Setup; _menuNote = null; }
@@ -85,7 +85,7 @@ namespace Evolution.Sim
             foreach (int cells in new[] { 64, 128, 256, 512 })
                 if (GUILayout.Button($"{cells} m", s.worldCells == cells ? _buttonOn : _button)) SetWorldSize(s, cells);
             GUILayout.EndHorizontal();
-            GUILayout.Label($"Room for {s.maxTrees} trees and {s.maxCreatures} creatures. Big worlds are slower: use Max speed to let them grow.", _small);
+            GUILayout.Label($"Room for {s.maxCreatures} bodies. Big worlds are slower: use Max speed to let them grow.", _small);
             s.useGeneratedWorld = ToggleRow("Generated land", s.useGeneratedWorld);
             if (s.useGeneratedWorld)
             {
@@ -117,24 +117,20 @@ namespace Evolution.Sim
 
             // ---- Right column: life ----
             GUILayout.BeginVertical(GUILayout.Width(colW));
-            GUILayout.Label("<b>Starting trees</b>", _label);
-            s.founderLines = IntRow("Tree lines", s.founderLines, 1, 12);
-            s.treesPerFounder = IntRow("Trees per line", s.treesPerFounder, 1, 20);
-            s.founderMutations = IntRow("How different", s.founderMutations, 0, 12, $"{s.founderMutations} mutations");
-            s.mutationChance = SliderRow("Offspring mutation", s.mutationChance, 0f, 1f, $"{s.mutationChance * 100f:0}%");
+            GUILayout.Label("<b>Rooted founders</b> (catch light, take from the soil)", _label);
+            s.founderGroups = IntRow("Groups", s.founderGroups, 1, 12);
+            s.foundersPerGroup = IntRow("In each group", s.foundersPerGroup, 1, 20);
+            s.creatureMutationChance = SliderRow("Offspring mutation", s.creatureMutationChance, 0f, 1f, $"{s.creatureMutationChance * 100f:0}%");
             GUILayout.Space(6);
-            GUILayout.Label("<b>Starting species (creatures)</b>", _label);
-            _run.creaturesEnabled = ToggleRow("Creatures", _run.creaturesEnabled);
+            GUILayout.Label("<b>Moving founders</b> (move and eat)", _label);
+            _run.creaturesEnabled = ToggleRow("Moving founders", _run.creaturesEnabled);
             if (_run.creaturesEnabled)
             {
                 s.creatureArrivalYear = SliderRow("Arrive in year", s.creatureArrivalYear, 0f, 100f, $"{s.creatureArrivalYear:0}");
                 s.initialCreatures = IntRow("How many", s.initialCreatures, 1, 50);
-                s.creatureMutationChance = SliderRow("Baby mutation", s.creatureMutationChance, 0f, 1f, $"{s.creatureMutationChance * 100f:0}%");
-                s.exactBodies = ToggleRow("Exact bodies", s.exactBodies);
-                GUILayout.Label(s.exactBodies ? "Creatures live on their whole designed body: every section counts, and bodies mutate section by section." : "Creatures live on a simpler stand-in for their body (faster).", _small);
-                GUILayout.Label("Starting creature", _small);
+                GUILayout.Label("Moving founder", _small);
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Default worm", _founderChoice == 0 ? _buttonOn : _button)) { _founderChoice = 0; _run.customFounder = null; }
+                if (GUILayout.Button("Built-in", _founderChoice == 0 ? _buttonOn : _button)) { _founderChoice = 0; _run.customFounder = null; }
                 if (GUILayout.Button("From a seed string", _founderChoice == 1 ? _buttonOn : _button)) _founderChoice = 1;
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
@@ -172,11 +168,10 @@ namespace Evolution.Sim
         static void SetWorldSize(SimSettings s, int cells)
         {
             s.worldCells = cells;
-            // Room grows with the area (about 700 trees and 120 creatures on the default 64 m world).
+            // Room grows with the area (about 1500 bodies on the default 64 m world).
             float area = cells * cells / (64f * 64f);
-            s.maxTrees = Mathf.RoundToInt(700f * area);
-            s.maxCreatures = Mathf.Clamp(Mathf.RoundToInt(120f * area), 120, 20000);
-            s.creatureArrivalMinTrees = Mathf.RoundToInt(150f * Mathf.Min(area, 4f));
+            s.maxCreatures = Mathf.Clamp(Mathf.RoundToInt(1500f * area), 1500, 20000);
+            s.creatureArrivalMinBodies = Mathf.RoundToInt(150f * Mathf.Min(area, 4f));
         }
 
         void StartFromSetup()

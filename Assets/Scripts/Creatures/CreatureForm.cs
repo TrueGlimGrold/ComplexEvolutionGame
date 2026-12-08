@@ -71,7 +71,7 @@ namespace Evolution.Creatures
             return f;
         }
 
-        static float _kMass = -1f, _kCost, _kUpkeep, _kLife, _kRegen;
+        static float _kMass = -1f, _kCost, _kUpkeep, _kLife, _kRegen, _kHeat;
         /// <summary>Scales from the body model's measurements to this engine's numbers, fixed by the default creature (so it is the same in both).</summary>
         static void Calibrate()
         {
@@ -82,15 +82,32 @@ namespace Evolution.Creatures
             float K(float a, float b) => b > 1e-9f ? a / b : 1f;
             _kCost = K(d.body.cost, m.cost); _kUpkeep = K(d.body.energyUpkeep, m.energyUpkeep);
             _kLife = K(d.body.lifespanDays, m.lifespanDays); _kRegen = K(d.body.regen, m.regen);
+            _kHeat = K(d.body.heatConductance, m.heatConductance);
             _kMass = K(d.body.mass, m.mass);
         }
+
+        /// <summary>Phase 19: the exact body's own measurements (null for a classic form).</summary>
+        [System.NonSerialized] public Body.BodyStats stats;
+        /// <summary>Phase 19, step 185: its light-catching surface (m² × light absorption, above the ground) and its soil-taking
+        /// surface (m² × water absorption, below it), at full size.</summary>
+        public float lightCapture, soilUptake;
+        /// <summary>Step 184: soil-taking tissue in the ground. It takes water and minerals there, and stays where it is.</summary>
+        public bool rooted;
+        /// <summary>Height (m) and how far it spreads above and below the ground at full size.</summary>
+        public float height, spread, rootSpread;
 
         void ApplyExact()
         {
             Calibrate();
-            var m = Body.BodyMeasure.Measure(graph);
+            var m = stats = Body.BodyMeasure.Measure(graph);
+            lightCapture = m.lightCapture;
+            soilUptake = m.soilUptake;
+            rooted = m.rooted;
+            height = m.height; spread = Mathf.Max(0.3f, m.spread); rootSpread = Mathf.Max(0.3f, m.rootSpread);
             body.mass = m.mass * _kMass; body.cost = m.cost * _kCost; body.energyUpkeep = m.energyUpkeep * _kUpkeep;
             body.lifespanDays = m.lifespanDays * _kLife; body.regen = m.regen * _kRegen;
+            // Its warmth: the heat its own upkeep makes over what its own surface loses (not the worm model's).
+            if (m.heatConductance > 0f) { body.heatConductance = m.heatConductance * _kHeat; body.warmthRaw = body.energyUpkeep / Mathf.Max(1e-4f, body.heatConductance); }
         }
 
         /// <summary>Walking speed (m/s in its trials) to this engine's gait-race speed, and walking cost to race work per metre (fixed by the default creature).</summary>
@@ -136,8 +153,12 @@ namespace Evolution.Creatures
         public void UpdateGenome() => genome = CreatureGenome.Of(this, genome.baseSeed);
 
         /// <summary>Energy per day the brain costs.</summary>
+        /// <summary>Phase 19: a brain is a share of its body, so a body smaller than the old default creature has a smaller (cheaper)
+        /// brain; a bigger one pays what the default did.</summary>
         public float BrainEnergyPerDay(Sim.SimSettings s) =>
-            s.creatureBrains && brain != null ? brain.EnergyPerDay(s.brainEnergyPerNeuron, s.brainEnergyPerConnection) : 0f;
+            s.creatureBrains && brain != null ? brain.EnergyPerDay(s.brainEnergyPerNeuron, s.brainEnergyPerConnection) * BrainScale : 0f;
+        static float _defaultMass = -1f;
+        float BrainScale => Exact ? Mathf.Min(1f, body.mass / (_defaultMass > 0f ? _defaultMass : (_defaultMass = Mathf.Max(1e-3f, CreateDefault().body.mass)))) : 1f;
 
         /// <summary>kg per day of each <see cref="CreatureNutrition.Tracked"/> nutrient the body uses up.</summary>
         public float[] dailyNeeds;
@@ -147,7 +168,7 @@ namespace Evolution.Creatures
         public float[] storeCapacity;
         /// <summary>Oxygen it can take in from open air and from water, as multiples of its need (step 171).</summary>
         public float breatheAir = Breathing.SkinAir, breatheWater;
-        /// <summary>Real kg of each of <see cref="Sim.TreeSoil.Nutrients"/> in the body (returned to the ground when it rots).</summary>
+        /// <summary>Real kg of each of <see cref="Soil.Nutrients"/> in the body (returned to the ground when it rots).</summary>
         public float[] soilContent;
 
         static float _defaultWarmth = -1f;
@@ -170,11 +191,45 @@ namespace Evolution.Creatures
             absorption[CreatureNutrition.OxygenIndex] = 0f;   // nothing breathes through food
             Breathing.Capacity(body, out breatheAir, out breatheWater);
             storeCapacity = null;
-            soilContent = new float[Sim.TreeSoil.Count];
+            soilContent = new float[Soil.Count];
             for (int k = 0; k < soilContent.Length; k++)
             {
-                var n = Sim.TreeSoil.Nutrients[k];
+                var n = Soil.Nutrients[k];
                 soilContent[k] = body.LayerSum(l => l.stats.mass * l.tissue.GetComposition(n));
+            }
+            if (graph != null) ExactNutrition();
+        }
+
+        /// <summary>
+        /// Phase 19: what an exact body needs, whether it can eat, and what is in it, from its own tissues (not from the worm
+        /// fitted to it): a body with no mouth and gut can't eat, and a body of light-catching tissue needs what that tissue uses.
+        /// </summary>
+        void ExactNutrition()
+        {
+            var m = stats; var g = graph;
+            int n = CreatureNutrition.Count;
+            dailyNeeds = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                var nut = CreatureNutrition.Tracked[i];
+                if (nut == Organism.Nutrient.Oxygen) { dailyNeeds[i] = body.energyUpkeep * Sim.SimWorld.OxygenPerEnergy; continue; }
+                float sum = 0f;
+                for (int t = 0; t < g.tissues.Count; t++) sum += m.layers[t].mass * _kMass * g.tissues[t].GetMaintenance(nut);
+                dailyNeeds[i] = sum;
+            }
+            // Eating needs a mouth with gut tissue behind it; the gut tissue with the most volume does the digesting.
+            Tissue gutTissue = null; float most = 0f;
+            for (int t = 0; t < g.tissues.Count; t++)
+                if (g.tissues[t].type == Organism.TissueType.Gut && m.volume[t] > most) { most = m.volume[t]; gutTissue = g.tissues[t]; }
+            absorption = m.canEat && gutTissue != null ? CreatureNutrition.Efficiencies(gutTissue) : new float[n];
+            absorption[CreatureNutrition.OxygenIndex] = 0f;
+            body.biteRate = m.canEat ? 10f * Mathf.Pow(Mathf.Max(0f, m.gutVolume) / 0.0367f, 2f / 3f) : 0f;
+            for (int k = 0; k < soilContent.Length; k++)
+            {
+                var nut = Soil.Nutrients[k];
+                float sum = 0f;
+                for (int t = 0; t < g.tissues.Count; t++) sum += m.layers[t].mass * _kMass * g.tissues[t].GetComposition(nut);
+                soilContent[k] = sum;
             }
         }
 
@@ -187,12 +242,15 @@ namespace Evolution.Creatures
 
         /// <summary>Metres per sim day: race speed (m/s) times the seconds per day the creature spends crawling (longer with a bigger heart).</summary>
         public float SpeedPerDay(float crawlSecondsPerDay) =>
-            Exact ? (ability != null ? Mathf.Max(ability.walk > 0f ? ability.walk : ability.run, 0f) * ExactSpeedScale * crawlSecondsPerDay * body.endurance : 0f)
-                  : gait != null && gait.Moves ? gait.Speed * crawlSecondsPerDay * body.endurance : 0f;
+            UsesCard ? (ability != null ? Mathf.Max(ability.walk > 0f ? ability.walk : ability.run, 0f) * ExactSpeedScale * crawlSecondsPerDay * body.endurance : 0f)
+                     : gait.Moves ? gait.Speed * crawlSecondsPerDay * body.endurance : 0f;
+
+        /// <summary>Moves as its ability card says: every exact body, and (Phase 19: no more gait races) an old-style form without a walk.</summary>
+        bool UsesCard => Exact || gait == null;
 
         /// <summary>Energy per metre: dragging the body along (mass) plus the muscle work its walk needed per metre in the race.</summary>
         public float MoveCostPerMetre(Sim.SimSettings s) => body.moveCostPerMetre +
-            (Exact ? (ability != null ? (ability.walkCostPerMetre > 0f ? ability.walkCostPerMetre : ability.runCostPerMetre) * ExactCostScale : 0f) : gait != null ? gait.workPerMetre : 0f) * s.energyPerMuscleKJ * 0.001f;
+            (UsesCard ? (ability != null ? (ability.walkCostPerMetre > 0f ? ability.walkCostPerMetre : ability.runCostPerMetre) * ExactCostScale : 0f) : gait.workPerMetre) * s.energyPerMuscleKJ * 0.001f;
 
         /// <summary>Temporary tissue assets for looking at this form in the Inspector (made on demand, never saved).</summary>
         public TissueMaterial[] InspectTissues() =>

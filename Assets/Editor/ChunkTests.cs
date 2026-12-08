@@ -46,59 +46,52 @@ namespace Evolution.EditorTools
                       "points find their chunk (none outside the world)");
             }
 
-            // ---- a running world, chunk by chunk ----
+            // ---- a running world, chunk by chunk (Phase 19: a chunk's record is its soil and carcasses) ----
             var s = new SimSettings();
-            var sim = new EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 7);
-            for (int d = 0; d < 30 * 360 && sim.trees.Count(t => !t.dead) < 60; d++) sim.Advance(1f);
+            var sim = EvolutionSim.NewWorld(s, 7);
+            for (int d = 0; d < 3 * 360; d++) sim.Advance(1f);
             var world = sim.world;
-            int[] perChunk() { var a = new int[world.Chunks.Length]; foreach (var t in sim.trees) if (!t.dead) a[world.ChunkOfCell[t.cell]]++; return a; }
-            var before = perChunk();
-            int target = System.Array.IndexOf(before, before.Max());
-            Check(world.HasNutrients, $"the test world has soil ({sim.trees.Count} trees after {sim.Day / 360f:0.0} years; per chunk {string.Join(" ", before)})");
+            int alive0 = sim.creatures.creatures.Count;
+            int target = world.ChunkIndexClamped(sim.creatures.creatures.Count > 0 ? sim.creatures.creatures[0].pos : Vector2.zero);
+            Check(world.HasNutrients, $"the test world has soil ({alive0} bodies after {sim.Day / 360f:0.0} years)");
 
             var rec = sim.SaveChunk(target);
-            Check(rec.trees.Count == before[target] && rec.soil.Length == Evolution.World.WorldMap.ElementCount * 32 * 32,
-                  $"a chunk's record holds its own trees ({rec.trees.Count}) and soil ({rec.soil.Length} pools)");
+            Check(rec.soil.Length == Evolution.World.WorldMap.ElementCount * 32 * 32, $"a chunk's record holds its own soil ({rec.soil.Length} pools) and carcasses ({rec.carcasses.Count})");
             string json = JsonUtility.ToJson(rec);
             var back = JsonUtility.FromJson<ChunkSave>(json);
-            Check(back.trees.Count == rec.trees.Count && back.soil.SequenceEqual(rec.soil), $"and is a record of its own on disk ({json.Length / 1024f:0} kB)");
+            Check(back.soil.SequenceEqual(rec.soil) && back.carcasses.Count == rec.carcasses.Count, $"and is a record of its own on disk ({json.Length / 1024f:0} kB)");
 
             for (int d = 0; d < 360; d++) sim.Advance(1f);
-            var mid = perChunk();
             float soilMid = world.SoilOf(target).Sum();
-            int restored = sim.LoadChunk(back);
-            var after = perChunk();
-            bool othersSame = Enumerable.Range(0, after.Length).All(ch => ch == target || after[ch] == mid[ch]);
-            Check(after[target] == restored && restored >= rec.trees.Count * 0.9f && othersSame,
-                  $"loading that chunk alone a year later brings back its trees ({mid[target]} -> {after[target]}, saved {rec.trees.Count}) and leaves the others alone ({string.Join(" ", mid)} -> {string.Join(" ", after)})");
-            Check(Mathf.Abs(world.SoilOf(target).Sum() - rec.soil.Sum()) < 1e-3f * Mathf.Max(1f, rec.soil.Sum()),
-                  $"…and its soil ({soilMid:0.00} -> {world.SoilOf(target).Sum():0.00}, saved {rec.soil.Sum():0.00})");
+            float[] otherBefore = world.SoilOf((target + 1) % world.Chunks.Length);
+            sim.LoadChunk(back);
+            Check(Mathf.Abs(world.SoilOf(target).Sum() - rec.soil.Sum()) < 1e-3f * Mathf.Max(1f, rec.soil.Sum()) && world.SoilOf((target + 1) % world.Chunks.Length).SequenceEqual(otherBefore),
+                  $"loading that chunk alone a year later brings back its soil ({soilMid:0.00} -> {world.SoilOf(target).Sum():0.00}, saved {rec.soil.Sum():0.00}) and leaves the others alone");
             bool runs = true;
             try { for (int d = 0; d < 60; d++) sim.Advance(1f); } catch (System.Exception e) { runs = false; sb.AppendLine("       " + e); }
-            Check(runs, $"the world runs on after a chunk is swapped ({sim.trees.Count} trees)");
+            Check(runs, $"the world runs on after a chunk is swapped ({sim.creatures.creatures.Count} bodies)");
 
             // ---- the whole save is made of chunk records ----
             string path = Path.Combine(Path.GetTempPath(), "evolution_chunk_test.json");
             PopulationFile.Save(sim, path);
             var data = JsonUtility.FromJson<PopulationSave>(File.ReadAllText(path));
-            Check(data.version >= 4 && data.chunks.Count == world.Chunks.Length && data.trees.Count == 0 && data.chunks.Sum(k => k.trees.Count) == sim.trees.Count,
-                  $"a save keeps one record per chunk (version {data.version}, {data.chunks.Count} chunks, {data.chunks.Sum(k => k.trees.Count)} trees)");
+            Check(data.version == PopulationSave.CurrentVersion && data.chunks.Count == world.Chunks.Length,
+                  $"a save keeps one record per chunk (version {data.version}, {data.chunks.Count} chunks)");
             var loaded = PopulationFile.Load(path);
             world.CatchUpAll();
             double soilA = world.map.available.Sum(), soilB = loaded.world.map.available.Sum();
-            Check(loaded.trees.Count == sim.trees.Count && System.Math.Abs(soilA - soilB) < 1e-4 * soilA,
-                  $"and loads back whole ({loaded.trees.Count} trees, soil {soilB:0.0} vs {soilA:0.0})");
+            Check(loaded.creatures.creatures.Count == sim.creatures.creatures.Count && System.Math.Abs(soilA - soilB) < 1e-4 * soilA,
+                  $"and loads back whole ({loaded.creatures.creatures.Count} bodies, soil {soilB:0.0} vs {soilA:0.0})");
 
-            // An old (version 3) save, with soil and trees for the whole world, still loads.
+            // An old (version 3) save, with soil for the whole world, still loads; it had trees, so the rooted founders are planted again.
             data.version = 3;
-            data.trees = data.chunks.SelectMany(k => k.trees).ToList();
             data.carcasses = data.chunks.SelectMany(k => k.carcasses).ToList();
             data.soil = (float[])world.map.available.Clone();
             data.chunks.Clear();
             File.WriteAllText(path, JsonUtility.ToJson(data));
             var old = PopulationFile.Load(path);
-            Check(old.trees.Count == sim.trees.Count && System.Math.Abs(old.world.map.available.Sum() - soilA) < 1e-4 * soilA,
-                  $"an older save without chunk records still loads ({old.trees.Count} trees)");
+            Check(old.creatures.creatures.Count > sim.creatures.creatures.Count && System.Math.Abs(old.world.map.available.Sum() - soilA) < 1e-4 * soilA,
+                  $"an older save without chunk records still loads, with the rooted founders planted again ({sim.creatures.creatures.Count} -> {old.creatures.creatures.Count} bodies)");
             File.Delete(path);
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");

@@ -1,5 +1,7 @@
 # The universal trial suite (Phase 15)
 
+> **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
+
 > **Phase 18 (2026-12-03):** the burrow and wind trials are gone, with digging and wind (steps 173–174). Air drag in the fly trial stays.
 
 Any body graph (Phase 14), whether a tree, a worm or something evolution invents, can now be put through the same physics tests. The results are its **ability card**: what the body can actually do, measured rather than assumed. Code: `Assets/Scripts/Body/Trials/`.
@@ -43,7 +45,7 @@ Worked out from the body, not simulated:
 - **Senses** (154): sight range and field of view from the eyes (size, placement, how high the eye is held), smell from the nose, hearing, vibration and touch from sensory tissue. All of them use the measured scan speed.
 - **Attacks** (155) come from every damage source:
   - the mouth (bite);
-  - every cone (horn, spike, claw), which pierces or slashes by sharpness;
+  - every cone, which pierces if its point is small (sharpness 0.5 or more) and bludgeons if it is large;
   - the free tip of every jointed chain (a whip, or a fast elastic reach like a tongue);
   - a body slam (mass × run speed).
 

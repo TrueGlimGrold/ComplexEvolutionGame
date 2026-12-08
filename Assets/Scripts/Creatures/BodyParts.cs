@@ -20,7 +20,7 @@ namespace Evolution.Creatures
         [Tooltip("Base radius as a fraction of the body radius where it sprouts.")] [Range(0.1f, 0.8f)] public float thickness = 0.3f;
         [Tooltip("Tip radius / base radius.")] [Range(0.2f, 1f)] public float taper = 0.6f;
         [Tooltip("Most each limb joint allows, degrees (the layers may allow less).")] [Range(10f, 150f)] public float maxBend = 60f;
-        [Tooltip("Claw at the tip, length in tip radii (0 = none): grips the ground; a slashing weapon later.")] [Range(0f, 4f)] public float claw;
+        [Tooltip("Claw at the tip, length in tip radii (0 = none): grips the ground; a piercing point in a fight.")] [Range(0f, 4f)] public float claw;
 
         public LimbDef Clone() => (LimbDef)MemberwiseClone();
         public int Sides => paired ? 2 : 1;
@@ -47,7 +47,14 @@ namespace Evolution.Creatures
     }
 
     public enum OrganKind { Eyes, Nose, Heart, Brain }
-    public enum DamageType { Bludgeoning, Piercing, Slashing }
+    /// <summary>The two kinds of damage (2026-12-07): a blow from a large contact area is bludgeoning, from a small point piercing.</summary>
+    public enum DamageType { Bludgeoning, Piercing }
+
+    public static class DamageTypes
+    {
+        /// <summary>The damage a striking point does: a small point (sharpness 0.5 or more) pierces, a large one bludgeons.</summary>
+        public static DamageType ForPoint(float sharpness) => sharpness >= 0.5f ? DamageType.Piercing : DamageType.Bludgeoning;
+    }
     public enum MouthType { Grinding, Tearing, Piercing }
 
     /// <summary>An organ of a built body: what it weighs, what it costs, and how well it works.</summary>

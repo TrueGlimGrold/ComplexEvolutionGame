@@ -45,8 +45,8 @@ namespace Evolution.EditorTools
 
             // ---- A world to try the rest in ----
             var assets = TreeSceneSetup.EnsureAssets();
-            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 4 };
-            var sim = new Evolution.Sim.EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 4);
+            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
+            var sim = new Evolution.Sim.EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
@@ -97,9 +97,9 @@ namespace Evolution.EditorTools
                 if (sim.world.openWater[c] && water < 0) water = c;
                 if (!sim.world.blocked[c] && dry < 0) dry = c;
             }
-            Check(dry >= 0 && sim.TreeCanStand(dry), "a tree can stand on dry ground");
-            Check(water < 0 || !sim.TreeCanStand(water) && !Evolution.Sim.EvolutionSim.TreesCanSwim,
-                  "water holds a tree only if it can swim, and no tree can swim yet (none has joints)");
+            var rf = sim.creatures.rootedFounder;
+            Check(dry >= 0 && sim.creatures.CanLiveAt(rf, dry), "a rooted body can live on dry ground");
+            Check(water < 0 || !sim.creatures.CanLiveAt(rf, water), "water holds a body only if it can swim (the rooted founder can't)");
 
             // ---- Remembering other lines ----
             var lineA = plain.CloneDNA(); var lineB = plain.CloneDNA();

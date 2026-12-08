@@ -113,7 +113,7 @@ namespace Evolution.Creatures
         public bool ReadyToBreed(Creature c, float diet)
         {
             var s = _sim.settings;
-            if (c.growth < 0.999f || creatures.Count >= s.maxCreatures || c.insideOf != null) return false;
+            if (c.growth < 0.999f || (s.birthWaitingList <= 0 && creatures.Count >= s.maxCreatures)) return false;
             float need = c.form.body.cost * (0.5f + LitterCost(c.form, 1)) * (1f + 0.5f * (1f - diet));
             return c.energy >= need && (!s.creatureNutrition || StoresAtLeast(c, s.breedingStoreFraction));
         }
@@ -129,26 +129,81 @@ namespace Evolution.Creatures
             var mf = mother.form;
             var body = mf.body;
             float birth = s.creatureLifeStages ? mf.plan.birthSize : 1f;
+            float fill = s.creatureNutrition ? 0.75f : 1f;
             mother.energy -= LitterCost(mf, 1) * body.cost;
             mother.children++;
             births++;
             CreatureHistory.Add(mother, LifeEvent.GaveBirth, _sim.Day, null, 1);
             fx.Add(FxKind.Birth, mother, _sim.Day, 1);
-            if (creatures.Count >= s.maxCreatures) return;
-            var form = _rng.NextDouble() < s.creatureMutationChance ? NewForm(mf) : mf;
-            var pos = mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * body.plan.length * 0.6f;
-            if (!_sim.world.InBounds(pos)) pos = mother.pos;
+            // Behind a moving parent; anywhere within a rooted parent's reach. Only where the offspring can live (a few tries).
+            var w = _sim.world;
+            Vector2 pos = mother.pos; bool found = false;
+            for (int t = 0; t < 6 && !found; t++)
+            {
+                pos = mf.rooted ? mother.pos + Dir(Rand(0f, 360f)) * Reach(mother) * Rand(0.5f, 1f)
+                                : mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * body.plan.length * 0.6f;
+                found = w.InBounds(pos) && CanLiveAt(mf, w.CellOf(pos));
+            }
+            if (!found) pos = mother.pos;
             if (InCave(mother)) pos = mother.pos;   // born on the same cave floor
-            var baby = Spawn(pos, body.cost * 2f * birth, form, s.creatureNutrition ? 0.75f : 1f);
-            baby.caveY = mother.caveY;
-            baby.motherId = mother.id;
-            InheritMemories(baby, mother);   // it knows the lines its parent knew
-            CreatureHistory.Add(baby, LifeEvent.Born, _sim.Day, mother);
-            baby.growth = birth;
-            baby.heading = mother.heading + Rand(-90f, 90f);
-            babiesBorn++;
+            // The parent pays for the offspring's stores now, whether it enters the world now or waits.
             if (s.creatureNutrition)
-                for (int i = 0; i < mother.stores.Length; i++) mother.stores[i] = Mathf.Max(0f, mother.stores[i] - baby.stores[i] * birth);
+                for (int i = 0; i < mother.stores.Length; i++) mother.stores[i] = Mathf.Max(0f, mother.stores[i] - mf.storeCapacity[i] * fill * birth);
+            var b = new WaitingBirth { parentForm = mf, pos = pos, caveY = mother.caveY, motherId = mother.id, energy = body.cost * 2f * birth,
+                                       fill = fill, growth = birth, heading = mother.heading + Rand(-90f, 90f), day = _sim.Day };
+            if (creatures.Count < s.maxCreatures) { Enter(b, mother); return; }
+            // The world is full (step 190, designer 2026-12-07): the birth waits for room. The list has a fixed size and a new
+            // birth takes a random place in it, so every birth has the same chance of getting in, however busy its moment was.
+            if (s.birthWaitingList <= 0) { birthsLost++; return; }
+            if (waiting.Count < s.birthWaitingList) waiting.Add(b);
+            else { waiting[_rng.Next(waiting.Count)] = b; birthsLost++; }
+        }
+
+        /// <summary>A birth that is waiting for room in a full world (not saved: a loaded world starts with an empty list).</summary>
+        public struct WaitingBirth
+        {
+            public CreatureForm parentForm;
+            public Vector2 pos;
+            public float caveY, energy, fill, growth, heading, day;
+            public int motherId;
+        }
+
+        /// <summary>Births waiting for room, and births that never got in (dropped from the list or too old).</summary>
+        public readonly List<WaitingBirth> waiting = new List<WaitingBirth>();
+        public int birthsLost, birthsWaited;
+
+        /// <summary>Lets waiting births into the room the dead left, chosen at random; those waiting too long are dropped.</summary>
+        void ReleaseWaiting()
+        {
+            var s = _sim.settings;
+            float day = _sim.Day;
+            for (int i = waiting.Count - 1; i >= 0; i--)
+                if (day - waiting[i].day > s.birthWaitDays) { waiting.RemoveAt(i); birthsLost++; }
+            while (waiting.Count > 0 && creatures.Count < s.maxCreatures)
+            {
+                int k = _rng.Next(waiting.Count);
+                var b = waiting[k];
+                waiting[k] = waiting[waiting.Count - 1]; waiting.RemoveAt(waiting.Count - 1);
+                var w = _sim.world;
+                if (!w.InBounds(b.pos) || !CanLiveAt(b.parentForm, w.CellOf(b.pos))) { birthsLost++; continue; }
+                birthsWaited++;
+                Enter(b, Find(b.motherId));
+            }
+        }
+
+        /// <summary>An offspring enters the world: a copy of its parent's form, mutated now and then.</summary>
+        void Enter(WaitingBirth b, Creature mother)
+        {
+            var s = _sim.settings;
+            var form = _rng.NextDouble() < s.creatureMutationChance ? NewForm(b.parentForm) : b.parentForm;
+            var baby = Spawn(b.pos, b.energy, form, b.fill);
+            baby.caveY = b.caveY;
+            baby.motherId = b.motherId;
+            if (mother != null) InheritMemories(baby, mother);   // it knows the lines its parent knew
+            CreatureHistory.Add(baby, LifeEvent.Born, _sim.Day, mother);
+            baby.growth = b.growth;
+            baby.heading = b.heading;
+            babiesBorn++;
         }
 
         /// <summary>Mutates a form's body and brain in place (not yet registered). Returns what changed.</summary>

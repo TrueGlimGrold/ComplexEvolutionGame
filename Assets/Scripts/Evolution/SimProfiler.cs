@@ -12,7 +12,7 @@ namespace Evolution.Sim
         public enum Section
         {
             CreatureUpdate, Trials, CreatureGrid, SenseJob, CreatureTicks, Decide, Perceive, FindFood, FindMate, Metabolism, Breed,
-            TreeStep, TreeFlatten, TreeLight, TreeWater, TreeNutrients, TreeUpdate, Soil, FoodAge, TreeGrid, NutrientJobRun, Count
+            WorldStep, Soil, FoodAge, Count
         }
 
         public static bool enabled;

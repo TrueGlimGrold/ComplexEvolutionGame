@@ -95,8 +95,8 @@ namespace Evolution.EditorTools
 
             // 77/79/80: behaviour in a running simulation.
             var assets = TreeSceneSetup.EnsureAssets();
-            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 4, creatureAttacks = false };
-            var sim = new Evolution.Sim.EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 4);
+            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4, creatureAttacks = false };
+            var sim = new Evolution.Sim.EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
@@ -170,8 +170,8 @@ namespace Evolution.EditorTools
             // Herding is just Approach aimed at kin: a brain that weights "target kin" follows its own kind.
             var herderForm = plain.CloneDNA(); herderForm.Rebuild(); herderForm.attacks = plain.attacks;
             herderForm.brain.direct[(int)CreatureActivity.Approach * CreatureBrain.Inputs + CreatureBrain.Kin] = 6f;
-            var h1 = pop.Introduce(herderForm, spot + new Vector2(20f, 20f));
-            var h2 = pop.Introduce(herderForm, spot + new Vector2(20f, 26f));
+            var h1 = pop.Introduce(herderForm, spot + new Vector2(4f, -4f));   // near the first body (a rooted founder, on good land since Phase 19)
+            var h2 = pop.Introduce(herderForm, spot + new Vector2(4f, 2f));
             h1.heading = 0f;
             pop.DecideNow(h1);
             float before = (h1.pos - h2.pos).magnitude;

@@ -1,23 +1,18 @@
 using System.Diagnostics;
 using Evolution.Creatures;
 using Evolution.Organism;
-using Evolution.Tree;
 using Evolution.Viewing;
 using UnityEngine;
 
 namespace Evolution.Sim
 {
     /// <summary>
-    /// Runs an <see cref="EvolutionSim"/> in play mode, draws it, records it, and lets you click trees to inspect them.
+    /// Runs an <see cref="EvolutionSim"/> in play mode, draws it, records it, and lets you click bodies to inspect them.
     /// </summary>
     public partial class EvolutionSimulation : MonoBehaviour
     {
         public SimSettings settings = new SimSettings();
-        [Tooltip("Every founder line starts from this shape, then gets its own random mutations.")]
-        public TreeGenome startingGenome = new TreeGenome();
-        public TissueMaterial roots, bark, leaves;
-
-        [Header("Creatures (tree eaters)")]
+        [Header("Classic creature tissues (only their looks are used)")]
         public CreaturePlan creaturePlan = new CreaturePlan();
         [Tooltip("Inner layer: mouth and gut.")] public TissueMaterial gut;
         [Tooltip("Middle layer: pulls the joint.")] public TissueMaterial muscle;
@@ -45,8 +40,6 @@ namespace Evolution.Sim
         public bool fastForward;
         [Tooltip("Milliseconds of simulation per frame in fast-forward (higher = faster but a jerkier HUD).")]
         [Range(50f, 1000f)] public float fastForwardBudgetMs = 250f;
-        [Tooltip("Trees within this distance of the camera are drawn with their full meshes; further ones as simple trunk-and-crown shapes.")]
-        public float treeDetailDistance = 90f;
         [Tooltip("Creatures within this distance of the camera are animated; further ones are drawn unanimated (GPU instancing).")]
         public float creatureDetailDistance = 50f;
         [Tooltip("Nothing beyond this distance from the camera is drawn.")]
@@ -60,9 +53,8 @@ namespace Evolution.Sim
 
         public EvolutionSim Sim { get; private set; }
         public EvolutionLog Log { get; private set; }
-        public SimTree Selected { get; set; }
         public Creature SelectedCreature { get; set; }
-        [Tooltip("Camera follows the selected tree or creature.")]
+        [Tooltip("Camera follows the selected body.")]
         public bool follow;
         public float ActualYearsPerSecond { get; private set; }
         public int UsedSeed { get; private set; }
@@ -71,7 +63,6 @@ namespace Evolution.Sim
         /// <summary>Result of the gait trials shown on screen.</summary>
         public RaceResult TrialResult { get; private set; }
 
-        TreeViews _views;
         CreatureViews _creatureViews;
         FoodViews _foodViews;
         LineRenderer _canopyRing, _rootRing;
@@ -128,22 +119,22 @@ namespace Evolution.Sim
             if (_smokeYears <= 0 || Sim == null) return;
             if (Trials != null) { if (_smokeClock.Elapsed.TotalSeconds > 300) SmokeEnd(false, "the gait race never finished"); return; }
             fastForward = true; paused = false;
-            if (Sim.trees.Count == 0) { SmokeEnd(false, "the forest died"); return; }
+            if (!Sim.Alive) { SmokeEnd(false, "every body died out"); return; }
             if (Sim.Years < _smokeYears) return;
             bool ok = true; string note = "";
             try
             {
                 SavePopulation("smoketest");
                 LoadPopulation("smoketest");
-                ok = Sim != null && Sim.trees.Count > 0;
+                ok = Sim != null && Sim.Alive;
                 PopulationFile.Delete("smoketest");
                 note = "saved and loaded; ";
             }
             catch (System.Exception e) { ok = false; note = "save/load failed: " + e.Message + "; "; }
-            var sh = new[] { "Evolution/Ground", "Evolution/Water", "Evolution/Tree Layer" };
+            var sh = new[] { "Evolution/Ground", "Evolution/Water" };
             var missing = System.Linq.Enumerable.ToArray(System.Linq.Enumerable.Where(sh, n => Shader.Find(n) == null || !Shader.Find(n).isSupported));
             if (missing.Length > 0) { ok = false; note += "missing shaders: " + string.Join(", ", missing) + "; "; }
-            SmokeEnd(ok, note + $"{Sim.trees.Count} trees, {Sim.creatures?.creatures.Count ?? 0} creatures, {Sim.Years:0} years in {_smokeClock.Elapsed.TotalSeconds:0} s, " +
+            SmokeEnd(ok, note + $"{Sim.creatures?.creatures.Count ?? 0} bodies, {Sim.Years:0} years in {_smokeClock.Elapsed.TotalSeconds:0} s, " +
                          $"GPU {SystemInfo.graphicsDeviceName}, data in {Application.persistentDataPath}");
         }
 
@@ -192,8 +183,6 @@ namespace Evolution.Sim
             Sim?.creatures?.trials.Clear();
             Log?.Dispose();
             Log = null;
-            _views?.Clear();
-            _views = null;
             _creatureViews?.Clear();
             _creatureViews = null;
             _foodViews?.Clear();
@@ -202,7 +191,6 @@ namespace Evolution.Sim
             ClearLook();
             RestoreAmbient();
             if (_moon != null) _moon.enabled = false;
-            Selected = null;
             SelectedCreature = null;
             PendingClick = null;
             if (_canopyRing != null) { _canopyRing.enabled = false; _rootRing.enabled = false; }
@@ -271,7 +259,6 @@ namespace Evolution.Sim
         {
             Log?.Dispose();
             Log = null;
-            _views?.Clear();
             _creatureViews?.Clear();
             _foodViews?.Clear();
             _foodViews = null;
@@ -283,20 +270,14 @@ namespace Evolution.Sim
             UsedSeed = seed != 0 ? seed : System.Environment.TickCount & 0x7fffffff;
             _lastAutosaveYear = -1f;
             CancelClick();
-            Sim = new EvolutionSim(settings, startingGenome, roots, bark, leaves, UsedSeed);
+            Sim = new EvolutionSim(settings, UsedSeed);
             if (writeLogs && Application.isPlaying) Log = new EvolutionLog(Sim);
-            if (creaturesEnabled && (customFounder != null || (gut != null && muscle != null && skin != null)))
-            {
-                // Gait trials: every organism gets 10 ways of moving and 10 seconds. Trees have no joints, so they can't move at all.
-                Sim.Log(TreeTrialNote);
-                var founder = customFounder != null ? customFounder.CloneDNA() : CreatureForm.Create(creaturePlan, gut, muscle, skin);
-                if (customFounder != null) { founder.name = null; founder.mutation = customFounder.mutation; }
-                if (Application.isPlaying && showGaitTrials && !founder.Exact) StartTrials(founder);   // (an exact body moves by its ability card)
-                else StartCreatures(founder, null);
-            }
-            _views = new TreeViews(transform, roots.renderMaterial, bark.renderMaterial, leaves.renderMaterial);
+            // Step 187: the rooted founders are planted now; the moving founder (built-in, or the player's) arrives later.
+            var founder = customFounder != null ? customFounder.CloneDNA() : CreatureForm.FromGraph(Body.Founders.Mover());
+            if (customFounder != null) { founder.name = null; founder.mutation = customFounder.mutation; }
+            StartCreatures(founder, null);
+            Sim.creatures.moversArrive = creaturesEnabled;
             BuildLook();
-            Selected = null;
             SelectedCreature = null;
             _dayDebt = 0f;
         }
@@ -304,13 +285,13 @@ namespace Evolution.Sim
         /// <summary>Tells the views which render material draws each tissue type (the simulation only holds plain tissue data).</summary>
         void RegisterLooks()
         {
-            foreach (var t in new[] { roots, bark, leaves, gut, muscle, skin }) TissueLook.Register(t);
+            foreach (var t in new[] { gut, muscle, skin }) TissueLook.Register(t);
         }
 
         [Tooltip("Name used by Save / Load population (file in the project's Saves folder).")]
         public string saveName = "population";
 
-        /// <summary>Writes every tree and creature (as genomes plus their state) to Saves/&lt;name&gt;.json. Returns the path.</summary>
+        /// <summary>Writes every body (as genomes plus its state) to Saves/&lt;name&gt;.json. Returns the path.</summary>
         public string SavePopulation(string name = null)
         {
             if (Sim == null) return null;
@@ -335,7 +316,6 @@ namespace Evolution.Sim
             Sim?.creatures?.trials.Clear();
             Log?.Dispose();
             Log = null;
-            _views?.Clear();
             _creatureViews?.Clear();
             _foodViews?.Clear();
             _foodViews = null;
@@ -361,9 +341,7 @@ namespace Evolution.Sim
                 _creatureViews = new CreatureViews(transform);
                 Log?.AttachCreatures(Sim.creatures);
             }
-            _views = new TreeViews(transform, roots.renderMaterial, bark.renderMaterial, leaves.renderMaterial);
             BuildLook();
-            Selected = null;
             SelectedCreature = null;
             _dayDebt = 0f;
         }
@@ -395,12 +373,12 @@ namespace Evolution.Sim
                 Trials.Advance(Time.deltaTime * gaitTrialSpeed);
                 if (Trials.race.Done) EndTrials(true);
             }
-            if (Trials == null && !paused && fastForward && Sim.trees.Count > 0)
+            if (Trials == null && !paused && fastForward && Sim.Alive)
             {
                 // Fast-forward (roadmap step 107): whole days, as many as fit in the budget; nothing of the world is drawn.
                 var sw = Stopwatch.StartNew();
                 int n = 0;
-                while (sw.Elapsed.TotalMilliseconds < fastForwardBudgetMs && Sim.trees.Count > 0 && (!SimulatingAhead || Sim.Years < _aheadTo)) { Sim.Advance(1f); n++; }
+                while (sw.Elapsed.TotalMilliseconds < fastForwardBudgetMs && Sim.Alive && (!SimulatingAhead || Sim.Years < _aheadTo)) { Sim.Advance(1f); n++; }
                 _dayDebt = 0f;
                 float dps = n / Mathf.Max(1e-4f, Time.deltaTime);
                 DaysPerSecond = Mathf.Lerp(DaysPerSecond, dps, 0.3f);
@@ -410,7 +388,7 @@ namespace Evolution.Sim
                 return;
             }
             SetWorldVisible(true);
-            if (Trials == null && !paused && Sim.trees.Count > 0)
+            if (Trials == null && !paused && Sim.Alive)
             {
                 _dayDebt += yearsPerSecond * EvolutionSim.DaysPerYear * Time.deltaTime;
                 var sw = Stopwatch.StartNew();
@@ -491,11 +469,8 @@ namespace Evolution.Sim
         public void SimulateYears(float years)
         {
             int days = Mathf.RoundToInt(years * EvolutionSim.DaysPerYear);
-            for (int i = 0; i < days && Sim.trees.Count > 0; i++) Sim.Advance(1f);
+            for (int i = 0; i < days && Sim.Alive; i++) Sim.Advance(1f);
         }
-
-        public const string TreeTrialNote =
-            "Gait trials: trees have no joints and no muscle, so all 10 tree variants stayed exactly where they were (0 m in 10 s). Trees stay rooted and get no walking animation.";
 
         /// <summary>Shows the founder creature's gait race (10 variants, 10 seconds) on a track beside the forest.</summary>
         void StartTrials(CreatureForm founder)
@@ -543,12 +518,8 @@ namespace Evolution.Sim
         public CreatureForm DefaultFounder()
         {
             if (customFounder != null) return customFounder;
-            if (gut != null && muscle != null && skin != null) return CreatureForm.Create(creaturePlan, gut.ToTissue(), muscle.ToTissue(), skin.ToTissue());
-            return CreatureForm.CreateDefault();
+            return CreatureForm.FromGraph(Body.Founders.Mover());
         }
-
-        /// <summary>The DNA every founder tree line starts from (for the designer).</summary>
-        public TreeDNA DefaultTreeDNA() => TreeDNA.From(startingGenome, roots, bark, leaves);
 
         /// <summary>Creates the creature population. Without a race result the founder's gait race runs now, unseen.</summary>
         void StartCreatures(CreatureForm founder, RaceResult race)
@@ -565,7 +536,6 @@ namespace Evolution.Sim
         public void SyncViews()
         {
             ApplyDrawDistances();
-            _views.Sync(Sim);
             if (_foodViews == null) _foodViews = new FoodViews(transform);
             _foodViews.Sync(Sim);
             if (_creatureViews != null && Sim.creatures != null) _creatureViews.Sync(Sim.creatures);
@@ -573,28 +543,24 @@ namespace Evolution.Sim
 
         void ApplyDrawDistances()
         {
-            if (_views != null) { _views.detailDistance = treeDetailDistance; _views.drawDistance = drawDistance; }
             if (_creatureViews != null) { _creatureViews.detailDistance = creatureDetailDistance; _creatureViews.drawDistance = drawDistance; }
         }
 
         /// <summary>Builds the views for one camera and queues their instanced draw calls for it (offline screenshots).</summary>
         public void DrawViews(Camera cam)
         {
-            if (Sim == null || _views == null) return;
+            if (Sim == null) return;
             ApplyDrawDistances();
-            _views.Prepare(Sim, cam);
-            _views.Draw(cam);
             if (_creatureViews != null && Sim.creatures != null) { _creatureViews.Build(Sim.creatures, cam); _creatureViews.Draw(cam); }
         }
 
-        /// <summary>Numbers for the HUD: trees near (full meshes) / far (impostors), creatures animated / impostors, instanced draw calls.</summary>
+        /// <summary>Numbers for the HUD: bodies animated / unanimated (GPU instancing).</summary>
         public string ViewStats() =>
-            _views == null ? "" : $"trees drawn: {_views.NearCount} full, {_views.FarCount} simple ({_views.MeshCount} meshes, {_views.DrawCalls} draw calls); " +
-                                  $"creatures: {_creatureViews?.RigCount ?? 0} animated, {_creatureViews?.ImpostorCount ?? 0} unanimated";
+            $"bodies: {_creatureViews?.RigCount ?? 0} animated, {_creatureViews?.ImpostorCount ?? 0} unanimated";
 
         bool _worldHidden;
 
-        /// <summary>Hides the creature rigs and food in fast-forward (the instanced trees and impostors are simply not drawn).</summary>
+        /// <summary>Hides the creature rigs and food in fast-forward (the instanced impostors are simply not drawn).</summary>
         void SetWorldVisible(bool on)
         {
             if (_worldHidden == !on) return;
@@ -611,15 +577,14 @@ namespace Evolution.Sim
             if (orbit == null) return;
             Vector3? goal = null;
             if (SelectedCreature != null && !SelectedCreature.dead)
-                goal = Sim.world.At(SelectedCreature.pos, SelectedCreature.form.plan.radius * 2f);
-            else if (Selected != null && !Selected.dead)
-                goal = Sim.world.At(Selected.pos, Selected.body.canopyHeight * 0.5f);
+                goal = Sim.world.At(SelectedCreature.pos, Mathf.Max(SelectedCreature.form.plan.radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)));
             if (!goal.HasValue) return;
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
             orbit.target = Vector3.Lerp(orbit.target, goal.Value, k);
             // Starting to follow: come in close enough to see it (roadmap step 113).
-            float size = SelectedCreature != null ? SelectedCreature.form.plan.length * Mathf.Max(0.3f, SelectedCreature.growth) : Selected.body.height;
-            float want = Mathf.Clamp(size * (SelectedCreature != null ? 6f : 2.5f), orbit.minDistance, orbit.maxDistance);
+            if (SelectedCreature == null) return;
+            float size = Creatures.CreaturePopulation.Reach(SelectedCreature);
+            float want = Mathf.Clamp(size * 6f, orbit.minDistance, orbit.maxDistance);
             if (!_followWasOn) _followZoom = true;
             if (_followZoom)
             {
@@ -634,7 +599,7 @@ namespace Evolution.Sim
 
         bool _followWasOn, _followZoom;
 
-        void LateUpdate() => _followWasOn = follow && (SelectedCreature != null || Selected != null);
+        void LateUpdate() => _followWasOn = follow && (SelectedCreature != null);
 
         void OnDestroy() => TearDown();
 
@@ -642,8 +607,7 @@ namespace Evolution.Sim
 
         void HandleSelection()
         {
-            if (Input.GetKeyDown(KeyCode.Escape)) { if (PendingClick != null) CancelClick(); else { Selected = null; SelectedCreature = null; } }
-            if (Selected != null && Selected.dead) Selected = null;
+            if (Input.GetKeyDown(KeyCode.Escape)) { if (PendingClick != null) CancelClick(); else SelectedCreature = null; }
             if (SelectedCreature != null && SelectedCreature.dead) SelectedCreature = null;
             if (Input.GetMouseButtonDown(0)) _mouseDown = Input.mousePosition;
             if (!Input.GetMouseButtonUp(0) || OrbitCamera.BlockInput) return;
@@ -663,31 +627,18 @@ namespace Evolution.Sim
             if (cam == null) return;
 
             Ray ray = cam.ScreenPointToRay(Input.mousePosition);
-            SimTree best = null;
             float bestT = float.MaxValue;
-            foreach (var t in Sim.trees)
-            {
-                var b = t.body;
-                Vector2 cc = t.CrownCenter;
-                float gy = Sim.world.GroundHeight(t.pos);
-                var crown = new Vector3(cc.x, gy + b.canopyHeight, cc.y);
-                if (RaySphere(ray, crown, Mathf.Max(0.4f, b.crownRadius * 0.85f), out float hit) && hit < bestT) { bestT = hit; best = t; }
-                // Trunk: a few spheres up the stem.
-                for (float y = 0.5f; y < b.canopyHeight; y += 1f)
-                    if (RaySphere(ray, new Vector3(t.pos.x, gy + y, t.pos.y), Mathf.Max(0.35f, b.stemRadius * 1.5f), out hit) && hit < bestT) { bestT = hit; best = t; }
-            }
-
-            // Creatures are small: give them a generous hit sphere and let them win close calls.
+            // Bodies: a generous hit sphere (small ones are hard to click).
             Creature bestCreature = null;
             if (Sim.creatures != null)
                 foreach (var c in Sim.creatures.creatures)
                 {
-                    var p = Sim.creatures.Pos3(c) + Vector3.up * c.form.plan.radius;
-                    if (RaySphere(ray, p, Mathf.Max(0.6f, c.form.plan.length * 0.6f), out float hit) && hit < bestT + 2f)
+                    float size = Creatures.CreaturePopulation.Reach(c);
+                    var p = Sim.creatures.Pos3(c) + Vector3.up * Mathf.Max(c.form.plan.radius, 0.5f * Creatures.CreaturePopulation.HeightNow(c));
+                    if (RaySphere(ray, p, Mathf.Max(0.6f, size * 0.6f), out float hit) && hit < bestT)
                     { bestT = hit; bestCreature = c; }
                 }
             SelectedCreature = bestCreature;
-            Selected = bestCreature == null ? best : null;
         }
 
         static bool RaySphere(Ray r, Vector3 c, float radius, out float t)
@@ -706,29 +657,22 @@ namespace Evolution.Sim
                 _canopyRing = Ring("Selected canopy", new Color(1f, 0.9f, 0.25f));
                 _rootRing = Ring("Selected roots", new Color(0.95f, 0.55f, 0.2f));
             }
-            bool on = Selected != null && !Selected.dead;
             bool creatureOn = SelectedCreature != null && !SelectedCreature.dead;
-            _canopyRing.enabled = on || creatureOn;
-            _rootRing.enabled = on;
+            _canopyRing.enabled = creatureOn;
+            _rootRing.enabled = false;
             if (creatureOn)
             {
                 var c = SelectedCreature;
-                SetCircle(_canopyRing, Sim.world.At(c.pos, 0.05f), c.form.plan.length * 0.7f);
+                SetCircle(_canopyRing, Sim.world.At(c.pos, 0.05f), Creatures.CreaturePopulation.Reach(c) * 0.7f);
                 if (!c.aim.None)
                 {
                     // What it is aiming at (any target): a ring around it.
                     _rootRing.enabled = true;
                     var p = c.aim.Pos;
-                    float r = c.aim.tree != null ? c.aim.tree.body.stemRadius + 0.3f : c.aim.body != null ? Creatures.CreaturePopulation.Length(c.aim.body) * 0.7f : 0.5f;
+                    float r = c.aim.body != null ? Creatures.CreaturePopulation.Reach(c.aim.body) * 0.7f : 0.5f;
                     SetCircle(_rootRing, Sim.world.At(p, 0.06f), r);
                 }
-                return;
             }
-            if (!on) return;
-            var b = Selected.body;
-            Vector2 cc = Selected.CrownCenter;
-            SetCircle(_canopyRing, new Vector3(cc.x, Sim.world.GroundHeight(Selected.pos) + b.canopyHeight, cc.y), b.crownRadius);
-            SetCircle(_rootRing, Sim.world.At(Selected.pos, 0.06f), b.rootRadius);
         }
 
         LineRenderer Ring(string name, Color c)

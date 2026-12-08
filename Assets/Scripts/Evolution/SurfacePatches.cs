@@ -48,7 +48,7 @@ namespace Evolution.Sim
 
         /// <summary>
         /// The fixed patches of a chunk (ground, cliffs, the sea floor, the water surface, and caves where there are any),
-        /// built the first time they are asked for. Trunks and branches change as trees grow: see <see cref="EvolutionSim.TreePatches"/>.
+        /// built the first time they are asked for.
         /// </summary>
         public List<SurfacePatch> Patches(int ch)
         {
@@ -190,49 +190,4 @@ namespace Evolution.Sim
         }
     }
 
-    public partial class EvolutionSim
-    {
-        /// <summary>
-        /// The trunk and branch patches of the living trees in a chunk, as they are now: a trunk patch per metre of stem
-        /// (one on each side for thick stems), and a branch patch per few square metres of crown, facing up.
-        /// </summary>
-        public void TreePatches(int ch, List<SurfacePatch> into)
-        {
-            into.Clear();
-            foreach (var t in trees)
-            {
-                if (t.dead || t.body == null || world.ChunkOfCell[t.cell] != ch) continue;
-                var b = t.body;
-                float baseY = world.height[t.cell];
-                float stemTop = Mathf.Max(0.3f, b.canopyHeight * 0.6f);
-                int rows = Mathf.Clamp(Mathf.RoundToInt(stemTop), 1, 40);
-                int sides = b.stemRadius > 0.15f ? 4 : 1;
-                float temp = world.temperature[t.cell];
-                for (int r = 0; r < rows; r++)
-                for (int sIdx = 0; sIdx < sides; sIdx++)
-                {
-                    float a = sIdx * Mathf.PI * 0.5f;
-                    var n = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                    into.Add(new SurfacePatch
-                    {
-                        pos = new Vector3(t.pos.x, baseY + (r + 0.5f) * stemTop / rows, t.pos.y) + n * b.stemRadius, normal = n,
-                        kind = PatchKind.Trunk, cell = t.cell, owner = t.id, material = 255,
-                        light = 0.3f * t.lightFraction, temperature = temp,
-                    });
-                }
-                int boughs = Mathf.Clamp(Mathf.RoundToInt(b.crownProjectedArea / 4f), 1, 30);
-                float radius = Mathf.Sqrt(Mathf.Max(0.01f, b.crownProjectedArea) / Mathf.PI);
-                for (int i = 0; i < boughs; i++)
-                {
-                    float a = i * 2.39996f, r = radius * Mathf.Sqrt((i + 0.5f) / boughs);   // sunflower spiral over the crown
-                    into.Add(new SurfacePatch
-                    {
-                        pos = new Vector3(t.pos.x + Mathf.Cos(a) * r, baseY + b.canopyHeight * 0.8f, t.pos.y + Mathf.Sin(a) * r), normal = Vector3.up,
-                        kind = PatchKind.Branch, cell = t.cell, owner = t.id, material = 255,
-                        light = t.lightFraction, temperature = temp,
-                    });
-                }
-            }
-        }
-    }
 }

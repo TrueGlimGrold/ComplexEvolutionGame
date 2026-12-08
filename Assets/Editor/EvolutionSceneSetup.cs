@@ -28,9 +28,6 @@ namespace Evolution.EditorTools
 
             var simGo = new GameObject("Evolution Simulation");
             var run = simGo.AddComponent<EvolutionSimulation>();
-            run.roots = assets.roots;
-            run.bark = assets.bark;
-            run.leaves = assets.leaves;
             run.groundParent = ground.transform;
             run.gut = assets.gut;
             run.muscle = assets.muscle;

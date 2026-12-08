@@ -2,186 +2,27 @@ using System.Collections.Generic;
 using Evolution.Creatures;
 using Evolution.Organism;
 using Evolution.Sim;
-using Evolution.Tree;
 using UnityEngine;
 
 namespace Evolution.Body
 {
     /// <summary>
-    /// Converts the two older body models to section graphs and back (roadmap step 141):
-    /// <list type="bullet">
-    /// <item>a tree's skeleton becomes one tube section per trunk/branch/twig/root segment and one blob per leaf clump;</item>
-    /// <item>a creature's body becomes a run of tube sections (split at its joints), plus limb parts, claws, weapons and organs.</item>
-    /// </list>
-    /// Going back (<see cref="ToTree"/>, <see cref="ToCreature"/>) fits the older model's genes to a graph, so any evolved body
-    /// can still run in the tree or creature engine its abilities call for.
+    /// Converts the older creature body model to a section graph and back (roadmap step 141): a creature's body becomes a
+    /// run of tube sections (split at its joints), plus limb parts, claws, weapons and organs. (The tree model and its
+    /// conversion went with the tree engine in Phase 19.)
     /// </summary>
     public static class BodyConvert
     {
         public const string Trunk = "trunk", Branch = "branch", Twig = "twig", Root = "root", Leaves = "leaves",
                             Segment = "body", Limb = "limb", Claw = "claw", Weapon = "weapon";
 
-        public static BodyGraph DefaultTree() => FromTree(new TreeSeedGenome(0, null).ToDNA());
         public static BodyGraph DefaultCreature() => FromCreature(CreatureForm.CreateDefault());
-
-        // ================= Trees =================
-
-        /// <summary>A tree's adult body as a section graph. Twigs and their leaves appear at the adolescent stage.</summary>
-        public static BodyGraph FromTree(TreeDNA dna)
-        {
-            var body = StageBody.Build(dna, LifeStage.Adult, 1f, null);
-            return FromSkeleton(dna, body.skeleton);
-        }
-
-        public static BodyGraph FromSkeleton(TreeDNA dna, TreeSkeleton sk)
-        {
-            var g = new BodyGraph { anchor = 1f, seed = dna.genome.seed };
-            int ri = g.AddTissue(dna.roots), bi = g.AddTissue(dna.bark), li = g.AddTissue(dna.leaves);
-            var nodeSection = new Dictionary<int, int>();   // node -> section that ends at it
-            var nodeStart = new Dictionary<int, int>();     // chain-start node (no section ends there) -> the section that starts at it
-            var done = new bool[sk.chains.Count];
-            int left = sk.chains.Count, guard = 0;
-            while (left > 0 && guard++ < sk.chains.Count + 2)
-            {
-                for (int c = 0; c < sk.chains.Count; c++)
-                {
-                    if (done[c]) continue;
-                    var ch = sk.chains[c];
-                    int parent = -1; float attachT = 0f;
-                    if (ch.attach >= 0)
-                    {
-                        if (nodeSection.TryGetValue(ch.attach, out parent)) attachT = 1f;
-                        else if (nodeStart.TryGetValue(ch.attach, out parent)) attachT = 0f;
-                        else continue;   // its parent chain isn't built yet
-                    }
-                    var first = sk.nodes[ch.nodes[0]];
-                    Vector3 prevP; float prevR; int start;
-                    if (ch.hasStartRing) { prevP = ch.start; prevR = ch.startRadius; start = 0; }
-                    else { prevP = first.position; prevR = first.radius; start = 1; }
-                    if (parent >= 0 && ch.hasStartRing) attachT = ClosestT(g.sections[parent], ch.start);
-                    int prevSection = parent;
-                    for (int i = start; i < ch.nodes.Count; i++)
-                    {
-                        var n = sk.nodes[ch.nodes[i]];
-                        bool root = n.layer == TreeLayer.Roots;
-                        var s = new Section
-                        {
-                            parent = prevSection, attach = prevSection == parent ? attachT : 1f,
-                            shape = SectionShape.Tube, a = prevP, b = n.position, r0 = prevR, r1 = n.radius,
-                            label = root ? Root : n.depth == 0 ? Trunk : n.depth == 1 ? Branch : Twig,
-                            appearsAt = !root && n.depth >= 2 ? 1 : 0,
-                        };
-                        s.layers.Add(new SectionLayer { tissue = root ? ri : bi });
-                        if (s.parent < 0 && g.sections.Count > 0) { s.parent = 0; s.attach = 0f; }   // a second root-level chain hangs from the trunk base
-                        int idx = g.Add(s);
-                        if (i == start && !ch.hasStartRing) nodeStart[ch.nodes[0]] = idx;
-                        nodeSection[ch.nodes[i]] = idx;
-                        prevSection = idx; prevP = n.position; prevR = n.radius;
-                    }
-                    done[c] = true; left--;
-                }
-            }
-            foreach (var l in sk.leaves)
-            {
-                int parent = nodeSection.TryGetValue(l.node, out int p) ? p : nodeStart.TryGetValue(l.node, out p) ? p : 0;
-                var s = new Section
-                {
-                    parent = parent, attach = 1f, shape = SectionShape.Blob, a = g.sections[parent].b, b = l.center, r0 = l.radius, r1 = l.radius,
-                    label = Leaves, appearsAt = g.sections[parent].appearsAt,
-                };
-                s.layers.Add(new SectionLayer { tissue = li, fill = dna.genome.foliageFill });
-                g.Add(s);
-            }
-            var tg = dna.genome;
-            if (tg.thorns > 0f) g.features.Add(new BodyFeature { kind = FeatureKind.Thorns, section = 0, value = tg.thorns, tissue = bi });
-            if (tg.leafToxin > 0f) g.features.Add(new BodyFeature { kind = FeatureKind.Toxin, section = 0, value = tg.leafToxin, tissue = li });
-            g.features.Add(new BodyFeature { kind = FeatureKind.Offspring, section = 0, size = tg.seedDispersal });
-            return g;
-        }
 
         static float ClosestT(Section s, Vector3 p)
         {
             var d = s.b - s.a;
             float L2 = d.sqrMagnitude;
             return L2 < 1e-12f ? 0f : Mathf.Clamp01(Vector3.Dot(p - s.a, d) / L2);
-        }
-
-        /// <summary>
-        /// Fits a tree's genes to a graph: its tissues (roots = buried outer tissue, bark = standing tube tissue, leaves = the
-        /// porous blob tissue) and its shape, as ratios to the default tree's graph. Lossy: the tree engine only knows trunks,
-        /// branches, twigs, roots and clumps.
-        /// </summary>
-        public static TreeDNA ToTree(BodyGraph g)
-        {
-            var baseDna = new TreeSeedGenome(0, null).ToDNA();
-            var reference = DefaultTreeShape;
-            var shape = Shape.Of(g);
-            var tg = baseDna.genome.Clone();
-            tg.seed = g.seed;
-            Tissue roots = shape.rootTissue >= 0 ? g.tissues[shape.rootTissue] : baseDna.roots;
-            Tissue bark = shape.barkTissue >= 0 ? g.tissues[shape.barkTissue] : baseDna.bark;
-            Tissue leaves = shape.leafTissue >= 0 ? g.tissues[shape.leafTissue] : baseDna.leaves;
-
-            float Ratio(float x, float r) => r > 1e-6f ? x / r : 1f;
-            tg.height = baseDna.genome.height * Ratio(shape.trunkTop, reference.trunkTop);
-            tg.trunkRadius = baseDna.genome.trunkRadius * Ratio(shape.trunkRadius, reference.trunkRadius);
-            tg.branchCount = Mathf.Clamp(shape.branches, 0, 16);
-            tg.twigsPerBranch = Mathf.Clamp(shape.branches > 0 ? Mathf.RoundToInt((float)shape.twigs / shape.branches) : 0, 0, 4);
-            tg.branchLength = Mathf.Clamp(baseDna.genome.branchLength * Ratio(shape.branchLength, reference.branchLength), 0.1f, 1f);
-            tg.rootCount = Mathf.Clamp(shape.roots, 0, 12);
-            tg.rootLength = Mathf.Max(0.1f, baseDna.genome.rootLength * Ratio(shape.rootLength, reference.rootLength));
-            tg.rootDepth = Mathf.Max(0.05f, baseDna.genome.rootDepth * Ratio(shape.rootDepth, reference.rootDepth));
-            tg.leafClumpRadius = Mathf.Max(0.1f, baseDna.genome.leafClumpRadius * Ratio(shape.clumpRadius, reference.clumpRadius));
-            if (shape.leafFill > 0f) tg.foliageFill = Mathf.Clamp(shape.leafFill, 0.001f, 0.2f);
-            tg.thorns = g.FeatureValue(FeatureKind.Thorns);
-            tg.leafToxin = g.FeatureValue(FeatureKind.Toxin);
-            var seeds = g.Feature(FeatureKind.Offspring);
-            if (seeds != null && seeds.size > 0f) tg.seedDispersal = seeds.size;
-            return TreeDNA.From(tg, roots, bark, leaves, false);
-        }
-
-        static Shape _treeShape;
-        static Shape DefaultTreeShape => _treeShape ??= Shape.Of(DefaultTree());
-
-        /// <summary>Counts and sizes read off a graph, by section labels and placement.</summary>
-        class Shape
-        {
-            public int branches, twigs, roots, rootTissue = -1, barkTissue = -1, leafTissue = -1;
-            public float trunkTop, trunkRadius, branchLength, rootLength, rootDepth, clumpRadius, leafFill;
-
-            public static Shape Of(BodyGraph g)
-            {
-                var s = new Shape();
-                var vol = new Dictionary<(string, int), float>();
-                float branchLen = 0f, rootLen = 0f, clumps = 0f, fill = 0f;
-                for (int i = 0; i < g.sections.Count; i++)
-                {
-                    var x = g.sections[i];
-                    string parentLabel = x.parent >= 0 ? g.sections[x.parent].label : "";
-                    var outer = x.layers[x.layers.Count - 1];
-                    float v = x.MaxRadius * x.MaxRadius * Mathf.Max(x.Length, x.r0);
-                    string role = x.shape == SectionShape.Blob ? Leaves : BodyMeasure.BuriedShare(x) > 0.5f ? Root : Trunk;
-                    vol.TryGetValue((role, outer.tissue), out float had);
-                    vol[(role, outer.tissue)] = had + v;
-                    if (x.label == Trunk) { s.trunkTop = Mathf.Max(s.trunkTop, x.b.y); if (x.parent < 0) s.trunkRadius = x.r0; }
-                    if (x.label == Branch) { branchLen += x.Length; if (parentLabel != Branch) s.branches++; }
-                    if (x.label == Twig && parentLabel != Twig) s.twigs++;
-                    if (x.label == Root) { rootLen += x.Length; s.rootDepth = Mathf.Max(s.rootDepth, -Mathf.Min(x.a.y, x.b.y)); if (parentLabel != Root) s.roots++; }
-                    if (x.shape == SectionShape.Blob) { clumps++; s.clumpRadius += x.r0; fill += outer.fill; }
-                }
-                s.branchLength = s.branches > 0 ? branchLen / s.branches : 0f;
-                s.rootLength = s.roots > 0 ? rootLen / s.roots : 0f;
-                if (clumps > 0) { s.clumpRadius /= clumps; s.leafFill = fill / clumps; }
-                s.rootTissue = Most(vol, Root); s.barkTissue = Most(vol, Trunk); s.leafTissue = Most(vol, Leaves);
-                return s;
-            }
-
-            static int Most(Dictionary<(string, int), float> vol, string role)
-            {
-                int best = -1; float bv = 0f;
-                foreach (var kv in vol) if (kv.Key.Item1 == role && kv.Value > bv) { bv = kv.Value; best = kv.Key.Item2; }
-                return best;
-            }
         }
 
         // ================= Creatures =================
@@ -196,7 +37,7 @@ namespace Evolution.Body
                                              CreatureBody built = null)
         {
             built ??= CreatureBody.Build(p, gut, muscle, skin, bone, cartilage, fat, chitin);
-            var g = new BodyGraph { anchor = 0f };
+            var g = new BodyGraph();
             var kinds = p.Layers();
             var tissue = new int[CreaturePlan.KindCount];
             for (int k = 0; k < tissue.Length; k++) tissue[k] = -1;
@@ -319,6 +160,11 @@ namespace Evolution.Body
             int skinT = tissue[(int)LayerKind.Skin];
             if (p.camouflage > 0f) g.features.Add(new BodyFeature { kind = FeatureKind.Camouflage, section = head, value = p.camouflage, tissue = skinT });
             if (p.toxin > 0f) g.features.Add(new BodyFeature { kind = FeatureKind.Toxin, section = head, value = p.toxin, size = 0.01f, tissue = skinT });
+            // A moving body stands on the ground: legs that hang below it in the rest pose are lifted out (Phase 19: a body is rooted only
+            // when its soil-taking tissue is in the ground, and an old creature never was).
+            float low = 0f;
+            foreach (var s in g.sections) low = Mathf.Min(low, Mathf.Min(s.a.y, s.b.y));
+            if (low < 0f) foreach (var s in g.sections) { s.a.y -= low; s.b.y -= low; }
             return g;
         }
 

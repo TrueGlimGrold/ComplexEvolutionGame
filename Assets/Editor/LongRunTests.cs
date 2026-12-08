@@ -43,7 +43,7 @@ namespace Evolution.EditorTools
             var r = new Result();
             var sb = new StringBuilder($"[LongRun] {tag}: {years} years, seed {seed}, biome {biome ?? "default"}\n");
             var assets = TreeSceneSetup.EnsureAssets();
-            var settings = new SimSettings();
+            var settings = TestWorld.Small(new SimSettings());
             if (!string.IsNullOrEmpty(biome))
             {
                 Evolution.World.BiomeLibrary.List();   // writes the preset biomes the first time
@@ -53,9 +53,8 @@ namespace Evolution.EditorTools
             if (Arg("-colour") == "off") settings.skinColour = false;
             if (Arg("-temp") == "off") settings.temperatureEffects = false;
             if (Arg("-creatures") == "off") settings.creatureArrivalYear = 100000f;
-            if (Arg("-soil") == "off") { settings.treeNutrients = false; settings.decomposition = false; }
+            if (Arg("-soil") == "off") { settings.soilNutrients = false; settings.decomposition = false; }
             if (Arg("-caves") == "on") settings.creatureCaves = true; else if (Arg("-caves") == "off") settings.creatureCaves = false;
-            if (Arg("-exact") == "on") settings.exactBodies = true;
             EvolutionSim sim = null;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var blockMs = new List<double>();
@@ -64,17 +63,15 @@ namespace Evolution.EditorTools
             bool hadCreatures = false, without = false;
             try
             {
-                sim = new EvolutionSim(settings, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, seed);
-                var form = CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin);
-                sim.creatures = new CreaturePopulation(sim, form, seed);
+                sim = EvolutionSim.NewWorld(settings, seed);
                 var block = System.Diagnostics.Stopwatch.StartNew();
-                sb.AppendLine($"[LongRun] {tag}: {sim.trees.Count} founder trees on cells at " + string.Join(" ", sim.trees.Select(t => sim.world.temperature[sim.world.CellOf(t.pos)].ToString("0", inv)).Distinct()) + " C (yearly mean)");
+                sb.AppendLine($"[LongRun] {tag}: {sim.creatures.creatures.Count} rooted founders on cells at " + string.Join(" ", sim.creatures.creatures.Select(t => sim.world.temperature[sim.world.CellOf(t.pos)].ToString("0", inv)).Distinct()) + " C (yearly mean)");
                 for (int year = 1; year <= years; year++)
                 {
                     for (int k = 0; k < (int)EvolutionSim.DaysPerYear; k++) sim.Advance(1f);
                     r.years = year;
                     var pop = sim.creatures;
-                    int trees = sim.trees.Count, cr = pop.creatures.Count;
+                    int trees = pop.creatures.Count(c => c.form.lightCapture > 0f), cr = pop.creatures.Count(c => c.form.body.biteRate > 0f);   // "trees": bodies that catch light; "creatures": bodies that eat
                     treeSum += trees; creatureSum += cr;
                     if (year > 20) { r.minTrees = Math.Min(r.minTrees, trees); r.maxTrees = Math.Max(r.maxTrees, trees); }
                     if (pop.arrived && r.arrivalYear < 0) r.arrivalYear = year;
@@ -86,8 +83,8 @@ namespace Evolution.EditorTools
                         r.forestDied = true;
                         var w = sim.world;
                         var land = Enumerable.Range(0, w.CellCount).Where(c => !w.blocked[c]).Select(c => w.temperature[c]).OrderBy(t => t).ToArray();
-                        string deaths = string.Join(", ", Enumerable.Range(0, sim.deathTotals.Length).Where(k => sim.deathTotals[k] > 0).Select(k => $"{(DeathCause)k} {sim.deathTotals[k]}"));
-                        sb.AppendLine($"[LongRun] {tag}: the forest died in year {year}. Land {land.Length} of {w.CellCount} cells; mean temperature on land " +
+                        string deaths = $"starved {pop.starved}, malnourished {pop.malnourished}, old age {pop.oldAge}, killed {pop.killed}";
+                        sb.AppendLine($"[LongRun] {tag}: every body that catches light died in year {year}. Land {land.Length} of {w.CellCount} cells; mean temperature on land " +
                                       (land.Length > 0 ? $"min {land[0]:0.0}, median {land[land.Length / 2]:0.0}, 90% {land[land.Length * 9 / 10]:0.0}, max {land[land.Length - 1]:0.0} C" : "-") +
                                       $"; deaths: {deaths}");
                         break;
@@ -98,8 +95,8 @@ namespace Evolution.EditorTools
                         blockMs.Add(ms);
                         float mb = GC.GetTotalMemory(false) / (1024f * 1024f);
                         memory.Add(mb);
-                        int formsAlive = pop.forms.Count(f => f.alive > 0), speciesAlive = pop.species.Count(x => x.alive > 0);
-                        sb.AppendLine($"[LongRun] {tag} y{year}: trees {trees} ({sim.lines.Count(l => l.alive > 0)} lines), creatures {cr} ({formsAlive} forms, {speciesAlive} species alive; " +
+                        int formsAlive = pop.forms.Count(f => f.alive > 0), speciesAlive = pop.species.Count(x => x.alive > 0); int mostSections = pop.creatures.Count > 0 ? pop.creatures.Max(c => c.form.graph?.sections.Count ?? 0) : 0;
+                        sb.AppendLine($"[LongRun] {tag} y{year}: catch light {trees}, eat {cr} ({formsAlive} forms, {speciesAlive} species alive, most sections {mostSections}; " +
                                       $"{pop.forms.Count} forms and {pop.species.Count} species kept), trial cache {pop.trials.CacheSize}, pending {pop.trials.Pending}, " +
                                       $"fx {pop.fx.Count}, history {sim.history.species.Count} species lines, managed {mb.ToString("0", inv)} MB, {(ms / 1000.0).ToString("0.0", inv)} s per 25 years");
                     }
@@ -134,7 +131,7 @@ namespace Evolution.EditorTools
             }
 
             // The old world still saves and loads.
-            if (!r.crashed && sim != null && sim.trees.Count > 0)
+            if (!r.crashed && sim != null && sim.creatures.creatures.Count > 0)
             {
                 try
                 {
@@ -144,7 +141,7 @@ namespace Evolution.EditorTools
                     long bytes = new System.IO.FileInfo(path).Length;
                     var loaded = EvolutionSim.FromSave(PopulationFile.Read(path), new SimSettings { biome = settings.biome });
                     for (int d = 0; d < 30; d++) loaded.Advance(1f);
-                    bool same = loaded.trees.Count > 0;
+                    bool same = loaded.creatures.creatures.Count > 0;
                     PopulationFile.Delete(name);
                     sb.AppendLine($"[LongRun] {tag}: the {r.years}-year world saved ({bytes / 1024} KB) and loaded, and runs on");
                     r.saveFailed = !same;
@@ -152,14 +149,14 @@ namespace Evolution.EditorTools
                 catch (Exception e) { r.saveFailed = true; sb.AppendLine($"[LongRun] {tag}: SAVE/LOAD FAILED: {e.Message}"); }
             }
 
-            if (sim != null) sb.AppendLine($"[LongRun] {tag}: tree deaths: " + string.Join(", ", System.Enum.GetValues(typeof(DeathCause)).Cast<DeathCause>().Where(dc => sim.deathTotals[(int)dc] > 0).Select(dc => $"{dc} {sim.deathTotals[(int)dc]}")) + (sim.creatures != null ? $"; creatures: tree kg eaten {sim.creatures.treeKgEaten:0}, strikes on trees {sim.creatures.treeStrikes}, rests {sim.creatures.rests}, flights {sim.creatures.flights}, swallowed {sim.creatures.swallowed}, falls {sim.creatures.falls}" : ""));
-            if (sim?.creatures != null) { var p = sim.creatures; sb.AppendLine($"[LongRun] {tag}: creature deaths: starved {p.starved}, malnourished {p.malnourished}, cold {p.froze}, heat {p.overheated}, old age {p.oldAge}, killed {p.killed}, poisoned {p.poisoned}, thorns {p.thorned}, suffocated {p.suffocated}; born {p.born}; malnutrition by nutrient: " +
+            if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");
+            if (sim?.creatures != null) { var p = sim.creatures; sb.AppendLine($"[LongRun] {tag}: body deaths: starved {p.starved}, malnourished {p.malnourished}, cold {p.froze}, heat {p.overheated}, old age {p.oldAge}, killed {p.killed}, poisoned {p.poisoned}, thorns {p.thorned}, suffocated {p.suffocated}; born {p.born}; malnutrition by nutrient: " +
                 string.Join(", ", Enumerable.Range(0, p.malnutritionDeaths.Length).Where(k => p.malnutritionDeaths[k] > 0).Select(k => $"{CreatureNutrition.Tracked[k]} {p.malnutritionDeaths[k]}"))); }
             if (sim?.creatures != null && settings.creatureCaves) sb.AppendLine($"[LongRun] {tag}: caves: {sim.creatures.caveEntries} entries, {sim.creatures.caveExits} exits, film eaten {sim.caveFilmEaten:0} kg on {sim.caveFilmCells.Length} cave-floor cells, {sim.creatures.creatures.Count(CreaturePopulation.InCave)} in caves at the end");
-            sb.AppendLine($"[LongRun] {tag}: mean trees {r.meanTrees.ToString("0", inv)} (min {(r.minTrees == int.MaxValue ? 0 : r.minTrees)}, max {r.maxTrees} after year 20), mean creatures {r.meanCreatures.ToString("0.0", inv)}, " +
-                          $"creatures arrived year {r.arrivalYear}, died out {r.dieOuts} times, absent {r.yearsWithout} of {afterArrival} years; {(sw.ElapsedMilliseconds / 60000.0).ToString("0.0", inv)} min");
+            sb.AppendLine($"[LongRun] {tag}: mean bodies catching light {r.meanTrees.ToString("0", inv)} (min {(r.minTrees == int.MaxValue ? 0 : r.minTrees)}, max {r.maxTrees} after year 20), mean bodies that eat {r.meanCreatures.ToString("0.0", inv)}, " +
+                          $"movers arrived year {r.arrivalYear}, died out {r.dieOuts} times, absent {r.yearsWithout} of {afterArrival} years; {(sw.ElapsedMilliseconds / 60000.0).ToString("0.0", inv)} min");
             sb.AppendLine($"[LongRun] VERDICT {tag}: {(r.Passed ? "PASS" : "FAIL")}" +
-                          (r.crashed ? " crashed" : "") + (r.forestDied ? " forest-died" : "") + (r.cascade ? " extinction-cascade" : "") +
+                          (r.crashed ? " crashed" : "") + (r.forestDied ? " light-catchers-died" : "") + (r.cascade ? " extinction-cascade" : "") +
                           (r.memoryGrew ? " memory-grew" : "") + (r.slowedDown ? " slowed-down" : "") + (r.saveFailed ? " save-failed" : ""));
             if (r.Passed) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
             return r;

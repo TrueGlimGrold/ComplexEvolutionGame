@@ -20,8 +20,8 @@ namespace Evolution.EditorTools
             void Check(bool ok, string what) { if (!ok) failures++; sb.AppendLine((ok ? "  PASS " : "  FAIL ") + what); }
 
             var assets = TreeSceneSetup.EnsureAssets();
-            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 4 };
-            var sim = new Evolution.Sim.EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 4);
+            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
+            var sim = new Evolution.Sim.EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
@@ -100,7 +100,7 @@ namespace Evolution.EditorTools
             float stab = Combat.SpikeRetaliation(spiky.body);
             var biter = Make(f => { });
             var fight = Combat.Resolve(new Combatant(biter, null, "biter"), new Combatant(spiky, null, "spiky"), new System.Random(2), 60f, true);
-            Check(stab > 0f && fight.log.Any(l => l.Contains("spikes stab back")), $"spikes stab whoever bites (for {stab:0} J a bite)");
+            Check(stab > 0f && fight.log.Any(l => l.Contains("points hit back")), $"sharp points on the skin hit back at whoever attacks (for {stab:0} J a hit)");
             int spikyWins = 0, plainWins = 0;
             var rng = new System.Random(4);
             for (int i = 0; i < 100; i++)
@@ -110,43 +110,29 @@ namespace Evolution.EditorTools
             }
             Check(spikyWins > plainWins + 15, $"spines and armour help prey beat an attacker that bites ({spikyWins}/100 vs {plainWins}/100 for plain prey)");
 
-            // 86: competition over a tree.
-            var tree = sim.trees.Where(t => !t.dead && t.stage != Evolution.Sim.LifeStage.Baby).OrderByDescending(t => t.body.bark.mass).FirstOrDefault();
-            if (tree != null)
+            // 86: competition over food (a living rooted body that others are eating).
+            var land = System.Array.FindIndex(sim.world.blocked, x => !x);
+            var food = pop.rootedFounder != null ? pop.Introduce(pop.rootedFounder, sim.world.CellCenter(land), 1f) : null;
+            if (food != null)
             {
+                food.growth = 1f;
                 var weakForm = Make(f => { f.plan.length = 0.8f; f.plan.radius = 0.08f; });
                 var strongForm = Make(f => { f.plan.length = 2.4f; f.plan.radius = 0.25f; });
                 strongForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = -10f;
-                var weakEater = pop.Introduce(weakForm, tree.pos + new Vector2(0.5f, 0f));
-                pop.Order(weakEater, CreatureActivity.Eat, Target.Of(tree), true); weakEater.decisionTimer = 10f;
-                var bully = pop.Introduce(strongForm, tree.pos + new Vector2(0f, -1.5f));
-                pop.Order(bully, CreatureActivity.Eat, Target.Of(tree)); bully.decisionTimer = 10f;
+                var weakEater = pop.Introduce(weakForm, food.pos + new Vector2(0.5f + CreaturePopulation.Reach(food) * 0.5f, 0f));
+                pop.Order(weakEater, CreatureActivity.Eat, Target.Of(food), true); weakEater.decisionTimer = 10f;
+                var bully = pop.Introduce(strongForm, food.pos + new Vector2(0f, -1.5f - CreaturePopulation.Reach(food) * 0.5f));
+                pop.Order(bully, CreatureActivity.Eat, Target.Of(food)); bully.decisionTimer = 10f;
                 int chased = pop.chasedOff;
                 for (int k = 0; k < 20 && bully.state == CreatureState.Moving; k++) { bully.decisionTimer = 10f; weakEater.decisionTimer = 10f; sim.Advance(0.02f); }
                 Check(pop.chasedOff > chased && weakEater.activity == CreatureActivity.Avoid && bully.state == CreatureState.Acting,
-                      $"a much stronger creature chases a weaker one off its tree (weak: {weakEater.activity} {weakEater.state}, strong: {bully.activity} {bully.state})");
-                var latecomer = pop.Introduce(weakForm, tree.pos + new Vector2(0f, tree.body.stemRadius + weakForm.body.plan.length * 0.5f + 0.06f));
-                pop.Order(latecomer, CreatureActivity.Eat, Target.Of(tree)); latecomer.decisionTimer = 10f;
+                      $"a much stronger body chases a weaker one off its food (weak: {weakEater.activity} {weakEater.state}, strong: {bully.activity} {bully.state})");
+                var latecomer = pop.Introduce(weakForm, food.pos + new Vector2(0f, CreaturePopulation.Reach(food) * 0.5f + weakForm.body.plan.length * 0.5f + 0.06f));
+                pop.Order(latecomer, CreatureActivity.Eat, Target.Of(food)); latecomer.decisionTimer = 10f;
                 int gave = pop.gaveWay;
-                for (int k = 0; k < 20 && latecomer.state == CreatureState.Moving && latecomer.aim.tree == tree; k++) { bully.decisionTimer = 10f; latecomer.decisionTimer = 10f; sim.Advance(0.02f); }
-                Check(pop.gaveWay > gave && latecomer.aim.tree != tree, "a weaker one arriving at a stronger one's tree gives way and looks elsewhere");
-
-                // 88: tree defences.
-                var g = tree.variant.dna.genome;
-                float up0 = tree.variant.Body(Evolution.Sim.LifeStage.Adult).energyUpkeep;
-                var thornyDna = tree.variant.dna.Clone(); thornyDna.genome.thorns = 1f; thornyDna.genome.leafToxin = 1f; thornyDna.Recalculate();
-                var thornyBody = Evolution.Sim.StageBody.Build(thornyDna, Evolution.Sim.LifeStage.Adult, 1f, null);
-                Check(thornyBody.energyUpkeep > up0, $"thorns and leaf toxin cost the tree upkeep ({up0:0.00} -> {thornyBody.energyUpkeep:0.00}/day)");
-                g.thorns = 1f; g.leafToxin = 1f;
-                var chewer = pop.Introduce(preyForm, tree.pos + new Vector2(-0.5f, 0f));
-                pop.Order(chewer, CreatureActivity.Eat, Target.Of(tree), true); chewer.decisionTimer = 10f;
-                bully.dead = true;
-                float thorn0 = pop.thornDamage;
-                sim.Advance(0.3f);
-                Check(pop.thornDamage > thorn0 && (chewer.wounds?.Sum() ?? 0f) > 0f, $"thorny bark wounds the mouth of a creature biting it ({pop.thornDamage - thorn0:0.0} J)");
-                g.thorns = 0f; g.leafToxin = 0f;
+                for (int k = 0; k < 20 && latecomer.state == CreatureState.Moving && latecomer.aim.body == food; k++) { bully.decisionTimer = 10f; latecomer.decisionTimer = 10f; sim.Advance(0.02f); }
+                Check(pop.gaveWay > gave && latecomer.aim.body != food, "a weaker one arriving at a stronger one's food gives way and looks elsewhere");
             }
-
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
             if (failures == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());

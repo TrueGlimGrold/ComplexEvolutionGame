@@ -84,7 +84,7 @@ namespace Evolution.Creatures
             {
                 if (i < 0 || i >= creatures.Count) continue;
                 var w = creatures[i];
-                if (w == victim || w == killer || w.dead || w.insideOf != null) continue;
+                if (w == victim || w == killer || w.dead) continue;
                 float range = w.form.senses != null ? Mathf.Max(1f, w.form.senses.sightRange) : 10f;
                 if ((w.pos - victim.pos).sqrMagnitude > range * range || !Related(w.form, victim.form)) continue;
                 Remember(w, killer.form, MemoryPerWitness);

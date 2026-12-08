@@ -18,7 +18,7 @@ namespace Evolution.EditorTools
             var form = CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin);
             var b = form.body;
             float leafEnergy = a.leaves.buildCostPerKg * b.digestEfficiency;
-            float barkEnergy = a.bark.buildCostPerKg * CreaturePopulation.BarkDigestibility * b.digestEfficiency;
+            float barkEnergy = a.bark.buildCostPerKg * 0.6f * b.digestEfficiency;
             float kgLeaf = b.energyUpkeep / leafEnergy, kgBark = b.energyUpkeep / barkEnergy;
             var leaf = CreatureNutrition.Food(a.leaves.ToTissue());
             var bark = CreatureNutrition.Food(a.bark.ToTissue());

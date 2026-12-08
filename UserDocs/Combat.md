@@ -1,5 +1,7 @@
 # Combat and durability (Phase 6)
 
+> **2026-12-07 update (designer):** there are only **two kinds of damage**. A blow from a **large point** is **bludgeoning**; a blow from a **small point** (sharpness 0.5 or more) is **piercing**. Slashing is gone. Every attack is just called an attack, named after the part that strikes ("attack (section 2)", "attack (tip of limb 1)", "attack (whole body)"); nothing is called a bite, stab, claw or swipe. The tables below that list slashing are history.
+
 Phase 6 builds the machinery for fights. Creatures don't yet start fights on their own: hunting, fleeing and fighting over food arrive in Phases 7 and 8. Until then, the simulation uses the code below only through `CreaturePopulation.Fight` and `Hurt`, which the tests call.
 
 ## Durability (steps 61–63)

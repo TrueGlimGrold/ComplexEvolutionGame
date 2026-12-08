@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace Evolution.Sim
 {
-    /// <summary>On-screen panels: run controls, population graph per line, line status, top variants, tree inspector, events.</summary>
+    /// <summary>On-screen panels: run controls, population graph, species, top body forms, the body inspector, events.</summary>
     [RequireComponent(typeof(EvolutionSimulation))]
     public partial class EvolutionHUD : MonoBehaviour
     {
@@ -147,7 +147,7 @@ namespace Evolution.Sim
             var (count, shannon, niche) = cp.Diversity();
             return $"<b>Species</b>: {count} alive ({cp.species.Count} ever, {cp.speciations} splits, {cp.extinctions} extinct). " +
                    $"Shannon diversity {shannon:0.00}, niche spread {niche:0.00}. " +
-                   $"Births {cp.births} (asexual, one at a time), babies {cp.babiesBorn}; swallowed whole {cp.swallowed}, came out alive {cp.passedThrough}.";
+                   $"Births {cp.births} (asexual, one at a time), babies {cp.babiesBorn}.";
         }
 
         /// <summary>Life stage, growth, species and partner of one creature.</summary>
@@ -158,7 +158,6 @@ namespace Evolution.Sim
             string s = $"<b>{cp.Stage(c)}</b>, {c.growth * 100f:0}% of adult size ({f.body.mass * c.growth:0} of {f.body.mass:0} kg). " +
                        $"Species {sp?.name ?? "?"}. " +
                        $"Its offspring are born one at a time at {f.plan.birthSize * 100f:0}% size (asexual: copies, sometimes mutated).";
-            if (c.insideOf != null) s += $" Swallowed by #{c.insideOf.id}: passing through its gut alive.";
             return s;
         }
 
@@ -172,7 +171,6 @@ namespace Evolution.Sim
         bool _leftOpen = true, _rightOpen = true, _eventsOpen = true, _foldWorld = true, _foldControls = true, _foldChart = true, _foldLines = true;
         Vector2 _eventsScroll;
         Evolution.Creatures.Creature _lastPickC;
-        SimTree _lastPickT;
 
         /// <summary>Where the three side panels go (in UI units). Folded panels shrink to a small tab. When the left and right
         /// panels can't both fit, the right one goes over the left. Kept separate from drawing so tests can check it.</summary>
@@ -243,7 +241,7 @@ namespace Evolution.Sim
                 if (UiKit.Fold(ref _foldWorld, "<b>World</b>", _label)) Header(sim);
                 if (UiKit.Fold(ref _foldControls, "<b>Controls</b>", _label)) Controls();
                 if (UiKit.Fold(ref _foldChart, "<b>Population chart</b>", _label)) Chart(sim);
-                if (UiKit.Fold(ref _foldLines, "<b>Lines</b>", _label)) Lines(sim);
+                if (UiKit.Fold(ref _foldLines, "<b>Species</b>", _label)) Lines(sim);
                 GUILayout.EndVertical();
                 if (Event.current.type == EventType.Repaint) _leftContent = GUILayoutUtility.GetLastRect().yMax + 26f;
                 GUILayout.EndScrollView();
@@ -252,8 +250,8 @@ namespace Evolution.Sim
             else if (GUI.Button(_left, "▸ Controls", _button)) { _leftOpen = true; if (covered) panel = Panel.None; if (W < 350f + 360f + 24f) _rightOpen = false; }
 
             // Right column: the inspector (or help, or the leading lines). Folds away; opens again when something is picked.
-            if ((_run.SelectedCreature != _lastPickC && _run.SelectedCreature != null) || (_run.Selected != _lastPickT && _run.Selected != null)) OpenRight();
-            _lastPickC = _run.SelectedCreature; _lastPickT = _run.Selected;
+            if ((_run.SelectedCreature != _lastPickC && _run.SelectedCreature != null)) OpenRight();
+            _lastPickC = _run.SelectedCreature;
             _right = lay.right;
             if (rightOpen)
             {
@@ -266,7 +264,6 @@ namespace Evolution.Sim
                 _rightScroll = GUILayout.BeginScrollView(_rightScroll);
             if (_showHelp) Help();
             else if (_run.SelectedCreature != null && !_run.SelectedCreature.dead) CreatureInspector(_run.SelectedCreature, sim);
-            else if (_run.Selected != null && !_run.Selected.dead) Inspector(_run.Selected, sim);
             else TopVariants(sim);
                 GUILayout.EndScrollView();
                 GUILayout.EndVertical();
@@ -296,33 +293,26 @@ namespace Evolution.Sim
 
         void Header(EvolutionSim sim)
         {
-            GUILayout.Label("Tree Evolution", _title);
-            int[] st = new int[4];
-            foreach (var t in sim.trees) st[(int)t.stage]++;
-            int variantsAlive = 0;
-            foreach (var v in sim.variants) if (v.alive > 0) variantsAlive++;
-            GUILayout.Label($"Year <b>{sim.Years:0.0}</b>   Trees <b>{sim.trees.Count}</b>   " +
-                            $"<color=#9fd8ff>{st[0]} baby</color> · <color=#b8f08a>{st[1]} adolescent</color> · " +
-                            $"<color=#ffe07a>{st[2]} adult</color> · <color=#e0a060>{st[3]} elder</color>", _label);
-            GUILayout.Label($"Born {sim.births}   Died {sim.deaths}   Variants alive {variantsAlive} / {sim.variants.Count}", _small);
+            GUILayout.Label("Evolution", _title);
             var cp = sim.creatures;
-            if (cp != null)
+            if (cp == null) return;
+            int alive = 0, light = 0, eat = 0, move = 0;
+            foreach (var c in cp.creatures)
             {
-                string cs = cp.arrived
-                    ? $"<color=#b9b6ff>Creatures <b>{cp.creatures.Count}</b></color> (born {cp.born}, starved {cp.starved}, malnourished {cp.malnourished}{MainShortage(cp)}, old age {cp.oldAge}{(cp.suffocated > 0 ? $", suffocated {cp.suffocated}" : "")}), ate {cp.treeKgEaten:0} kg of trees. " +
-                      $"Body forms alive {cp.FormsAlive} / {cp.forms.Count}, gait races {cp.races.Count}, better walks found {cp.gaitImprovements}\n" +
-                      $"Background trials: <b>{cp.trials.Pending}</b> queued{(cp.trials.Current != null ? $" (running: {cp.trials.Current.Form?.name} {cp.trials.Current.Progress * 100f:0}%)" : "")}, " +
-                      $"{cp.trials.TrialsPerSecond:0.0} trials/s, {cp.trials.Completed} done, {cp.trials.CacheHits} reused from cache, " +
-                      $"{cp.trials.LastPumpMs:0.0} ms last frame"
-                    : $"<color=#b9b6ff>Creatures arrive in year {sim.settings.creatureArrivalYear:0}</color>";
-                GUILayout.Label(cs, _small);
-                if (cp.arrived) GUILayout.Label(SpeciesSummary(cp), _small);
+                if (c.dead) continue;
+                alive++;
+                if (c.form.lightCapture > 0f) light++;
+                if (c.form.body.biteRate > 0f) eat++;
+                if (cp.CanMove(c)) move++;
             }
-            var causes = new StringBuilder("Deaths: ");
-            for (int i = 0; i < DeathCauses.Count; i++)
-                if (sim.deathTotals[i] > 0) causes.Append((DeathCause)i).Append(' ').Append(sim.deathTotals[i]).Append("  ");
-            GUILayout.Label(causes.ToString(), _small);
-            if (sim.trees.Count == 0) GUILayout.Label("<color=#ff8070><b>Every line has died out.</b> Press New run.</color>", _label);
+            GUILayout.Label($"Year <b>{sim.Years:0.0}</b>   Bodies <b>{alive}</b>   " +
+                            $"<color=#b8f08a>{light} catch light</color> · <color=#ffb070>{eat} eat</color> · <color=#9fd8ff>{move} move</color>", _label);
+            GUILayout.Label($"Born {cp.born}   starved {cp.starved}, malnourished {cp.malnourished}{MainShortage(cp)}, old age {cp.oldAge}{(cp.suffocated > 0 ? $", suffocated {cp.suffocated}" : "")}, killed {cp.killed}. " +
+                            $"Body forms alive {cp.FormsAlive} / {cp.forms.Count}" +
+                            (cp.arrived ? "" : $"   <color=#b9b6ff>Moving bodies arrive in year {sim.settings.creatureArrivalYear:0}</color>"), _small);
+            GUILayout.Label($"Background trials: <b>{cp.trials.Pending + cp.abilityTrials.Pending}</b> queued, {cp.trials.Completed} done, {cp.trials.CacheHits} reused from cache", _small);
+            GUILayout.Label(SpeciesSummary(cp), _small);
+            if (alive == 0) GUILayout.Label("<color=#ff8070><b>Every body has died out.</b> Press New run.</color>", _label);
         }
 
         void Controls()
@@ -427,7 +417,7 @@ namespace Evolution.Sim
             var sb = new StringBuilder($"Form {f.name}");
             if (f.plan.toxin > 0f) sb.Append($". Poisonous to eat ({f.plan.toxin * 100f:0}%)");
             float spikes = Creatures.Combat.SpikeRetaliation(f.body);
-            if (spikes > 0f) sb.Append($". Spikes stab biters for {spikes:0} J");
+            if (spikes > 0f) sb.Append($". Its points hit back for {spikes:0} J against whoever attacks or eats it");
             return sb.ToString();
         }
 
@@ -456,14 +446,14 @@ namespace Evolution.Sim
             if (f.damage != null)
             {
                 var k = f.damage.killDamage;
-                sb.Append($"One hit kills it at {k[0]:0} J bludgeoning ({f.damage.killedBy[0]}), {k[1]:0} J piercing ({f.damage.killedBy[1]}), {k[2]:0} J slashing ({f.damage.killedBy[2]}).");
+                sb.Append($"One hit kills it at {k[0]:0} J bludgeoning ({f.damage.killedBy[0]}), {k[1]:0} J piercing ({f.damage.killedBy[1]}).");
             }
             if (c.wounds != null && f.damage != null)
             {
                 var hurt = new List<string>();
                 for (int i = 0; i < c.wounds.Length && i < f.damage.parts.Length; i++)
                     if (c.wounds[i] > 0f) hurt.Add($"{f.damage.parts[i].name} {Mathf.Clamp01(c.wounds[i] / f.damage.parts[i].hp) * 100f:0}%" + (c.wounds[i] >= f.damage.parts[i].hp ? " (disabled)" : ""));
-                sb.Append($" <color=#e07070>Wounded</color>: {string.Join(", ", hurt)} - sight ×{c.fx.sight:0.00}, smell ×{c.fx.smell:0.00}, speed ×{c.fx.speed:0.00}, bite ×{c.fx.bite:0.00}; healing.");
+                sb.Append($" <color=#e07070>Wounded</color>: {string.Join(", ", hurt)} - sight ×{c.fx.sight:0.00}, smell ×{c.fx.smell:0.00}, speed ×{c.fx.speed:0.00}, attack and eating ×{c.fx.bite:0.00}; healing.");
             }
             return sb.ToString();
         }
@@ -473,7 +463,7 @@ namespace Evolution.Sim
         {
             var sb = new StringBuilder();
             sb.Append($"Mouth: {b.mouthType.ToString().ToLower()} (sharpness {b.plan.mouthSharpness:0.00}, opening {b.plan.mouthOpening:0.00}, hardness {b.mouthHardness:0.0}; " +
-                      $"bites leaves ×{b.foodFactor[0]:0.00}, bark ×{b.foodFactor[1]:0.00}, meat ×{b.foodFactor[2]:0.00}). Organs: ");
+                      $"eats leaves ×{b.foodFactor[0]:0.00}, bark ×{b.foodFactor[1]:0.00}, meat ×{b.foodFactor[2]:0.00}). Organs: ");
             sb.Append(string.Join(", ", b.organs.Select(o => $"{o.kind.ToString().ToLower()} {o.mass * 1000f:0} g (×{o.effect:0.00}, {o.upkeep:0.000}/day)")));
             if (b.limbParts.Length > 0)
             {
@@ -513,7 +503,7 @@ namespace Evolution.Sim
             int year = (int)sim.Years;
             if (year != _chartYear || _chartSim != sim) { DrawChart(sim); _chartYear = year; _chartSim = sim; }
             GUILayout.Space(6);
-            GUILayout.Label("<b>Population of each line</b> (per year)" + (sim.creatures != null ? ", <color=#b9b6ff>creatures</color>" : ""), _small);
+            GUILayout.Label("<b>Bodies alive</b> (per year)", _small);
             Rect r = GUILayoutUtility.GetRect(ChartW, ChartH, GUILayout.ExpandWidth(false));
             GUI.DrawTexture(r, _chart);
         }
@@ -523,44 +513,23 @@ namespace Evolution.Sim
             var px = new Color32[ChartW * ChartH];
             var bg = new Color32(20, 26, 22, 255);
             for (int i = 0; i < px.Length; i++) px[i] = bg;
-            int len = sim.lines.Count > 0 ? sim.lines[0].popHistory.Count : 0;
-            int max = 10;
-            foreach (var l in sim.lines) foreach (int p in l.popHistory) max = Mathf.Max(max, p);
             var cHist = sim.creatures?.popHistory;
+            int len = cHist?.Count ?? 0;
+            int max = 10;
             if (cHist != null) foreach (int p in cHist) max = Mathf.Max(max, p);
             for (int x = 0; x < ChartW; x += 4) { px[(ChartH / 2) * ChartW + x] = new Color32(50, 60, 54, 255); }
             if (len >= 2)
             {
-                foreach (var l in sim.lines)
+                var cc = new Color32(185, 182, 255, 255);
+                int samples = Mathf.Min(len, ChartW);
+                int px0 = -1, py0 = -1;
+                for (int s = 0; s < samples; s++)
                 {
-                    Color32 c = l.color;
-                    int px0 = -1, py0 = -1;
-                    int samples = Mathf.Min(len, ChartW);
-                    for (int s = 0; s < samples; s++)
-                    {
-                        int idx = samples == 1 ? 0 : Mathf.RoundToInt(s * (len - 1) / (float)(samples - 1));
-                        int x = samples == 1 ? 0 : Mathf.RoundToInt(s * (ChartW - 1) / (float)(samples - 1));
-                        int y = Mathf.RoundToInt(l.popHistory[idx] / (float)max * (ChartH - 3)) + 1;
-                        if (px0 >= 0) Line(px, px0, py0, x, y, c);
-                        px0 = x; py0 = y;
-                    }
-                }
-                // Creatures: lavender line, aligned to the same years.
-                if (cHist != null && cHist.Count >= 2)
-                {
-                    var cc = new Color32(185, 182, 255, 255);
-                    int offset = len - cHist.Count;
-                    int samples = Mathf.Min(len, ChartW);
-                    int px0 = -1, py0 = -1;
-                    for (int s = 0; s < samples; s++)
-                    {
-                        int idx = Mathf.RoundToInt(s * (len - 1) / (float)(samples - 1)) - offset;
-                        if (idx < 0) continue;
-                        int x = Mathf.RoundToInt(s * (ChartW - 1) / (float)(samples - 1));
-                        int y = Mathf.RoundToInt(cHist[Mathf.Min(idx, cHist.Count - 1)] / (float)max * (ChartH - 3)) + 1;
-                        if (px0 >= 0) Line(px, px0, py0, x, y, cc);
-                        px0 = x; py0 = y;
-                    }
+                    int idx = Mathf.RoundToInt(s * (len - 1) / (float)(samples - 1));
+                    int x = Mathf.RoundToInt(s * (ChartW - 1) / (float)(samples - 1));
+                    int y = Mathf.RoundToInt(cHist[idx] / (float)max * (ChartH - 3)) + 1;
+                    if (px0 >= 0) Line(px, px0, py0, x, y, cc);
+                    px0 = x; py0 = y;
                 }
             }
             _chart.SetPixels32(px);
@@ -587,88 +556,26 @@ namespace Evolution.Sim
         void Lines(EvolutionSim sim)
         {
             GUILayout.Space(6);
-            GUILayout.Label("<b>Tree lines</b>", _label);
-            foreach (var l in sim.lines)
-            {
-                GUILayout.BeginHorizontal();
-                Rect sw = GUILayoutUtility.GetRect(14, 14, GUILayout.Width(14), GUILayout.Height(16));
-                var old = GUI.color;
-                GUI.color = l.Extinct ? l.color * 0.45f : l.color;
-                GUI.DrawTexture(new Rect(sw.x, sw.y + 2, 12, 12), _white);
-                GUI.color = old;
-                int variantsAlive = 0;
-                foreach (var v in sim.variants) if (v.line == l && v.alive > 0) variantsAlive++;
-                string status = l.Extinct
-                    ? $"<color=#ff8f80>extinct y{l.extinctDay / EvolutionSim.DaysPerYear:0}</color>, peak {l.peakAlive}"
-                    : $"<b>{l.alive}</b> alive, {variantsAlive} variants, gen {l.maxGeneration}";
-                GUILayout.Label($"<b>{l.name}</b>  {status}  <color=#999>({l.totalBorn} ever)</color>", _small);
-                GUILayout.EndHorizontal();
-            }
+            var cp = sim.creatures;
+            if (cp == null) return;
+            GUILayout.Label("<b>Species</b>", _label);
+            foreach (var sp in cp.species.Where(x => x.alive > 0).OrderByDescending(x => x.alive).Take(12))
+                GUILayout.Label($"<b>{sp.name}</b>  <b>{sp.alive}</b> alive, {sp.forms} forms  <color=#999>({sp.totalBorn} ever; {sp.type?.stats?.Abilities()})</color>", _small);
+            int extinct = cp.species.Count(x => x.Extinct);
+            if (extinct > 0) GUILayout.Label($"<color=#999>{extinct} species died out</color>", _small);
         }
 
         void TopVariants(EvolutionSim sim)
         {
-            GUILayout.Label("<b>Most common variants</b>", _label);
-            GUILayout.Label("Click a tree to inspect it. Space = pause, drag = orbit, scroll = zoom, G = hide ground.", _small);
-            foreach (var v in sim.variants.Where(x => x.alive > 0).OrderByDescending(x => x.alive).Take(10))
+            GUILayout.Label("<b>Most common body forms</b>", _label);
+            GUILayout.Label("Click a body to inspect it. Space = pause, drag = orbit, scroll = zoom, G = hide ground.", _small);
+            var cp = sim.creatures;
+            if (cp == null) return;
+            foreach (var f in cp.forms.Where(x => x.alive > 0).OrderByDescending(x => x.alive).Take(10))
             {
                 GUILayout.Space(3);
-                GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(v.line.color)}>■</color> <b>{v.name}</b>  {v.alive} alive · gen {v.generation} · " +
-                                $"{v.totalBorn} ever · {v.reproductions} reproductions", _small);
-                GUILayout.Label("   " + Short(v.mutation, 150), _small);
-            }
-        }
-
-        void Inspector(SimTree t, EvolutionSim sim)
-        {
-            var v = t.variant;
-            var b = t.body;
-            var dna = v.dna;
-            string col = ColorUtility.ToHtmlStringRGB(v.line.color);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"<color=#{col}>■</color> <b>{v.name}</b>  ({t.stage})", _title);
-            if (GUILayout.Button("×", _button, GUILayout.Width(24))) _run.Selected = null;
-            GUILayout.EndHorizontal();
-            if (InspectorTabs(null, t, sim)) return;
-            GUILayout.BeginHorizontal();
-            GUILayout.EndHorizontal();
-
-            float elderIn = (v.stats.elderAge - t.age) / EvolutionSim.DaysPerYear;
-            GUILayout.Label($"Line {v.line.name}, generation {v.generation}. Age {t.age / EvolutionSim.DaysPerYear:0.0} y" +
-                            (t.stage == LifeStage.Elder ? $", elder: materials at {t.vigor * 100:0}%" : elderIn > 0 ? $", elder in {elderIn:0.0} y" : ""), _label);
-
-            Bar("Health", t.health, new Color(0.4f, 0.85f, 0.4f));
-            float goal = t.stage < LifeStage.Adult ? v.Body(t.stage + 1).cost - b.cost : sim.settings.reproductionCostMultiplier * v.Body(LifeStage.Adult).cost;
-            string goalName = t.stage < LifeStage.Adult ? $"grow to {(t.stage + 1)}" : $"make {sim.settings.seedsPerReproduction} offspring";
-            Bar($"Energy {t.energy:0} / {goal:0} to {goalName}", goal > 0 ? t.energy / goal : 0f, new Color(1f, 0.8f, 0.3f));
-
-            GUILayout.Space(4);
-            GUILayout.Label($"Light reaching canopy <b>{t.lightFraction * 100:0}%</b> (shade from taller trees), water {t.water:0.0}/day (needs {b.waterUpkeep:0.0} + photosynthesis)", _small);
-            GUILayout.Label($"Income {t.income:0.0}/day − upkeep {t.upkeep:0.0}/day = <b>{t.income - t.upkeep:+0.0;-0.0}</b>. Limited by <b>{(t.waterLimited ? "water (roots)" : "light (leaves)")}</b>", _small);
-            GUILayout.Label($"Height {b.height:0.0} m (buckles above {0.8f * sim.CriticalHeight(t):0.0}), crown radius {b.crownRadius:0.0} m, roots reach {b.rootRadius:0.0} m", _small);
-            GUILayout.Label($"Mass {b.mass:0} kg: roots {b.roots.mass:0}, bark {b.bark.mass:0}, leaves {b.leaves.mass:0}. Body cost {b.cost:0}", _small);
-            {
-                string soil = string.Join(", ", System.Linq.Enumerable.Range(0, TreeSoil.Count).Select(k => $"{TreeSoil.Nutrients[k]} {sim.RootZoneAvailable(t, k):0.####} kg/m²"));
-                GUILayout.Label($"Air {t.temperature:0.#} C{(t.dormant ? " (<b>dormant</b>: too cold to grow)" : "")}: growth ×{sim.TreeGrowthFactor(t.temperature):0.00}, upkeep ×{t.upkeepFactor:0.00}. " +
-                                $"Soil nutrients got <b>{t.nutrientFactor * 100:0}%</b> of need. Under its roots: {soil}", _small);
-            }
-
-            if (dna != null)
-            {
-                GUILayout.Space(4);
-                GUILayout.Label("<b>Materials</b>", _label);
-                GUILayout.Label($"Leaves: light absorb {F(dna.leaves.GetAbsorption(Nutrient.Sunlight))}, surface ×{F(dna.leaves.surfaceAreaMultiplier)}, hardness {F(dna.leaves.hardness)}, lifespan {dna.leaves.lifespanDays:0} d", _small);
-                GUILayout.Label($"Roots: water absorb {F(dna.roots.GetAbsorption(Nutrient.Water))}, grip {F(dna.roots.grip)}, poison resist {F(dna.roots.chemicalResistance.poison)}, surface ×{F(dna.roots.surfaceAreaMultiplier)}", _small);
-                GUILayout.Label($"Bark: tensile {F(dna.bark.tensileStrength)} MPa, toughness {F(dna.bark.toughness)}, density {dna.bark.density:0}, lifespan {dna.bark.lifespanDays / 365f:0} y", _small);
-            }
-
-            GUILayout.Space(4);
-            GUILayout.Label("<b>Ancestry</b> (newest first)", _label);
-            var a = v;
-            for (int i = 0; i < 6 && a != null; i++, a = a.parent)
-            {
-                string state = a.alive > 0 ? $"{a.alive} alive" : "died out";
-                GUILayout.Label($"<b>{a.name}</b> ({state}, {a.totalBorn} ever): {Short(a.mutation, 160)}", _small);
+                GUILayout.Label($"<b>{f.name}</b>  {f.alive} alive · {f.totalBorn} ever · {f.graph?.sections.Count ?? 0} sections · {f.body.mass:0.#} kg", _small);
+                GUILayout.Label("   It " + (f.stats?.Abilities() ?? "?"), _small);
             }
         }
 
@@ -682,7 +589,7 @@ namespace Evolution.Sim
             GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(fc)}>■</color> <b>Creature #{c.id}</b>  form {f.name}  ({StateTag(c).Item1})", _title);
             if (GUILayout.Button("×", _button, GUILayout.Width(24))) _run.SelectedCreature = null;
             GUILayout.EndHorizontal();
-            if (InspectorTabs(c, null, sim)) return;
+            if (InspectorTabs(c, sim)) return;
             GUILayout.BeginHorizontal();
             GUILayout.EndHorizontal();
             string doing = DoingText(c);
@@ -701,7 +608,7 @@ namespace Evolution.Sim
                 GUILayout.Label($"Body {c.bodyTemperature:0.#} C (air {air:0.#} C + {f.Warmth(sim.settings):0.#} from its own heat; skin conducts {f.skin.thermalConductivity:0.##} W/m·K). " +
                                 $"Comfortable {sim.settings.creatureColdLimit:0}–{sim.settings.creatureHeatLimit:0} C: colder, it shivers (extra energy) then freezes; hotter, it overheats.", _small);
             }
-            GUILayout.Label($"Diet of form {f.name}: {DietText(f.dietKg)}" + (c.gut.Count > 0 ? $". Carrying {c.gut.Count} swallowed bod{(c.gut.Count == 1 ? "y" : "ies")} that resist digestion" : ""), _small);
+            GUILayout.Label($"Diet of form {f.name}: {DietText(f.dietKg)}", _small);
             GUILayout.Label("Layers (inside out): " + string.Join(", ", System.Array.ConvertAll(b.layers, l => $"{l.kind.ToString().ToLower()} {l.stats.mass:0.#} kg")) +
                             (b.leverBonus > 1f ? $". Bone/cartilage lever ×{b.leverBonus:0.00}" : "") + (b.fatReserve > 0f ? $". Fat reserve ×{1f + b.fatReserve:0.00} against starving" : ""), _small);
             GUILayout.Label(PartsText(b), _small);
@@ -719,7 +626,7 @@ namespace Evolution.Sim
                             $"<color=#e09090>muscle {b.muscleStats.mass:0}</color>, <color=#9a9cf0>skin {b.skinStats.mass:0}</color>. Body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day", _small);
             if (f.Joints > 0)
                 GUILayout.Label($"Joint bends up to <b>{b.jointBend[0] * Mathf.Rad2Deg:0}°</b> (limited by the {b.bendLimitedBy[0]}); its muscle can apply {b.jointTorque[0]:0} N·m. Skin grip {F(b.skin.grip)}.", _small);
-            GUILayout.Label($"Mouth reaches {b.reach:0.0} m high (rearing up on the joint). Bite {b.biteRate:0} kg/day × gut hardness {F(b.gut.hardness)} ÷ (tissue hardness + 1), digests {b.digestEfficiency * 100:0}%", _small);
+            GUILayout.Label($"Mouth reaches {b.reach:0.0} m high (rearing up on the joint). Eats {b.biteRate:0} kg/day × gut hardness {F(b.gut.hardness)} ÷ (tissue hardness + 1), digests {b.digestEfficiency * 100:0}%", _small);
             GUILayout.Label(f.parent == null ? "Founder form." : $"Mutated from {f.parent.name} in year {f.bornYear:0}: {f.mutation}. {f.alive} alive, {f.totalBorn} ever.", _small);
 
             GUILayout.Space(4);
@@ -741,8 +648,7 @@ namespace Evolution.Sim
         public static string DoingText(Creatures.Creature c)
         {
             var a = c.aim;
-            string what = a.tree != null ? $"a {a.tree.variant.name} {a.tree.stage.ToString().ToLower()}"
-                        : a.body != null ? $"#{a.body.id} ({a.body.form.name})"
+            string what = a.body != null ? $"#{a.body.id} ({a.body.form.name})"
                         : a.carcass != null ? $"a carcass of {a.carcass.form.name}"
                         : a.water ? "water" : a.hasPlace ? "a spot nearby" : "nothing";
             bool at = c.state == Creatures.CreatureState.Acting;
@@ -751,7 +657,7 @@ namespace Evolution.Sim
             {
                 Creatures.CreatureActivity.Approach => a.Ref == null ? $"wandering ({c.moveMode.ToString().ToLower()})" : at ? $"staying near {what}" : $"going to {what}",
                 Creatures.CreatureActivity.Avoid => $"moving away from {what} ({c.moveMode.ToString().ToLower()})",
-                Creatures.CreatureActivity.Eat => at ? (a.water ? "drinking" : a.tree != null ? $"eating {(c.eatingLeaves ? "leaves" : "bark")} of {what} ({c.lastBiteKgPerDay:0.0} kg/day)" : $"eating {what} ({c.lastBiteKgPerDay:0.0} kg/day)")
+                Creatures.CreatureActivity.Eat => at ? (a.water ? "drinking" : $"eating {what} ({c.lastBiteKgPerDay:0.0} kg/day)")
                                                      : $"going to eat {what} ({c.moveMode.ToString().ToLower()})",
                 Creatures.CreatureActivity.Attack => $"going to attack {what} ({c.moveMode.ToString().ToLower()})",
                 Creatures.CreatureActivity.Rest => "resting",
@@ -856,8 +762,6 @@ namespace Evolution.Sim
                 GUILayout.EndHorizontal();
             }
             GUILayout.Space(4);
-            GUILayout.Label("<b>Trees</b>: no joints and no muscle, so all 10 tree variants stay exactly where they are (0.00 m). Trees stay rooted and get no walking animation.", _small);
-            GUILayout.Space(4);
             GUILayout.Label("Each time a creature's body mutates it races again (its inherited walk against 9 new ones), and now and then a form re-races just to look for a better walk.", _small);
             ScaleButtons();
             GUILayout.BeginHorizontal();
@@ -886,34 +790,27 @@ namespace Evolution.Sim
         {
             GUILayout.Label("<b>How it works</b>", _label);
             GUILayout.Label(
-                "• Trees turn light (leaves) and water (roots) into energy. The lower of the two limits them.\n" +
-                "• Canopies stack by height in every 1 m cell: the tallest take light first, so shorter trees underneath starve in the shade.\n" +
-                "• Roots in the same cell split its water. Green soil is wet, yellow is dry, grey patches are poisoned.\n" +
-                "• Life stages: a baby's body costs ¼ of the adult, an adolescent ½. Growing up means paying the difference.\n" +
-                "• Adults reproduce by spending 4× their body cost: 10 babies (2.5×) plus each baby's starting reserve.\n" +
-                "• Elders pay the same upkeep while every material stat wears down, until they die.\n" +
-                "• Bigger isn't free: light grows with crown area (size²) but cost and upkeep grow with mass (size³), and tall thin trunks buckle.\n" +
-                "• Every material stat has a use (hardness vs pests, grip anchors, poison resistance, senses, regeneration, lifespan) and a cost: upkeep rises with the square of each stat.\n" +
-                "• 25% of offspring mutate 1-3 traits (shape or material). Each mutation is a new variant; everything is logged in SimulationLogs/.\n" +
-                "• Creatures (lavender) arrive later. They have 3 layers — gut (eats), muscle (moves), skin (grips) — and one joint that lets all layers bend. " +
-                "How they walk is learned before the simulation in a 10-second physics race between 10 variant walks; the winner is saved as an animation and only replayed here. " +
-                "Babies sometimes mutate (body plan or layers): each new body races again, and living forms now and then re-race to look for a better walk. " +
-                "They smell trees, rear up on the joint to eat leaves they can reach or bark otherwise. Harder bark slows their bite. " +
-                "They reproduce when they've eaten enough and starve when they can't.", _small);
+                "• Every living thing is a body: sections of tissue joined together, with a small brain. There is one kind of life, and what a body can do comes only from its tissues and shape.\n" +
+                "• A body with light-catching tissue above the ground catches light; the tallest body in each 1 m cell takes light first, so shorter ones under it get less.\n" +
+                "• Soil-taking tissue in the ground roots a body where it was born: it takes water and minerals from the soil around it and can't move.\n" +
+                "• A body with a mouth and gut eats: other bodies (alive or dead), cave film and water. Muscles and joints let it move, as its trials found.\n" +
+                "• A body grows only from what its tissues take in, and makes offspring (on its own, no partner) when it has enough. Offspring sometimes mutate.\n" +
+                "• Two founders start a world: small rooted bodies at the start, a small moving one later. Everything else evolves from them.\n" +
+                "• Dead bodies rot back into the soil. Everything is logged in SimulationLogs/.", _small);
             GUILayout.Space(6);
             GUILayout.Label("<b>Controls</b>", _label);
             GUILayout.Label(
                 "• Time: Space pauses; 1-5 pick Watch, 1×, 10×, 100×, 1000× (simulated days per real second); F is Max (nothing drawn, as fast as possible).\n" +
-                "• Click a creature or tree to inspect it: Overview, Body, Trials, Family and History tabs. Esc clears the selection.\n" +
-                "• C follows the selection with the camera; 'From behind' turns the camera with a creature.\n" +
-                "• Graphs: population of every species and tree line, and average traits over the years.\n" +
-                "• Designer: build a creature or tree, run its trials, then click on the ground to place it. Seed strings (EVO-C1:… / EVO-T1:…) copy one organism to share or import.\n" +
+                "• Click a body to inspect it: Overview, Body, Trials, Family and History tabs. Esc clears the selection.\n" +
+                "• C follows the selection with the camera; 'From behind' turns the camera with a body.\n" +
+                "• Graphs: population of every species, and average traits over the years.\n" +
+                "• Designer: build a body, run its trials, then click on the ground to place it. Seed strings (EVO-B2:…) copy one body to share or import.\n" +
                 "• Save and Load keep the whole world (F5 quick save, F9 quick load, and an autosave every few years). Menu goes back to the main menu.\n" +
                 "• Look: the Natural ground shows soil, grass, dry ground and snow; Water, Temperature and the nutrients are data views. Day/night light can be switched off.\n" +
-                "• Creatures wear their evolved skin colour; camouflage only works fully when it matches the ground (a pale coat on snow, a green one in grass).", _small);
+                "• Bodies wear the colour of their tissues; camouflage only works fully when it matches the ground.", _small);
         }
 
-        static string F(float v) => Mutator.Fmt(v);
+        static string F(float v) => v.ToString(Mathf.Abs(v) >= 100f ? "0" : Mathf.Abs(v) >= 1f ? "0.##" : "0.###", System.Globalization.CultureInfo.InvariantCulture);
         static string Short(string s, int n) => string.IsNullOrEmpty(s) ? "" : s.Length <= n ? s : s.Substring(0, n) + "…";
     }
 }

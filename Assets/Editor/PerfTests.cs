@@ -5,7 +5,6 @@ using System.Globalization;
 using System.Text;
 using Evolution.Creatures;
 using Evolution.Sim;
-using Evolution.Tree;
 using UnityEditor;
 using UnityEngine;
 using Debug = UnityEngine.Debug;
@@ -13,14 +12,14 @@ using Debug = UnityEngine.Debug;
 namespace Evolution.EditorTools
 {
     /// <summary>
-    /// Performance runs (roadmap steps 100 and 108). Builds a big world, plants trees and drops in creatures, then times
-    /// simulated days section by section. Command line:
-    /// -executeMethod Evolution.EditorTools.PerfTests.Run -creatures 1000 -trees 5000 -cells 256 -days 30 [-grid off] [-jobs off] [-sense off] [-chunks 1]
-    /// <see cref="Check"/> compares the spatial grid, the sense job, the tree jobs and the soil chunks against the plain code.
+    /// Performance runs (roadmap steps 100 and 108). Builds a big world, plants rooted bodies and drops in moving ones, then
+    /// times simulated days section by section. Command line:
+    /// -executeMethod Evolution.EditorTools.PerfTests.Run -creatures 1000 -rooted 5000 -cells 256 -days 30 [-grid off] [-sense off] [-chunks 1]
+    /// <see cref="Check"/> compares the spatial grid, the sense job and the soil chunks against the plain code.
     /// </summary>
     public static class PerfTests
     {
-        public static void RunMenu() => Measure(1000, 5000, 256, 30, 1, null, "1,000 creatures");
+        public static void RunMenu() => Measure(1000, 5000, 256, 30, 1, null, "1,000 moving bodies");
 
         public static void StressMenu() => Measure(10000, 20000, 512, 10, 1, null, "stress");
 
@@ -28,13 +27,12 @@ namespace Evolution.EditorTools
 
         public static void Run()
         {
-            int creatures = Int("-creatures", 1000), trees = Int("-trees", 5000), cells = Int("-cells", 256), days = Int("-days", 30), seed = Int("-seed", 1);
+            int creatures = Int("-creatures", 1000), rooted = Int("-rooted", 5000), cells = Int("-cells", 256), days = Int("-days", 30), seed = Int("-seed", 1);
             int chunks = Int("-chunks", -1);
-            Measure(creatures, trees, cells, days, seed, s =>
+            Measure(creatures, rooted, cells, days, seed, s =>
             {
                 s.spatialGrid = Arg("-grid") != "off";
-                s.useJobs = Arg("-jobs") != "off";
-                s.senseJob = Arg("-sense") != "off" && Arg("-jobs") != "off";
+                s.senseJob = Arg("-sense") != "off";
                 if (chunks > 0) s.idleChunkInterval = chunks;
             }, Arg("-label") ?? "run");
         }
@@ -48,43 +46,43 @@ namespace Evolution.EditorTools
             return null;
         }
 
-        /// <summary>A world of <paramref name="cells"/>² metres with about the given numbers of trees and creatures.</summary>
-        /// <param name="strangers">Fraction of the creatures that are a second, unrelated and much bigger form (so there are threats, flights and hunts).</param>
-        /// <param name="treeWidth">Fraction of the world (from the west edge) that gets trees.</param>
-        public static EvolutionSim Build(int creatures, int trees, int cells, int seed, Action<SimSettings> configure, out string setup, float strangers = 0f, float treeWidth = 1f)
+        /// <summary>A world of <paramref name="cells"/>² metres with about the given numbers of moving and rooted bodies.</summary>
+        /// <param name="strangers">Fraction of the moving bodies that are a second, unrelated and much bigger form (so there are threats, flights and hunts).</param>
+        /// <param name="rootedWidth">Fraction of the world (from the west edge) that gets rooted bodies.</param>
+        public static EvolutionSim Build(int creatures, int rooted, int cells, int seed, Action<SimSettings> configure, out string setup, float strangers = 0f, float rootedWidth = 1f)
         {
-            var assets = TreeSceneSetup.EnsureAssets();
             var s = new SimSettings
             {
                 worldCells = cells,
-                maxTrees = Mathf.Max(700, Mathf.CeilToInt(trees * 1.15f)),
-                maxCreatures = Mathf.Max(120, Mathf.CeilToInt(creatures * 1.2f)),
-                creatureArrivalYear = 0f, creatureArrivalMinTrees = 0, initialCreatures = 0, creatureReturnYears = 0f,
+                maxCreatures = Mathf.Max(120, Mathf.CeilToInt((creatures + rooted) * 1.2f)),
+                creatureArrivalYear = 0f, creatureArrivalMinBodies = 0, initialCreatures = 0, creatureReturnYears = 0f, founderGroups = 0,
             };
             configure?.Invoke(s);
             var sw = Stopwatch.StartNew();
-            var sim = new EvolutionSim(s, new TreeGenome(), assets.roots, assets.bark, assets.leaves, seed);
+            var sim = new EvolutionSim(s, seed);
             long worldMs = sw.ElapsedMilliseconds;
             var rng = new System.Random(seed * 7 + 3);
             float half = sim.world.extent * 0.5f;
-            int founders = sim.variants.Count;
-            for (int tries = 0; sim.trees.Count < trees && tries < trees * 6; tries++)
-            {
-                var v = sim.variants[rng.Next(founders)];
-                var p = new Vector2(-half + (float)rng.NextDouble() * 2f * half * treeWidth * 0.98f, (float)(rng.NextDouble() * 2 - 1) * half * 0.98f);
-                var stage = rng.NextDouble() < 0.6 ? LifeStage.Adult : LifeStage.Adolescent;
-                sim.Plant(v, p, stage, 0.3f * v.Body(LifeStage.Adult).cost);
-            }
-            var form = CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin);
-            var pop = new CreaturePopulation(sim, form, seed);
+            var pop = new CreaturePopulation(sim, seed);
             sim.creatures = pop;
             pop.arrived = true;
+            int planted = 0;
+            for (int tries = 0; planted < rooted && tries < rooted * 6; tries++)
+            {
+                var p = new Vector2(-half + (float)rng.NextDouble() * 2f * half * rootedWidth * 0.98f, (float)(rng.NextDouble() * 2 - 1) * half * 0.98f);
+                int cell = sim.world.InBounds(p) ? sim.world.CellOf(p) : -1;
+                if (!pop.CanLiveAt(pop.rootedFounder, cell)) continue;
+                var r = pop.Introduce(pop.rootedFounder, p, 0.6f);
+                r.growth = 0.3f + 0.7f * (float)rng.NextDouble();
+                planted++;
+            }
+            var form = pop.founder;
             CreatureForm big = null;
             if (strangers > 0f)
             {
-                big = form.CloneDNA();
-                big.plan.length = 2.4f; big.plan.radius = 0.26f;
-                big.Rebuild(); big.UpdateGenome();
+                var g = form.graph.Clone();
+                foreach (var sec in g.sections) { sec.a *= 1.6f; sec.b *= 1.6f; sec.r0 *= 1.6f; sec.r1 *= 1.6f; }
+                big = CreatureForm.FromGraph(g, form.brain);
             }
             for (int i = 0; i < creatures; i++)
             {
@@ -98,17 +96,17 @@ namespace Evolution.EditorTools
                 var cr = pop.Introduce(big != null && i < creatures * strangers ? big : form, p, 0.8f);
                 cr.age = (float)rng.NextDouble() * form.body.lifespanDays * 0.5f;
             }
-            setup = $"world {cells}x{cells} m (generated in {worldMs} ms), {sim.trees.Count} trees, {pop.creatures.Count} creatures, " +
-                    $"grid {On(s.spatialGrid)}, tree jobs {On(s.useJobs)}, sense job {On(s.senseJob)}, idle soil chunks step every {s.idleChunkInterval} ticks";
+            setup = $"world {cells}x{cells} m (generated in {worldMs} ms), {planted} rooted bodies, {pop.creatures.Count} bodies in all, " +
+                    $"grid {On(s.spatialGrid)}, sense job {On(s.senseJob)}, idle soil chunks step every {s.idleChunkInterval} ticks";
             return sim;
         }
 
         static string On(bool b) => b ? "on" : "off";
 
-        public static void Measure(int creatures, int trees, int cells, int days, int seed, Action<SimSettings> configure, string label)
+        public static void Measure(int creatures, int rooted, int cells, int days, int seed, Action<SimSettings> configure, string label)
         {
-            var sim = Build(creatures, trees, cells, seed, configure, out string setup);
-            Debug.Log($"[Perf] {label}: {setup}. Jobs run as Burst code: {(BurstProbe.RunsAsBurst() ? "yes" : "NO")}, Burst safety checks {(Unity.Burst.BurstCompiler.Options.EnableBurstSafetyChecks ? "on" : "off")}");
+            var sim = Build(creatures, rooted, cells, seed, configure, out string setup);
+            Debug.Log($"[Perf] {label}: {setup}. Burst safety checks {(Unity.Burst.BurstCompiler.Options.EnableBurstSafetyChecks ? "on" : "off")}");
             for (int d = 0; d < 3; d++) sim.Advance(1f);   // warm up (first decisions, first grid builds, Burst compile)
             SimProfiler.Reset();
             SimProfiler.enabled = true;
@@ -125,9 +123,9 @@ namespace Evolution.EditorTools
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
             sb.AppendLine($"[Perf] {label}: {days} days in {ms.ToString("0", inv)} ms = {(ms / days).ToString("0.00", inv)} ms per simulated day " +
-                          $"(worst day {worst.ToString("0.0", inv)} ms, includes a tree tick every {sim.settings.dt:0} days). " +
-                          $"End: {sim.trees.Count} trees, {sim.creatures.creatures.Count} creatures, {sim.carcasses.Count} carcasses, " +
-                          $"{sim.creatures.trials.Pending} trials waiting.");
+                          $"(worst day {worst.ToString("0.0", inv)} ms, includes a world tick every {sim.settings.dt:0} days). " +
+                          $"End: {sim.creatures.creatures.Count} bodies, {sim.carcasses.Count} carcasses, " +
+                          $"{sim.creatures.trials.Pending + sim.creatures.abilityTrials.Pending} trials waiting.");
             sb.Append(SimProfiler.Report(days));
             Debug.Log(sb.ToString());
         }
@@ -143,66 +141,57 @@ namespace Evolution.EditorTools
         /// <summary>A fingerprint of the whole population, to compare two runs.</summary>
         static string State(EvolutionSim sim)
         {
-            double px = 0, py = 0, e = 0, h = 0, te = 0, th = 0;
+            double px = 0, py = 0, e = 0, h = 0;
             foreach (var c in sim.creatures.creatures) { px += c.pos.x; py += c.pos.y; e += c.energy; h += c.health; }
-            foreach (var t in sim.trees) { te += t.energy; th += t.health; }
             var inv = CultureInfo.InvariantCulture;
             var p = sim.creatures;
-            return $"{p.creatures.Count} creatures (x {px.ToString("R", inv)}, y {py.ToString("R", inv)}, energy {e.ToString("R", inv)}, health {h.ToString("R", inv)}), " +
-                   $"{sim.trees.Count} trees (energy {te.ToString("R", inv)}, health {th.ToString("R", inv)}), born {p.born}, kills {p.killed}, births {p.births}, " +
-                   $"flights {p.flights}, chased off {p.chasedOff}";
+            return $"{p.creatures.Count} bodies (x {px.ToString("R", inv)}, y {py.ToString("R", inv)}, energy {e.ToString("R", inv)}, health {h.ToString("R", inv)}), " +
+                   $"born {p.born}, kills {p.killed}, births {p.births}, flights {p.flights}, chased off {p.chasedOff}";
         }
 
-        static double TreeEnergy(EvolutionSim sim) { double e = 0; foreach (var t in sim.trees) e += t.energy; return e; }
+        static double BodyEnergy(EvolutionSim sim) { double e = 0; foreach (var c in sim.creatures.creatures) e += c.energy; return e; }
         static double SoilTotal(EvolutionSim sim) { sim.world.CatchUpAll(); double s = 0; foreach (var a in sim.world.map.available) s += a; return s; }
 
         /// <summary>
-        /// The grid and the sense job give exactly the same run as the full-list searches; the tree jobs and the soil chunks give
-        /// the same run to rounding. Also checks the grid's queries against brute force.
+        /// The grid and the sense job give exactly the same run as the full-list searches; the soil chunks give the same run
+        /// to rounding. Also checks the grid's queries against brute force.
         /// </summary>
         public static void Check()
         {
             _fails = 0;
             GridQueries();
             const int days = 40;
-            EvolutionSim Go(Action<SimSettings> cfg, float treeWidth = 1f, int run = days)
+            EvolutionSim Go(Action<SimSettings> cfg, float rootedWidth = 1f, int run = days)
             {
-                var sim = Build(400, 2500, 160, 5, cfg, out _, 0.25f, treeWidth);
+                var sim = Build(400, 2500, 160, 5, cfg, out _, 0.25f, rootedWidth);
                 for (int d = 0; d < run; d++) sim.Advance(1f);
                 return sim;
             }
-            void Plain(SimSettings s) { s.spatialGrid = false; s.useJobs = false; s.senseJob = false; s.idleChunkInterval = 1; }
+            void Plain(SimSettings s) { s.spatialGrid = false; s.senseJob = false; s.idleChunkInterval = 1; }
 
             var plain = Go(Plain);
             string a = State(plain);
             string b = State(Go(s => { Plain(s); s.spatialGrid = true; }));
             Debug.Log($"[PerfCheck] plain: {a}\n[PerfCheck] grid:  {b}");
-            Expect(a == b, "the spatial grid gives exactly the same 40 days as searching every tree and creature (400 creatures, 2,500 trees)");
+            Expect(a == b, "the spatial grid gives exactly the same 40 days as searching every body (400 moving, 2,500 rooted)");
             string c = State(Go(s => { Plain(s); s.spatialGrid = true; s.senseJob = true; }));
             Debug.Log($"[PerfCheck] sense: {c}");
             Expect(a == c, "the sense job (Burst, all cores) gives exactly the same 40 days");
 
-            var jobs = Go(s => { Plain(s); s.useJobs = true; });
-            double e0 = TreeEnergy(plain), e1 = TreeEnergy(jobs), s0 = SoilTotal(plain), s1 = SoilTotal(jobs);
-            Debug.Log($"[PerfCheck] tree jobs: {State(jobs)}");
-            Expect(Math.Abs(jobs.trees.Count - plain.trees.Count) <= plain.trees.Count * 0.03f && Math.Abs(e1 - e0) <= 0.03 * Math.Abs(e0) + 1.0
-                   && Math.Abs(s1 - s0) <= 1e-3 * s0,
-                   $"the tree jobs (light, water, nutrients, soil in Burst) give the same forest to rounding: {jobs.trees.Count} vs {plain.trees.Count} trees, " +
-                   $"tree energy {e1:0} vs {e0:0}, soil {s1:0.000} vs {s0:0.000}");
-
-            // Soil chunks: trees only in the west 40% of the world, 120 days (12 tree ticks), so most chunks are idle.
+            // Soil chunks: rooted bodies only in the west 40% of the world, 120 days (12 world ticks), so most chunks are idle.
             var westPlain = Go(Plain, 0.4f, 120);
             var chunked = Go(s => { Plain(s); s.idleChunkInterval = 8; }, 0.4f, 120);
-            double s3 = SoilTotal(westPlain), s2 = SoilTotal(chunked), e3 = TreeEnergy(westPlain), e2 = TreeEnergy(chunked);
-            Expect(Math.Abs(chunked.trees.Count - westPlain.trees.Count) <= westPlain.trees.Count * 0.03f && Math.Abs(s2 - s3) <= 1e-3 * s3 && Math.Abs(e2 - e3) <= 0.03 * Math.Abs(e3) + 1.0,
-                   $"idle soil chunks stepping every 8th tick give the same soil and forest to rounding (120 days): soil {s2:0.000} vs {s3:0.000}, " +
-                   $"{chunked.trees.Count} vs {westPlain.trees.Count} trees, tree energy {e2:0} vs {e3:0}");
+            double s3 = SoilTotal(westPlain), s2 = SoilTotal(chunked), e3 = BodyEnergy(westPlain), e2 = BodyEnergy(chunked);
+            int n3 = westPlain.creatures.creatures.Count, n2 = chunked.creatures.creatures.Count;
+            Expect(Math.Abs(n2 - n3) <= n3 * 0.03f && Math.Abs(s2 - s3) <= 1e-3 * s3 && Math.Abs(e2 - e3) <= 0.03 * Math.Abs(e3) + 1.0,
+                   $"idle soil chunks stepping every 8th tick give the same soil and bodies to rounding (120 days): soil {s2:0.000} vs {s3:0.000}, " +
+                   $"{n2} vs {n3} bodies, energy {e2:0} vs {e3:0}");
             Debug.Log($"[PerfCheck] chunked: {State(chunked)}\n[PerfCheck] every chunk every tick: {State(westPlain)}");
             int idle = 0, total = chunked.world.ChunkCount;
             chunked.world.ClearActiveChunks();
-            foreach (var t in chunked.trees) { chunked.world.MarkActive(t.rootCells); chunked.world.MarkActive(t.canopyCells); }
+            foreach (var cr in chunked.creatures.creatures) if (cr.form.rooted) chunked.world.MarkActive(cr.pos, cr.form.rootSpread * CreaturePopulation.LengthScale(cr));
             for (int ch = 0; ch < total; ch++) if (!chunked.world.IsChunkActive(ch)) idle++;
-            Debug.Log($"[PerfCheck] {idle} of {total} soil chunks have no roots or crowns in this world (they step every 8th tick)");
+            Debug.Log($"[PerfCheck] {idle} of {total} soil chunks have no rooted bodies in this world (they step every 8th tick)");
 
             Debug.Log(_fails == 0 ? "[PerfCheck] ALL PASSED" : $"[PerfCheck] {_fails} FAILED");
         }

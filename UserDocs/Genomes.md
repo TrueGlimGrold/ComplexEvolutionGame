@@ -1,5 +1,7 @@
 # Genomes and save files
 
+> **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
+
 Every organism is now plain numbers. No Unity assets are needed to build, copy, mutate or save one.
 
 ## What a genome is

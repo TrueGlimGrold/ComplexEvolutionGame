@@ -1,5 +1,7 @@
 # One body model for all life (Phase 14)
 
+> **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
+
 A tree and a worm are now the same kind of thing: a **body graph**. Code: `Assets/Scripts/Body/`.
 
 ## Sections (step 133)

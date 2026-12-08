@@ -59,7 +59,7 @@ namespace Evolution.EditorTools
                 bool back = SeedString.TryImport(seed, out CreatureForm f2, out string err);
                 Check(seed.StartsWith(Body.BodyGenome.Prefix) && back && f2.Exact && f2.graph.sections.Count == ex.graph.sections.Count,
                       $"an exact body's seed string gives back its body ({(back ? f2.graph.sections.Count.ToString() : err)} sections)");
-                Check(SeedString.KindOf(seed) == "creature", "a body seed string reads as a creature");
+                Check(SeedString.KindOf(seed) == "body", "a body seed string reads as a body");
             }
 
             // The branch lives on, and saving keeps the families apart.

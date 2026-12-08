@@ -1,5 +1,7 @@
 # Polish and release (Phase 13)
 
+> **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
+
 ## Settings menu (step 126)
 
 The settings menu opens from **Settings** on the main menu, or from the **Settings** button in a running world. Changes take effect at once and are saved to `settings.json` in the player's data folder:

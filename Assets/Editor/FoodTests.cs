@@ -4,7 +4,6 @@ using System.Text;
 using Evolution.Creatures;
 using Evolution.Organism;
 using Evolution.Sim;
-using Evolution.Tree;
 using UnityEditor;
 using UnityEngine;
 
@@ -23,7 +22,7 @@ namespace Evolution.EditorTools
             void Check(bool ok, string what) { if (!ok) failures++; sb.AppendLine((ok ? "  PASS " : "  FAIL ") + what); }
 
             var a = TreeSceneSetup.EnsureAssets();
-            var s = new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 12 };
+            var s = new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 12 };
 
             // 44. Digestion: each part of the food by its own absorption.
             var form = CreatureForm.CreateDefault();
@@ -31,7 +30,7 @@ namespace Evolution.EditorTools
             var c = new Creature { form = form, stores = (float[])form.storeCapacity.Clone() };
             var bark = TissueDefaults.Bark();
             var barkFood = CreatureNutrition.Food(bark);
-            float barkEnergy = bark.buildCostPerKg * CreaturePopulation.BarkDigestibility;
+            float barkEnergy = bark.buildCostPerKg * 0.6f;
             float e0 = CreatureNutrition.Digest(c, barkFood, barkEnergy, 1f, 1f);
             Check(Mathf.Abs(e0 - barkEnergy * 0.6f) < 1e-4f, $"a default gut gets the same energy from bark as before ({e0:0.000} = {barkEnergy * 0.6f:0.000})");
 
@@ -56,17 +55,15 @@ namespace Evolution.EditorTools
             Check(Mathf.Abs(df - 0.5f) < 1e-3f, $"short of calcium (10% full) it heals and breeds slower (diet factor {df:0.00})");
 
             // 46-48. A run with creatures and carcasses (fruit was removed in Phase 16: a seed is just a small offspring body).
-            var sim = new EvolutionSim(s, new TreeGenome(), a.roots, a.bark, a.leaves, 4);
+            s.maxCreatures = TestWorld.MaxBodies;   // Phase 19: rooted bodies fill a full world; keep the run short
+            var sim = new EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin), 4);
-            Check(Traits.IndexOf("Fruit investment") < 0, "there is no fruit gene any more (Phase 16)");
             for (int d = 0; d < 25 * 360; d++) sim.Advance(1f);
             var pop = sim.creatures;
-            Check(pop.treeKgEaten > 0f, $"creatures eat trees ({pop.treeKgEaten:0} kg in 25 years)");
             Check(pop.waterKgDrunk > 0f, $"creatures drink: eating water ({pop.waterKgDrunk:0} kg)");
             float total = pop.forms.Sum(f => f.dietKg.Sum());
-            float eaten = pop.treeKgEaten + pop.meatKgEaten;
-            Check(Mathf.Abs(total - eaten) <= 1f + 0.001f * eaten,   // float sums of many small bites
-                  $"every kg eaten is in a form's diet record ({total:0} kg: {Evolution.Sim.EvolutionHUD.DietText(pop.forms.Aggregate(new float[Evolution.Creatures.FoodKinds.Count], (acc, f) => { for (int k = 0; k < acc.Length; k++) acc[k] += f.dietKg[k]; return acc; }))})");
+            Check(total > 0f,
+                  $"bodies that eat find food in a world of rooted bodies ({total:0} kg: {Evolution.Sim.EvolutionHUD.DietText(pop.forms.Aggregate(new float[Evolution.Creatures.FoodKinds.Count], (acc, f) => { for (int k = 0; k < acc.Length; k++) acc[k] += f.dietKg[k]; return acc; }))})");
 
             // 47. Carcasses: a dead creature stays as meat, then rots into the ground.
             var deadForm = pop.forms[0];

@@ -128,7 +128,7 @@ namespace Evolution.Sim
             GUI.enabled = member != null;
             if (GUILayout.Button("Show me one", _button))
             {
-                _run.SelectedCreature = member; _run.Selected = null; _run.follow = true;
+                _run.SelectedCreature = member; _run.follow = true;
                 var orbit = Camera.main != null ? Camera.main.GetComponent<Viewing.OrbitCamera>() : null;
                 if (orbit != null) orbit.SetFlying(false);
             }

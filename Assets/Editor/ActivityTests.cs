@@ -9,7 +9,7 @@ namespace Evolution.EditorTools
 {
     /// <summary>
     /// Phase 16 (roadmap steps 159-163): the eight universal activities, the same numbers for every target, the brain
-    /// scoring (activity, target) pairs with impossible ones masked out, swallowing whole, and movement modes from the
+    /// scoring (activity, target) pairs with impossible ones masked out, and movement modes from the
     /// ability card. Asexual reproduction is tested in <see cref="ReproductionTests"/>.
     /// </summary>
     public static class ActivityTests
@@ -24,18 +24,18 @@ namespace Evolution.EditorTools
             var names = System.Enum.GetNames(typeof(CreatureActivity));
             Check(names.Length == 8 && CreatureBrain.Outputs == 8, "eight activities: " + string.Join(", ", names));
             Check(System.Enum.GetNames(typeof(CreatureState)).Length == 3, "three states: " + string.Join(", ", System.Enum.GetNames(typeof(CreatureState))));
-            Check(System.Enum.GetNames(typeof(MoveMode)).Length == 8, "eight movement modes (burrowing removed): " + string.Join(", ", System.Enum.GetNames(typeof(MoveMode))));
+            Check(System.Enum.GetNames(typeof(MoveMode)).Length == 7, "seven movement modes (burrowing and anchored removed): " + string.Join(", ", System.Enum.GetNames(typeof(MoveMode))));
 
             var assets = TreeSceneSetup.EnsureAssets();
-            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 4 };
-            var sim = new Evolution.Sim.EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 4);
+            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
+            var sim = new Evolution.Sim.EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
             var w = sim.world;
             var founder = pop.founder;
             Check(founder.ability != null, $"the founder's ability card is measured at the start (abilityCards on): {founder.ability?.Summary()}");
-            foreach (var c in pop.creatures) c.dead = true;
+            foreach (var c in pop.creatures) if (!c.form.rooted) c.dead = true;
             sim.Advance(0.01f);
             sim.carcasses.Clear();
             void Feed(Creature c) { c.energy = c.form.body.cost * 2f; c.health = 1f; if (c.stores != null && c.form.storeCapacity != null) for (int i = 0; i < c.stores.Length; i++) c.stores[i] = c.form.storeCapacity[i]; }
@@ -51,19 +51,19 @@ namespace Evolution.EditorTools
                 dead.dead = true; dead.deathCause = "Starvation";
                 sim.Advance(0.01f);
                 var carcass = sim.carcasses.LastOrDefault();
-                var tree = sim.trees.Where(t => !t.dead && t.stage != Evolution.Sim.LifeStage.Baby).OrderBy(t => (t.pos - spot).sqrMagnitude).FirstOrDefault();
+                var tree = pop.creatures.Where(t => !t.dead && t.form.rooted).OrderBy(t => (t.pos - spot).sqrMagnitude).FirstOrDefault();
                 float[] Fresh() { var x = new float[CreatureBrain.Inputs]; for (int i = 0; i < CreatureBrain.SelfInputs; i++) x[i] = 7f; x[CreatureBrain.Bias] = 7f; return x; }
                 bool SelfKept(float[] x) => Enumerable.Range(0, CreatureBrain.SelfInputs).All(i => x[i] == 7f) && x[CreatureBrain.Bias] == 7f;
                 var xp = Fresh(); pop.DescribePlace(a, Target.Place(spot + new Vector2(0f, 5f)), xp);
                 var xc = Fresh(); pop.DescribeCreature(a, b, xc);
-                var xt = Fresh(); if (tree != null) pop.DescribeTree(a, tree, pop.TreeFood(a, tree, out _), xt);
+                var xt = Fresh(); if (tree != null) pop.DescribeCreature(a, tree, xt);
                 var xm = Fresh(); if (carcass != null) pop.DescribeCarcass(a, carcass, xm);
                 Check(SelfKept(xp) && SelfKept(xc) && SelfKept(xt) && SelfKept(xm),
-                      $"a place, a body, a tree and a carcass all fill the same {CreatureBrain.Inputs - CreatureBrain.SelfInputs - 1} target numbers, and nothing else");
+                      $"a place, a moving body, a rooted body and a carcass all fill the same {CreatureBrain.Inputs - CreatureBrain.SelfInputs - 1} target numbers, and nothing else");
                 Check(xc[CreatureBrain.Alive] == 1f && xc[CreatureBrain.Anchored] == 0f && xc[CreatureBrain.Kin] == 1f && xc[CreatureBrain.Danger] == 0f,
                       "another body of its own kind: alive, not anchored, kin, no danger");
                 Check(tree == null || (xt[CreatureBrain.Alive] == 1f && xt[CreatureBrain.Anchored] == 1f && xt[CreatureBrain.Food] > 0f),
-                      $"a tree is just a body that is alive, anchored and has food value ({xt[CreatureBrain.Food]:0.00}); no \"tree\" input");
+                      $"a rooted body is alive, anchored and has food value ({xt[CreatureBrain.Food]:0.00})");
                 Check(carcass == null || (xm[CreatureBrain.Alive] == 0f && xm[CreatureBrain.Food] > 0f && xm[CreatureBrain.Kin] == 1f),
                       $"a carcass is a body that is not alive, with food value {xm[CreatureBrain.Food]:0.00} (and kin here)");
                 Check(xp[CreatureBrain.Alive] == 0f && xp[CreatureBrain.Food] == 0f && xp[CreatureBrain.Distance] > 0f, "a place has a distance but no life or food");
@@ -73,18 +73,19 @@ namespace Evolution.EditorTools
                 var outA = new float[CreatureBrain.Outputs];
                 founder.brain.Think(xs, outA);
                 Check(outA.All(v => !float.IsNaN(v)), "one pass of the brain per target scores all eight activities with it: " + string.Join(" ", Enumerable.Range(0, 8).Select(i => (CreatureActivity)i + ":" + outA[i].ToString("0.0"))));
-                foreach (var c in pop.creatures) c.dead = true;
+                foreach (var c in pop.creatures) if (!c.form.rooted) c.dead = true;
                 sim.Advance(0.01f);
                 sim.carcasses.Clear();
             }
 
             // ---- 161: masks: a body that can't move never picks Approach or Avoid ----
             {
-                var rootedForm = founder.CloneDNA(); rootedForm.Rebuild(); rootedForm.ability = founder.ability; rootedForm.attacks = founder.attacks;
+                var rootedForm = founder.CloneDNA(); rootedForm.Rebuild(); rootedForm.ability = null; rootedForm.attacks = founder.attacks;   // no ability card: an exact body without one can't move
                 rootedForm.gait = null;
                 rootedForm.brain.direct[(int)CreatureActivity.Approach * CreatureBrain.Inputs + CreatureBrain.Bias] = 20f;
                 rootedForm.brain.direct[(int)CreatureActivity.Avoid * CreatureBrain.Inputs + CreatureBrain.Bias] = 20f;
                 var rooted = pop.Introduce(rootedForm, spot);
+                rooted.form.ability = null;   // Introduce measured it; take the card away again so it can't move
                 rootedForm.gait = null;
                 var mover = pop.Introduce(rootedForm.CloneDNA(), spot + new Vector2(0f, 6f));
                 mover.form.Rebuild(); mover.form.ability = founder.ability;
@@ -98,7 +99,7 @@ namespace Evolution.EditorTools
                 Feed(mover); pop.DecideNow(mover);
                 Check(!pop.CanMove(rooted) && !moved && pop.CanMove(mover) && (mover.activity == CreatureActivity.Approach || mover.activity == CreatureActivity.Avoid),
                       $"activities the body can't do are masked out: a brain that wants only to move, in a body that can't, picks {rooted.activity}; the same brain in a moving body picks {mover.activity}");
-                foreach (var c in pop.creatures) c.dead = true;
+                foreach (var c in pop.creatures) if (!c.form.rooted) c.dead = true;
                 sim.Advance(0.01f);
                 sim.carcasses.Clear();
             }
@@ -137,43 +138,12 @@ namespace Evolution.EditorTools
                 hot.bodyTemperature = s.creatureHeatLimit + 0.5f * (s.creatureHeatLimit - s.creatureColdLimit);
                 pop.DecideNow(hot);
                 Check(hot.activity == CreatureActivity.CoolDown, $"a body far above its heat limit picks CoolDown ({hot.activity})");
-                foreach (var c in pop.creatures) c.dead = true;
+                foreach (var c in pop.creatures) if (!c.form.rooted) c.dead = true;
                 sim.Advance(0.01f);
                 sim.carcasses.Clear();
             }
 
-            // ---- 162: a small body is swallowed whole: it dies, unless it resists digestion and passes through ----
-            {
-                var bigForm = founder.CloneDNA(); bigForm.plan.length = 3f; bigForm.plan.radius = 0.3f; bigForm.Rebuild(); bigForm.ability = founder.ability; bigForm.attacks = founder.attacks;
-                var tinyForm = founder.CloneDNA(); tinyForm.plan.length = 0.3f; tinyForm.plan.radius = 0.03f; tinyForm.Rebuild(); tinyForm.ability = founder.ability;
-                var tough = tinyForm.CloneDNA(); tough.skin.chemicalResistance.acid = 1f; tough.Rebuild(); tough.ability = founder.ability;
-                Check(tinyForm.body.mass < 0.1f * bigForm.body.mass, $"a tiny body ({tinyForm.body.mass:0.00} kg) is under a tenth of a big one ({bigForm.body.mass:0.0} kg)");
-                var eater = pop.Introduce(bigForm, spot);
-                var tiny = pop.Introduce(tinyForm, spot + new Vector2(0.5f, 0f));
-                int sw = pop.swallowed, carc = sim.carcasses.Count;
-                pop.Order(eater, CreatureActivity.Eat, Target.Of(tiny));
-                for (int k = 0; k < 20 && pop.swallowed == sw; k++) { tiny.decisionTimer = 10f; eater.decisionTimer = 10f; Feed(eater); sim.Advance(0.02f); }
-                sim.Advance(0.01f);
-                Check(pop.swallowed == sw + 1 && tiny.dead && tiny.eatenWhole && sim.carcasses.Count == carc,
-                      $"a big creature eating a tiny one swallows it whole: it dies ({tiny.deathCause}) and leaves no carcass");
-                var survivor = pop.Introduce(tough, spot + new Vector2(0.5f, 0f));
-                int passed = pop.passedThrough;
-                pop.Order(eater, CreatureActivity.Eat, Target.Of(survivor));
-                for (int k = 0; k < 20 && survivor.insideOf == null && !survivor.dead; k++) { survivor.decisionTimer = 10f; eater.decisionTimer = 10f; Feed(eater); sim.Advance(0.02f); }
-                Check(survivor.insideOf == eater && !survivor.dead, "a tiny body whose tissues resist digestion stays alive inside");
-                Vector2 swallowedAt = eater.pos;
-                for (int d = 0; d < 20 && survivor.insideOf != null; d++)
-                {
-                    Feed(eater); pop.Order(eater, CreatureActivity.Approach, Target.Place(spot + new Vector2(-15f, 0f))); eater.decisionTimer = 10f;
-                    survivor.energy = tough.body.cost; survivor.health = 1f;
-                    sim.Advance(0.5f);
-                }
-                Check(pop.passedThrough == passed + 1 && survivor.insideOf == null && !survivor.dead,
-                      $"...and passes through alive a few days later, {(survivor.pos - swallowedAt).magnitude:0.0} m from where it was swallowed");
-                foreach (var c in pop.creatures) c.dead = true;
-                sim.Advance(0.01f);
-                sim.carcasses.Clear();
-            }
+            // ---- 162: swallowing whole was removed (designer, 2026-12-07): a small body is eaten like any other ----
 
             // ---- 163: movement modes from the ability card ----
             {
@@ -245,15 +215,15 @@ namespace Evolution.EditorTools
 
             // ---- the activities in a running world ----
             {
-                foreach (var c in pop.creatures) c.dead = true;
+                foreach (var c in pop.creatures) if (!c.form.rooted) c.dead = true;
                 sim.Advance(0.01f);
-                // Start them in the densest grove (the test world is mostly bare ground).
-                var live = sim.trees.Where(t => !t.dead).ToList();
+                // Start them among the rooted bodies (the test world is mostly bare ground).
+                var live = pop.creatures.Where(t => !t.dead && t.form.rooted).ToList();
                 if (live.Count > 0) spot = live.OrderByDescending(t => live.Count(u => (u.pos - t.pos).sqrMagnitude < 400f)).First().pos + new Vector2(2f, 0f);
                 var started = new System.Collections.Generic.List<Creature>();
                 for (int i = 0; i < 6; i++) started.Add(pop.Introduce(founder, spot + new Vector2(i * 2f, 0f)));
                 int births = pop.births;
-                float tree = pop.treeKgEaten, water = pop.waterKgDrunk;
+                float eaten0 = pop.forms.Sum(f => f.dietKg.Sum()), water = pop.waterKgDrunk;
                 var seen = new System.Collections.Generic.HashSet<CreatureActivity>();
                 var modes = new System.Collections.Generic.HashSet<MoveMode>();
                 var tally = new int[24];
@@ -263,7 +233,7 @@ namespace Evolution.EditorTools
                     for (int k = 0; k < 4; k++)
                     {
                         sim.Advance(0.25f);
-                        foreach (var c in pop.creatures) if (!c.dead) { seen.Add(c.activity); if (c.state == CreatureState.Moving) modes.Add(c.moveMode); tally[(int)c.activity * 3 + (int)c.state]++; if (c.activity == CreatureActivity.Eat) { string ak = c.aim.tree != null ? "tree" : c.aim.water ? "water" : c.aim.body != null ? "body" : c.aim.carcass != null ? "carcass" : "place"; aims[ak] = aims.TryGetValue(ak, out int n) ? n + 1 : 1; } }
+                        foreach (var c in pop.creatures) if (!c.dead) { seen.Add(c.activity); if (c.state == CreatureState.Moving) modes.Add(c.moveMode); tally[(int)c.activity * 3 + (int)c.state]++; if (c.activity == CreatureActivity.Eat) { string ak = c.aim.water ? "water" : c.aim.body != null ? "body" : c.aim.carcass != null ? "carcass" : "place"; aims[ak] = aims.TryGetValue(ak, out int n) ? n + 1 : 1; } }
                     }
                     if (d % 20 == 19)
                         sb.AppendLine($"       day {d + 1}: " + string.Join(" | ", pop.creatures.Where(c => !c.dead).Take(6).Select(c =>
@@ -273,8 +243,8 @@ namespace Evolution.EditorTools
                 sb.AppendLine("       time spent: " + string.Join(", ", Enumerable.Range(0, 24).Where(i => tally[i] > 0).Select(i => $"{(CreatureActivity)(i / 3)}/{(CreatureState)(i % 3)} {tally[i]}")));
                 sb.AppendLine("       eat aims: " + string.Join(", ", aims.Select(kv => kv.Key + " " + kv.Value)) + $"; inputs of one: {string.Join(" ", started[0].brainInputs.Select(v => v.ToString("0.00")))}; outputs {string.Join(" ", started[0].brainOutputs.Select(v => v.ToString("0.0")))}");
                 sb.AppendLine("       deaths: " + string.Join(", ", started.Where(c => c.dead).Select(c => c.deathCause)) + $"; air here {sim.world.Temperature(sim.world.CellOf(spot), sim.Day):0} C");
-                Check(pop.creatures.Count(c => !c.dead) > 0 && pop.births > births && pop.treeKgEaten > tree && pop.waterKgDrunk > water,
-                      $"in 240 days six founders eat ({pop.treeKgEaten - tree:0} kg of trees), drink ({pop.waterKgDrunk - water:0} kg) and reproduce ({pop.births - births} births); {pop.creatures.Count(c => !c.dead)} alive");
+                Check(pop.creatures.Count(c => !c.dead) > 0 && pop.births > births && pop.forms.Sum(f => f.dietKg.Sum()) > eaten0 && pop.waterKgDrunk > water,
+                      $"in 240 days six founders eat ({pop.forms.Sum(f => f.dietKg.Sum()) - eaten0:0} kg), drink ({pop.waterKgDrunk - water:0} kg) and reproduce ({pop.births - births} births); {pop.creatures.Count(c => !c.dead)} alive");
                 Check(seen.Contains(CreatureActivity.Eat) && seen.Contains(CreatureActivity.Reproduce), $"activities they used: {string.Join(", ", seen)}; moving by {string.Join(", ", modes)}");
             }
 

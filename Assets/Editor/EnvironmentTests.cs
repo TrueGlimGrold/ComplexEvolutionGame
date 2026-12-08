@@ -3,15 +3,14 @@ using System.Text;
 using Evolution.Creatures;
 using Evolution.Organism;
 using Evolution.Sim;
-using Evolution.Tree;
 using UnityEditor;
 using UnityEngine;
 
 namespace Evolution.EditorTools
 {
     /// <summary>
-    /// Phase 3 checks: sun and seasons, water cells, soil nutrients taken by trees and returned by rotting bodies,
-    /// temperature effects on trees and creatures. Command line: -executeMethod Evolution.EditorTools.EnvironmentTests.Run
+    /// Phase 3 checks: sun and seasons, water cells, soil nutrients taken by rooted bodies and returned by rotting ones,
+    /// temperature effects on bodies. Command line: -executeMethod Evolution.EditorTools.EnvironmentTests.Run
     /// </summary>
     public static class EnvironmentTests
     {
@@ -23,7 +22,7 @@ namespace Evolution.EditorTools
 
             var a = TreeSceneSetup.EnsureAssets();
             var s = new SimSettings();
-            var sim = new EvolutionSim(s, new TreeGenome(), a.roots, a.bark, a.leaves, 3);
+            var sim = EvolutionSim.NewWorld(s, 3);
             var w = sim.world;
             int land = Enumerable.Range(0, w.CellCount).First(i => !w.blocked[i]);
 
@@ -44,29 +43,24 @@ namespace Evolution.EditorTools
             // 33/34. Water cells.
             int water = w.openWater.Count(x => x);
             Check(water > 0, $"the world has open water ({water} cells: ponds, rivers, sea)");
-            Check(sim.trees.All(t => !w.blocked[t.cell]), "no tree stands in water or on ice");
+            Check(sim.creatures.creatures.All(c => sim.creatures.CanLiveAt(c.form, w.CellOf(c.pos))), "no body stands where it can't live (water only if it swims; never on ice)");
 
-            // 36. Trees take nutrients and the pools deplete where trees grow, then refill.
+            // 36. Rooted bodies take nutrients from the soil, which refills.
+            int planted = sim.creatures.creatures.Count;
             for (int d = 0; d < 20 * 360; d++) sim.Advance(1f);
-            var under = sim.trees.SelectMany(t => t.rootCells).Distinct().ToList();
-            var bare = Enumerable.Range(0, w.CellCount).Where(i => !w.blocked[i] && w.occupant[i] < 0).Except(under).ToList();
-            Check(sim.trees.Count >= 20 && sim.births > s.founderLines * s.treesPerFounder, $"the forest survives and reproduces in the generated world ({sim.trees.Count} trees, {sim.births} born in 20 years)");
-            Check(sim.trees.Average(t => t.nutrientFactor) < 0.999f, $"soil nutrients limit some trees (mean share of need {sim.trees.Average(t => t.nutrientFactor):0.00})");
-            float k0 = w.Available(under[0], Nutrient.Nitrogen);
+            var rooted = sim.creatures.creatures.Where(c => c.form.rooted).ToList();
+            Check(rooted.Count >= 20 && sim.creatures.born > planted, $"the rooted bodies survive and reproduce in the generated world ({rooted.Count} rooted, {sim.creatures.born} born in 20 years)");
+            int under = rooted.Count > 0 ? w.CellOf(rooted[0].pos) : land;
+            float k0 = w.Available(under, Nutrient.Nitrogen);
             w.StepSoil(3600f);
-            Check(Mathf.Abs(w.Available(under[0], Nutrient.Nitrogen) - k0) > 1e-7f, "pools refill or wash out over time (weathering and rain)");
+            Check(Mathf.Abs(w.Available(under, Nutrient.Nitrogen) - k0) > 1e-7f, "pools refill or wash out over time (weathering and rain)");
 
             // 37. Decomposition.
             Vector2 spot = w.CellCenter(land);
             float before = w.Available(land, Nutrient.Phosphorus);
             sim.DecomposeAt(spot, new[] { 0.5f, 0.5f, 0.5f, 0.5f }, 0.5f);
             Check(w.Available(land, Nutrient.Phosphorus) > before, $"a rotting body returns nutrients to the ground (P {before:0.00000} -> {w.Available(land, Nutrient.Phosphorus):0.00000} kg/m2)");
-            int deadReturn = sim.deathTotals.Sum();
-            Check(deadReturn > 0, $"dead trees rot where they stood ({deadReturn} trees died and returned their nutrients)");
 
-            // 38/40. Temperature and trees.
-            Check(sim.TreeGrowthFactor(s.treeDormancyTemp - 1f) == 0f && sim.TreeGrowthFactor(20f) == 1f && sim.TreeUpkeepFactor(s.treeDormancyTemp - 1f) < 1f,
-                  "trees are dormant in the cold (no growth, lower upkeep) and grow fully when warm");
             // 39. Creatures: big, insulated bodies run warmer than small, thin-skinned ones.
             var normal = CreatureForm.CreateDefault();
             var big = normal.CloneDNA(); big.plan.radius *= 1.6f; big.skin.thermalConductivity = 0.08f; big.Rebuild();

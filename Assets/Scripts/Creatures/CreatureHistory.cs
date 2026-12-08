@@ -4,7 +4,7 @@ using Evolution.Sim;
 namespace Evolution.Creatures
 {
     /// <summary>Things that happen in a creature's life, for its history in the inspector (roadmap step 112).</summary>
-    public enum LifeEvent { Born, Arrived, Placed, Mated, GaveBirth, Fought, WonFight, StoodGround, Fled, Hunted, ChasedOff, GaveWay, Wounded, Died, Swallowed, PassedThrough }
+    public enum LifeEvent { Born, Arrived, Placed, Mated, GaveBirth, Fought, WonFight, StoodGround, Fled, Hunted, ChasedOff, GaveWay, Wounded, Died }
 
     /// <summary>One line of a creature's history. Repeats of the same event with the same other creature are merged (count).</summary>
     public struct LifeEntry
@@ -63,12 +63,10 @@ namespace Evolution.Creatures
                 LifeEvent.StoodGround => $"stood its ground against {who}",
                 LifeEvent.Fled => $"fled from {who}",
                 LifeEvent.Hunted => $"hunted {who}",
-                LifeEvent.ChasedOff => $"chased {who} off a tree",
-                LifeEvent.GaveWay => $"gave way to {who} at a tree",
+                LifeEvent.ChasedOff => $"chased {who} off its food",
+                LifeEvent.GaveWay => $"gave way to {who} at food",
                 LifeEvent.Wounded => $"was wounded{(string.IsNullOrEmpty(e.note) ? "" : ": " + e.note)}",
                 LifeEvent.Died => $"died: {e.note}",
-                LifeEvent.Swallowed => $"swallowed {who} whole",
-                LifeEvent.PassedThrough => "came out alive after being swallowed",
                 _ => e.what.ToString(),
             };
             return $"Year {e.day / EvolutionSim.DaysPerYear:0.0}: {what}{(e.count > 1 ? $" ×{e.count}" : "")}";

@@ -49,7 +49,7 @@ namespace Evolution.EditorTools
             // ---- 165: surface patches ----
             var assets = TreeSceneSetup.EnsureAssets();
             var s = new SimSettings();
-            var sim = new EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 3);
+            var sim = new EvolutionSim(s, 3);
             var w = sim.world;
             {
                 var counts = w.PatchCounts();
@@ -81,24 +81,6 @@ namespace Evolution.EditorTools
                 for (int ch = 0; ch < w.Chunks.Length; ch++)
                     foreach (var p in w.Patches(ch)) if (p.light < 0f || p.light > 3f) lit = false;
                 Check(lit, "every patch has a light (0..3 of flat ground)");
-            }
-
-            // Trunks and branches are patches too.
-            for (int d = 0; d < 6 * 360 && sim.trees.Count(t => !t.dead && t.stage >= LifeStage.Adult) < 5; d++) sim.Advance(1f);
-            {
-                var list = new System.Collections.Generic.List<SurfacePatch>();
-                int trunks = 0, branches = 0; bool owned = true;
-                var ids = new System.Collections.Generic.HashSet<int>(sim.trees.Select(t => t.id));
-                for (int ch = 0; ch < w.Chunks.Length; ch++)
-                {
-                    sim.TreePatches(ch, list);
-                    foreach (var p in list)
-                    {
-                        if (p.kind == PatchKind.Trunk) trunks++; else if (p.kind == PatchKind.Branch) branches++;
-                        if (!ids.Contains(p.owner) || p.cell < 0 || w.ChunkOfCell[p.cell] != ch) owned = false;
-                    }
-                }
-                Check(trunks > 0 && branches > 0 && owned, $"trees carry trunk ({trunks}) and branch ({branches}) patches, each owned by its tree, in its chunk ({sim.trees.Count} trees)");
             }
 
             // A body knows which kind of patch it is on.
@@ -419,7 +401,7 @@ namespace Evolution.EditorTools
                 Check(inside && pCave.Any(i => nav.nodes[i].layer == NavLayer.Cave), $"there is a way from the ground into a cave ({pCave.Count} nodes)");
 
                 // A creature walks into a cave through its mouth, along the floor, and back out.
-                var csim = new EvolutionSim(new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 2 }, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 3);
+                var csim = new EvolutionSim(new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 2, founderGroups = 0 }, 3);
                 csim.creatures = new CreaturePopulation(csim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 2);
                 for (int d = 0; d < 400 && csim.creatures.creatures.Count == 0; d++) csim.Advance(1f);
                 var pop = csim.creatures;

@@ -568,15 +568,15 @@ The designer asked for these in the current game, before Phases 19–27:
 
 ## Phase 19 — One engine for all life
 
-182. [ ] **One engine; the trees go.** Everything alive is a body in one population, run by one engine.
+182. [x] **One engine; the trees go.** Everything alive is a body in one population, run by one engine.
    - Remove the tree engine: `SimTree`, `TreeDNA`, `TreeSeedGenome`, `StageBody`, tree growth, tree drawing, the tree HUD and the tree tests.
    - A body that sits still and catches light is just a body whose tissues do that.
-183. [ ] **No producers and eaters.** Nothing in the game defines what a body *is*. Remove `BodyKind` and every place that branches on tree or creature, plant or animal, producer or eater. What a body does comes only from its tissues, its shape and its brain, and that is all the simulation reads. *(Designer, 2026-12-03: "Why do we need to define things like producers and eaters?" We don't.)*
-184. [ ] **Rooted at birth, not anchored.** Remove the anchor gene and the Anchored movement mode.
+183. [x] **No producers and eaters.** Nothing in the game defines what a body *is*. Remove `BodyKind` and every place that branches on tree or creature, plant or animal, producer or eater. What a body does comes only from its tissues, its shape and its brain, and that is all the simulation reads. *(Designer, 2026-12-03: "Why do we need to define things like producers and eaters?" We don't.)*
+184. [x] **Rooted at birth, not anchored.** Remove the anchor gene and the Anchored movement mode.
    - A body may be born with its root tissue in the ground. A body with no joints can't move, so it simply stays where it is.
    - Staying put is rewarded by cost alone: moving costs energy, set so that sitting and taking in light and soil is cheaper, as long as there are nutrients and sunlight left where it is. When they run out, bodies that can move do better.
    - **Water holds any body that can swim** *(designer, 2026-12-07)*: there is no rule that water can't hold rooted bodies. A body may root or live in water if its swim trial says it can swim; one that can't swim can't live there. (The rule is already in the tree engine: no tree there can swim yet, as none has joints.)
-185. [ ] **Growth from what the tissues take in.** A body grows only from what its own tissues take in, where it is:
+185. [x] **Growth from what the tissues take in.** A body grows only from what its own tissues take in, where it is:
    - **light:** its light-catching tissue area times the light that reaches that tissue at its height (step 199);
    - **soil:** its soil-taking tissue below the ground times the water and nutrients in that cell;
    - **eating:** what its intake tissue gets from what it bites (step 209).
@@ -585,15 +585,21 @@ The designer asked for these in the current game, before Phases 19–27:
 186. [ ] **Exact bodies only.** The simulation reads each body's section graph and ability card directly.
    - First, find and fix why seed 3 collapsed with exact bodies on (see GameDesigner.md). Seed 3 also collapses without tree storms (Phase 18), so check both together.
    - Then remove `BodyConvert.ToTree` and `ToCreature`, `CreatureGenome`, the gait race and the classic creature model.
-187. [ ] **Small founders.** The built-in founders have 1 to 3 sections. One example is a single section with root and light-catching tissue, born rooted; another is two sections with one joint and intake tissue. They are starting points, not imitations of anything.
+187. [x] **Small founders.** The built-in founders have 1 to 3 sections. One example is a single section with root and light-catching tissue, born rooted; another is two sections with one joint and intake tissue. They are starting points, not imitations of anything.
    - Remove the many-section default worm and tree bodies.
    - Adding a section is a rarer mutation than resizing a section or changing a tissue. Every section costs upkeep, so bodies only become complex when it pays.
    - The designer can still start a world with any saved body.
-188. [ ] **Dead bodies.** A body that dies stays as a carcass. Anything with intake tissue can eat it, and over time it releases its nutrients to the soil. This is a rule of the world, not a kind of life.
-189. [ ] **Evolvability test.** Checks that:
+188. [x] **Dead bodies.** A body that dies stays as a carcass. Anything with intake tissue can eat it, and over time it releases its nutrients to the soil. This is a rule of the world, not a kind of life.
+189. [x] **Evolvability test.** Checks that:
    - every founder and every saved body can be released into a world and mutates;
    - from a one-section founder, chains of single viable mutations reach bodies that move, that eat and that stay rooted, and back again.
 190. [ ] **Balance.** Run 4 seeds for 300 years from the small founders. Life never dies out, and over the first 100 years the number of species and the most complex body both keep rising.
+
+**Phase 19 notes (2026-12-07).**
+- **Done:** the tree engine is gone; every living thing is a body in one population (`CreaturePopulation`), run on its exact body graph. `BodyKind` and the anchor gene are gone; a body is rooted when tissue that takes soil minerals sits in the ground (at least 10% of a section, `BodyStats.MinBuried`; skin that only soaks up rain or touches the ground with a foot doesn't root a body). Light and soil income come only from the tissues (`CreaturePopulation.Uptake`). Founders: a one-section rooted body (`Founders.Rooted`) planted at the start, and a two-section moving body of about 8 kg (`Founders.Mover`) that arrives in groups. Adding a section is a rarer mutation (weight 0.2). Dead bodies rot and return their nutrients to the soil. `EvolvabilityTests` covers step 189.
+- **Step 186 is partly done:** seed 3 no longer collapses (founders are now planted where it is warm and the soil is good enough: `EvolutionSim.FounderCellScore`). Removing `ToTree`/`ToCreature`, `CreatureGenome`, the gait race and the classic creature model is **not done**: an exact body still builds a classic `CreatureBody` from its graph for bite rate, senses and attacks. That removal goes with Phase 20 (everything is tissue), which replaces those abilities anyway.
+- **Added while balancing (designer's calls in brackets):** a birth waiting list (`birthWaitingList` 300, `birthWaitDays` 60: births into a full world wait for room) [the designer's idea]; the daily temperature swing now costs energy, default 10 °C [the designer's idea]; light energy default 0.8; a living body loses at most a tenth of its mass a day to one eater (`LivingBitePerDay`); exact bodies keep warm by their own measured heat loss; rooted bodies skip scanning other bodies when deciding (4× faster). Swallowing whole is gone and there are only two kinds of damage: bludgeoning from a large point, piercing from a small one; every attack is just called an attack [the designer's call].
+- **Test world:** headless test runs use `TestWorld.Small` (32 m, 300 bodies, groups of 10 movers) [the designer's call]; add `-full` for the normal world.
 
 ## Phase 20 — Everything is tissue
 
@@ -606,6 +612,7 @@ Abilities come only from tissues, combined with behaviour, as the body and the b
 194. [ ] **Pointed, thin and flat tissue.** Weapons are hard tissue in a shape: pointed (a cone's tip), thin (an edge) or flat. Remove spikes, horns and claws as separate parts. What they do is measured by the attack trial (step 207).
 195. [ ] **Colour from properties.** Nothing can be coloured by hand. Remove the colour pickers for cell types and tissues and the skin colour genes.
    - One rule turns properties into colour, for ground cells and tissues alike, so the same properties always give the same colour. For example, harder is darker; other properties each move the colour one fixed way, linked so the result makes sense to look at. The rule is written down with a legend, and the designer approves it.
+   - **The rule** *(designer, 2026-12-07)*: **hardness** sets how dark (harder = darker); **nutrient density** tints green; **water content** tints blue; **density** tints red.
    - Colour then only changes when properties do. Camouflage is no longer a gene of its own: a body blends in when its outer tissue's properties look like the ground's.
    - **The outer layer's colour can evolve** *(designer, 2026-12-07)*: the skin, bark or other outer layer is the only part whose colour can change, to blend in with the ground (or stand out). Every inner tissue keeps its colour from properties. This replaces "remove the skin colour genes": they become the outer tissue's colour. (Already true of today's drawing; tree leaves no longer carry their line colour.)
 196. [ ] **Tissue test.** Checks that:
@@ -718,8 +725,14 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 231. [ ] **Tune for fast diversity.** Tune mutation rates and sizes, the cost of offspring, the cost of moving and the upkeep of sections, so a world started from one small founder reaches a target quickly without life dying out. The target is set with the designer; for example, 10 species and bodies of 5 or more sections within 100 years.
 232. [ ] **Cheap abstraction.** Trials are cached by body hash; near-identical bodies share a card; card results are scaled between sizes instead of re-run; the trial queue never falls behind at 10× speed.
 233. [ ] **Bigger worlds in blocks** (old Phase 23, trimmed). Regions are simulated in turn. Far-away regions are kept as population numbers that still evolve. Each region saves on its own.
-234. [ ] **Very small and very long lives** (old Phase 24 and the micro-life decision, trimmed). Bodies smaller than about 1 cm are kept as fields per cell, and long-lived and short-lived life run on different time steps. Only if the world-scale test needs it.
-235. [ ] **World-scale test.** A world 10 times today's size runs at 100× speed and keeps diversifying.
+234. [ ] **Settled areas sleep** *(designer, 2026-12-07)*. The computer spends its time on what is changing: new forms, bodies that are struggling, and places where something is happening.
+   - **Going to sleep:** an area of the world sleeps once it has been stable for a full year (so the seasons don't count as change): no new form has taken hold there, its number of bodies is steady and no moving body has come in. Moving and rooted bodies sleep alike.
+   - **While asleep:** its bodies stay in memory exactly as they were. They don't age, eat or move, and its soil and light are held. They can still be selected and inspected, and they are saved like any other body. Nothing is assumed to change: a stable population stays stable.
+   - **The old forms keep evolving:** a sleeping area keeps the birth rate it had while awake. Each birth is a roll: an ordinary copy is taken to replace a death, so nothing happens; a mutant becomes a real new body beside a parent of its form.
+   - **Waking up:** only the neighbourhood that is affected wakes, not the whole area. That means the bodies within reach of a new mutant, of a moving body that comes close, or of shade or roots crossing in from awake bodies; and anything the designer selects, edits or places. Most mutants die within weeks, and their neighbourhood then goes back to sleep.
+   - **Checked against a world with no sleeping:** the same seeds run with and without it, and the numbers of species, the most complex body and the population over time must match closely.
+235. [ ] **Very small and very long lives** (old Phase 24 and the micro-life decision, trimmed). Bodies smaller than about 1 cm are kept as fields per cell, and long-lived and short-lived life run on different time steps. Only if the world-scale test needs it.
+236. [ ] **World-scale test.** A world 10 times today's size runs at 100× speed and keeps diversifying.
 
 ## Dropped from the old Phases 18–26 (2026-12-03)
 
@@ -774,5 +787,5 @@ D3. [x] **Game designer** *(in the game itself; see [GameDesigner.md](GameDesign
   - It interacts with the big world through the same numbers: it is eaten, it eats, it uses and releases nutrients and oxygen, and it decomposes.
   - The player can zoom in on any patch to see a rendered sample of its life and its environment.
 
-  This is step 234. (The plankton field of the old step 179 is dropped: see Part 3.)
+  This is step 235. (The plankton field of the old step 179 is dropped: see Part 3.)
 - **Order:** keep the planned order: body model, then trials, then activities, then the 3D world, and so on.

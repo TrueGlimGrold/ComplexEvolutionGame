@@ -145,9 +145,9 @@ namespace Evolution.Body
 
     /// <summary>
     /// The one body model for all life (roadmap Phase 14). A body is a tree-shaped graph of <see cref="Section"/>s, each
-    /// wrapped in concentric <see cref="SectionLayer"/>s of <see cref="Tissue"/>, sometimes split by joints. Trees, worms
-    /// and anything evolution makes from them are all just graphs: "tree" and "creature" are only names for what a body
-    /// can do (see <see cref="BodyStats.Kind"/>).
+    /// wrapped in concentric <see cref="SectionLayer"/>s of <see cref="Tissue"/>, sometimes split by joints. Every body is
+    /// just a graph: what it does comes only from its tissues, its shape and its brain (step 183; see
+    /// <see cref="BodyStats.Abilities"/>).
     /// </summary>
     [Serializable]
     public class BodyGraph
@@ -156,9 +156,6 @@ namespace Evolution.Body
         public List<Tissue> tissues = new List<Tissue>();
         public List<Section> sections = new List<Section>();
         public List<BodyFeature> features = new List<BodyFeature>();
-        /// <summary>Anchoring gene (0..1, step 137). Above 0.5 a body with soil-absorbing tissue in the ground is rooted:
-        /// it takes water and minerals from the soil, but cannot move.</summary>
-        public float anchor;
         /// <summary>A tree's random shape seed (kept so converting back gives the same tree). 0 for other bodies.</summary>
         public int seed;
         /// <summary>A free name for people. Not a gene.</summary>
@@ -237,7 +234,7 @@ namespace Evolution.Body
         {
             var keep = new bool[sections.Count];
             var map = new int[sections.Count];
-            var g = new BodyGraph { tissues = tissues.ConvertAll(t => t.Clone()), anchor = anchor, name = name };
+            var g = new BodyGraph { tissues = tissues.ConvertAll(t => t.Clone()), name = name };
             for (int i = 0; i < sections.Count; i++)
             {
                 var s = sections[i];
@@ -286,7 +283,6 @@ namespace Evolution.Body
             }
             foreach (var f in features)
                 if (f.section < 0 || f.section >= sections.Count) return $"a {f.kind} sits on a missing section";
-            if (!(anchor >= 0f && anchor <= 1f)) return "anchor gene out of range";
             return SelfIntersection();
         }
 

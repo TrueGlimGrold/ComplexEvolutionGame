@@ -1,5 +1,7 @@
 # Food and diet (Phase 4)
 
+> **Phase 19 update:** there are no trees, so no bark or leaves to graze. Every body that eats bites other bodies (rooted or moving, alive or dead) and drinks water. The tables below are kept as history.
+>
 > **Phase 16 update:** fruit is gone (no fruit piles, no `fruitInvestment`, no seeds carried in guts). Eating is the universal **Eat** activity aimed at a tree, a body, a carcass or water; a small body may be swallowed whole. See `Activities.md`.
 >
 > **Phase 18:** `FoodKind.Fruit` is gone too: foods are leaves, bark and meat (step 175).

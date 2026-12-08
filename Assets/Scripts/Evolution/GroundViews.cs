@@ -206,7 +206,7 @@ namespace Evolution.Sim
                         if (nut >= 0)
                         {
                             // 0 = none (pale), 1 = rich soil (deep green), up to 3x (dark).
-                            float f = w.Available(i, TreeSoil.Nutrients[nut]) / World.WorldMap.RichSoilLevel(TreeSoil.Nutrients[nut]);
+                            float f = w.Available(i, Creatures.Soil.Nutrients[nut]) / World.WorldMap.RichSoilLevel(Creatures.Soil.Nutrients[nut]);
                             c = f < 1f ? Color.Lerp(new Color(0.85f, 0.80f, 0.68f), new Color(0.25f, 0.55f, 0.20f), f)
                                        : Color.Lerp(new Color(0.25f, 0.55f, 0.20f), new Color(0.05f, 0.25f, 0.10f), Mathf.Clamp01((f - 1f) / 2f));
                             break;

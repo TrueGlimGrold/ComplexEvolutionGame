@@ -33,7 +33,7 @@ namespace Evolution.EditorTools
             var fat = fatty.body.Layer(LayerKind.Fat);
             float t = 0.02f;
             string Row(string n, Organism.Tissue tis) =>
-                $"{n} 2 cm stops {Durability.Resist(tis, t, DamageType.Bludgeoning):0.0} J blunt, {Durability.Resist(tis, t, DamageType.Piercing):0.0} J piercing, {Durability.Resist(tis, t, DamageType.Slashing):0.0} J slashing";
+                $"{n} 2 cm stops {Durability.Resist(tis, t, DamageType.Bludgeoning):0.0} J blunt, {Durability.Resist(tis, t, DamageType.Piercing):0.0} J piercing";
             Info(Row("skin", skin.tissue)); Info(Row("chitin", chitin.tissue)); Info(Row("fat", fat.tissue)); Info(Row("muscle", plain.body.Layer(LayerKind.Muscle).tissue));
             Check(Durability.Resist(chitin.tissue, t, DamageType.Piercing) > Durability.Resist(skin.tissue, t, DamageType.Piercing) * 1.5f,
                   "hard chitin resists piercing far better than skin (hardness, tensile strength)");
@@ -45,8 +45,6 @@ namespace Evolution.EditorTools
                 float need = Durability.Needed(10f, layers, dt);
                 Check(Mathf.Abs(Durability.Pass(need, layers, dt) - 10f) < 0.01f, $"{dt}: a {need:0.0} J hit delivers exactly 10 J behind skin and muscle (Pass and Needed agree)");
             }
-            Check(Durability.Pass(100f, layers, DamageType.Slashing) < Durability.Pass(100f, layers, DamageType.Piercing),
-                  $"a cut stays shallow: 100 J gets {Durability.Pass(100f, layers, DamageType.Slashing):0.0} J through as slashing, {Durability.Pass(100f, layers, DamageType.Piercing):0.0} J as piercing");
 
             // 64-66: damage profiles.
             var dp = plain.damage;
@@ -56,14 +54,12 @@ namespace Evolution.EditorTools
             Check(Mathf.Abs(dp.parts.Where(p => p.host < 0).Sum(p => p.coverage) - 1f) < 1e-3f, "hits land on surface parts by exposed area (coverage adds up to 1)");
             Check(dp.DisableDamage(eyes, DamageType.Piercing) < dp.DisableDamage(heart, DamageType.Piercing),
                   $"eyes are easy to put out ({dp.DisableDamage(eyes, DamageType.Piercing):0.0} J); the heart, inside the body, takes {dp.DisableDamage(heart, DamageType.Piercing):0.0} J piercing");
-            for (int k = 0; k < 3; k++) Info($"default creature: one {(DamageType)k} hit kills at {dp.killDamage[k]:0} J (through the {dp.killedBy[k]}); armoured: {armoured.damage.killDamage[k]:0} J; fatty: {fatty.damage.killDamage[k]:0} J");
+            for (int k = 0; k < DamageProfile.Types; k++) Info($"default creature: one {(DamageType)k} hit kills at {dp.killDamage[k]:0} J (through the {dp.killedBy[k]}); armoured: {armoured.damage.killDamage[k]:0} J; fatty: {fatty.damage.killDamage[k]:0} J");
             Check(armoured.damage.killDamage[(int)DamageType.Piercing] > dp.killDamage[(int)DamageType.Piercing], "chitin armour raises the piercing hit needed to kill");
-            Check(armoured.damage.killDamage[(int)DamageType.Slashing] > dp.killDamage[(int)DamageType.Slashing], "chitin armour raises the slashing hit needed to kill");
             int mid = dp.segments / 2;
             float Cushion(DamageProfile p) => p.DisableDamage(mid, DamageType.Bludgeoning) - p.parts[mid].hp;
             Check(Cushion(fatty.damage) > Cushion(dp) * 1.5f,
                   $"a thick fat layer cushions blows to the body: its outer layers stop {Cushion(dp):0.0} -> {Cushion(fatty.damage):0.0} J of a blow to the {dp.parts[mid].name}");
-            Check(dp.killDamage[(int)DamageType.Slashing] > dp.killDamage[(int)DamageType.Piercing], "slashing needs a bigger single hit to kill than piercing (cuts don't reach the organs)");
             Check(legged.damage.parts.Count(p => p.kind == HitPartKind.Limb) == 4, "every limb part can be hit");
 
             // 67-69: attack trial.
@@ -75,10 +71,10 @@ namespace Evolution.EditorTools
                   $"the default creature's attack trial: {bite?.Describe()}");
             var ph = Trial(horned, 2);
             var horn = ph.attacks.FirstOrDefault(a => a.source == AttackSource.Horn);
-            Check(horn != null && horn.type == DamageType.Piercing && horn.damagePerHit > 0f && horn.animation != null, $"horns strike as a piercing attack: {horn?.Describe()}");
+            Check(horn != null && horn.type == DamageTypes.ForPoint(horn.sharpness) && horn.damagePerHit > 0f && horn.animation != null, $"a point on the body attacks (piercing if small, bludgeoning if large): {horn?.Describe()}");
             var pl = Trial(legged, 3);
             var claw = pl.attacks.FirstOrDefault(a => a.source == AttackSource.Claw);
-            Check(claw != null && claw.type == DamageType.Slashing && claw.damagePerHit > 0f, $"a clawed leg swipes (slashing): {claw?.Describe()}");
+            Check(claw != null && claw.type == DamageType.Piercing && claw.damagePerHit > 0f, $"a pointed limb tip attacks as piercing: {claw?.Describe()}");
             Check(ph.Best != null && pa.Best != null, $"each form fights with its best attack (horned: {ph.Best?.name}, {ph.Best?.Dps:0.0} J/s; plain: {pa.Best?.name}, {pa.Best?.Dps:0.0} J/s)");
             int hits = queue.CacheHits;
             var twin = plain.CloneDNA(); AttackProfile twinRes = null;
@@ -138,16 +134,17 @@ namespace Evolution.EditorTools
 
             // In a running simulation: wounds, healing (paid for), a fight to the death, a carcass, save/load.
             var assets = Evolution.EditorTools.TreeSceneSetup.EnsureAssets();
-            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 8 };
-            var sim = new Evolution.Sim.EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 4);
+            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 8 };
+            var sim = new Evolution.Sim.EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
-            for (int d = 0; d < 400 && sim.creatures.creatures.Count < 2; d++) sim.Advance(1f);
+            for (int d = 0; d < 400 && sim.creatures.creatures.Count(c => !c.form.rooted) < 2; d++) sim.Advance(1f);
+            var movers = sim.creatures.creatures.Where(c => !c.form.rooted).ToList();   // Phase 19: rooted founders are bodies too (no eyes)
             var pop = sim.creatures;
-            Check(pop.creatures.Count >= 2 && pop.founder.attacks != null && !pop.founder.attacks.estimated,
+            Check(movers.Count >= 2 && pop.founder.attacks != null && !pop.founder.attacks.estimated,
                   $"founders arrive with a measured attack profile ({pop.founder.attacks?.Best?.Describe()})");
-            if (pop.creatures.Count >= 2)
+            if (movers.Count >= 2)
             {
-                var c1 = pop.creatures[0]; var c2 = pop.creatures[1];
+                var c1 = movers[0]; var c2 = movers[1];
                 var fp = c1.form.damage;
                 int head = fp.segments - 1, eyesP = fp.Find(HitPartKind.Organ, (int)OrganKind.Eyes);
                 c1.wounds = new float[fp.parts.Length];
@@ -169,6 +166,9 @@ namespace Evolution.EditorTools
                     System.IO.File.Delete(path);
                 }
                 int carcasses = sim.carcasses.Count, killedBefore = pop.killed;
+                // Phase 19: the founders are small (8 kg) and hit softly, so one starts badly wounded or the fight outlasts its time limit.
+                c2.wounds = c2.form.damage.parts.Select(p => p.hp * 0.9f).ToArray();
+                c2.fx = Wounds.Of(c2.form.body, c2.form.damage, c2.wounds);
                 var fight = pop.Fight(c1, c2, true);
                 Check(c1.dead != c2.dead && (c1.dead ? c1 : c2).deathCause.StartsWith("Killed"),
                       $"a fight to the death: {fight.Winner?.name} won after {fight.seconds:0.0} s, {fight.a.hitsLanded}+{fight.b.hitsLanded} hits; the loser died of '{(c1.dead ? c1 : c2).deathCause}'");

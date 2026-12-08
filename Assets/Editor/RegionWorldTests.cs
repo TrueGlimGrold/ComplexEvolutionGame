@@ -55,8 +55,8 @@ namespace Evolution.EditorTools
             Check(samePlain, "a map painted with one biome is the plain biome world");
 
             var (sim, _) = VisualsTests.World(7, 10, x => { x.worldCells = 128; x.regions = r.Clone(); });
-            sb.AppendLine($"  after 10 years: {sim.trees.Count} trees, {sim.creatures.creatures.Count} creatures");
-            Check(sim.trees.Count > 20, "life runs on a painted world");
+            sb.AppendLine($"  after 10 years: {sim.creatures.creatures.Count} bodies");
+            Check(sim.creatures.creatures.Count > 20, "life runs on a painted world");
 
             string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "painted_world_test.json");
             PopulationFile.Save(sim, path, null);
@@ -77,9 +77,9 @@ namespace Evolution.EditorTools
             bool sameWorld = gb.world.map.CellCount == g.world.map.CellCount;
             if (sameWorld) for (int i = 0; i < g.world.map.CellCount; i++) if (gb.world.map.height[i] != g.world.map.height[i] || gb.world.map.surface[i] != g.world.map.surface[i]) { sameWorld = false; break; }
             Check(sameWorld, "a saved game keeps its biomes: the same world loads with the biome files gone");
-            Check(gb.trees.Count == g.trees.Count && gb.creatures.creatures.Count == g.creatures.creatures.Count, $"and the same life ({gb.trees.Count} trees, {gb.creatures.creatures.Count} creatures)");
+            Check(gb.creatures.creatures.Count == g.creatures.creatures.Count, $"and the same life ({gb.creatures.creatures.Count} bodies)");
             for (int d = 0; d < 360; d++) { g.Advance(1f); gb.Advance(1f); }
-            Check(gb.trees.Count > 0, $"and it runs on (a loaded game draws fresh random numbers, so it isn't step-for-step the same): a year later {g.trees.Count}/{gb.trees.Count} trees, {g.creatures.creatures.Count}/{gb.creatures.creatures.Count} creatures");
+            Check(gb.creatures.creatures.Count > 0, $"and it runs on (a loaded game draws fresh random numbers, so it isn't step-for-step the same): a year later {g.creatures.creatures.Count}/{gb.creatures.creatures.Count} bodies");
 
             sb.AppendLine(ok ? "  ALL PASSED" : "  SOME FAILED");
             Debug.Log(sb.ToString());

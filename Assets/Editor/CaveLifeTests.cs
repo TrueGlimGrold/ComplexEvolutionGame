@@ -18,7 +18,7 @@ namespace Evolution.EditorTools
             var sb = new StringBuilder("[CaveLifeTests]\n");
             int failures = 0;
             void Check(bool ok, string what) { if (!ok) failures++; sb.AppendLine((ok ? "  PASS " : "  FAIL ") + what); }
-            int years = 20;
+            int years = 12;
             foreach (var a in System.Environment.GetCommandLineArgs()) if (a.StartsWith("-caveYears=")) int.TryParse(a.Substring(11), out years);
 
             // The film on its own: graze a cell bare and watch it grow back.
@@ -49,10 +49,10 @@ namespace Evolution.EditorTools
                        $"killed {p.killed}, old {p.oldAge}, suffocated {p.suffocated}";
             }
             int totalOff = 0, totalOn = 0, entries = 0, exits = 0; float eaten = 0f;
-            foreach (int seed in new[] { 3, 4, 6, 7, 8, 9 })
+            foreach (int seed in new[] { 3, 4, 6, 7 })   // (Phase 19: four seeds of 12 years; every body is simulated now, so six of 20 took too long)
             {
-                var (off, _) = VisualsTests.World(seed, years, s => s.creatureCaves = false);
-                var (on, _) = VisualsTests.World(seed, years, s => s.creatureCaves = true);
+                var (off, _) = VisualsTests.World(seed, years, s => { s.creatureCaves = false; s.maxCreatures = TestWorld.MaxBodies; });
+                var (on, _) = VisualsTests.World(seed, years, s => { s.creatureCaves = true; s.maxCreatures = TestWorld.MaxBodies; });
                 sb.AppendLine($"  seed {seed} without caves: {Line(off)}");
                 sb.AppendLine($"  seed {seed} with caves:    {Line(on)}");
                 totalOff += off.creatures.creatures.Count; totalOn += on.creatures.creatures.Count;
@@ -62,7 +62,7 @@ namespace Evolution.EditorTools
             Check(eaten > 0f, "and eat the film there");
             Check(exits > 0, "and come out again");
             // Not a pass/fail check: cave-going still costs creatures (see World3D.md), which is why it is off by default.
-            sb.AppendLine($"  (survivors over six seeds: {totalOn} with cave-going, {totalOff} without)");
+            sb.AppendLine($"  (survivors over four seeds: {totalOn} with cave-going, {totalOff} without)");
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
             if (failures == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
@@ -93,7 +93,7 @@ namespace Evolution.EditorTools
                     if (!CaveExtras.In(c)) { hungerOut += c.energy / System.Math.Max(1f, c.form.body.cost * 2f); nOut++; continue; }
                     inCave++;
                     hungerIn += c.energy / System.Math.Max(1f, c.form.body.cost * 2f);
-                    string what = c.activity + (c.aim.film ? "/film" : c.aim.water ? "/water" : c.aim.hasPlace ? (c.aim.underground ? "/caveplace" : "/groundplace") : c.aim.tree != null ? "/tree" : c.aim.body != null ? "/body" : c.aim.carcass != null ? "/carcass" : "") + " " + c.state;
+                    string what = c.activity + (c.aim.film ? "/film" : c.aim.water ? "/water" : c.aim.hasPlace ? (c.aim.underground ? "/caveplace" : "/groundplace") : c.aim.body != null ? "/body" : c.aim.carcass != null ? "/carcass" : "") + " " + c.state;
                     acts[what] = acts.TryGetValue(what, out int k) ? k + 1 : 1;
                     if (c.aim.film && c.state == Evolution.Creatures.CreatureState.Moving && detail < 12) { detail++; sbD.AppendLine($"    film walk: dist {(c.aim.place - c.pos).magnitude:0.00} m, caveY {c.caveY:0.0} filmY {c.aim.y:0.0}, speed {c.form.SpeedPerDay(sim.settings.crawlSecondsPerDay):0.0} m/day, film there {sim.CaveFilmAt(sim.world.CellOf(c.aim.place), c.aim.y):0.00}, decision in {c.decisionTimer:0.00} d"); }
                 }

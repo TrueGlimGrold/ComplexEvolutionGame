@@ -65,9 +65,9 @@ namespace Evolution.Sim
 
         // ---------------- Graphs (roadmap step 114) ----------------
 
-        enum GraphTab { Species, TreeLines, CreatureTraits, TreeTraits }
+        enum GraphTab { Species, CreatureTraits }
         GraphTab _graphTab;
-        int _creatureTrait = 0, _treeTrait = 0;
+        int _creatureTrait = 0;
         Texture2D _graph;
         string _graphKey;
         const int GraphW = 600, GraphH = 220;
@@ -80,16 +80,16 @@ namespace Evolution.Sim
             GUILayout.BeginHorizontal();
             foreach (GraphTab t in System.Enum.GetValues(typeof(GraphTab)))
             {
-                string name = t switch { GraphTab.Species => "Species", GraphTab.TreeLines => "Tree lines", GraphTab.CreatureTraits => "Creature traits", _ => "Tree traits" };
+                string name = t == GraphTab.Species ? "Species" : "Traits";
                 if (GUILayout.Button(name, _graphTab == t ? _buttonOn : _button)) _graphTab = t;
             }
             GUILayout.EndHorizontal();
 
             var h = sim.history;
-            if (_graphTab == GraphTab.CreatureTraits || _graphTab == GraphTab.TreeTraits)
+            if (_graphTab == GraphTab.CreatureTraits)
             {
-                var names = _graphTab == GraphTab.CreatureTraits ? SimHistory.CreatureTraitNames : SimHistory.TreeTraitNames;
-                ref int sel = ref (_graphTab == GraphTab.CreatureTraits ? ref _creatureTrait : ref _treeTrait);
+                var names = SimHistory.CreatureTraitNames;
+                ref int sel = ref _creatureTrait;
                 int perRow = 5;
                 for (int i = 0; i < names.Length; i += perRow)
                 {
@@ -100,25 +100,22 @@ namespace Evolution.Sim
                 }
             }
 
-            string key = $"{_graphTab}/{_creatureTrait}/{_treeTrait}/{(int)sim.Years}/{h.species.Count}";
+            string key = $"{_graphTab}/{_creatureTrait}/{(int)sim.Years}/{h.species.Count}";
             if (_graph == null) _graph = new Texture2D(GraphW, GraphH, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, filterMode = FilterMode.Bilinear };
             if (key != _graphKey) { DrawGraph(sim); _graphKey = key; }
 
             GUILayout.Space(4);
             string title = _graphTab switch
             {
-                GraphTab.Species => "Creatures of each species, at the end of each year",
-                GraphTab.TreeLines => "Trees of each line, at the end of each year",
-                GraphTab.CreatureTraits => $"Average {SimHistory.CreatureTraitNames[_creatureTrait].name.ToLower()} of the living creatures" + Unit(SimHistory.CreatureTraitNames[_creatureTrait].unit),
-                _ => $"Average {SimHistory.TreeTraitNames[_treeTrait].name.ToLower()} of the living trees" + Unit(SimHistory.TreeTraitNames[_treeTrait].unit),
+                GraphTab.Species => "Bodies of each species, at the end of each year",
+                _ => $"Average {SimHistory.CreatureTraitNames[_creatureTrait].name.ToLower()} of the living bodies" + Unit(SimHistory.CreatureTraitNames[_creatureTrait].unit),
             };
             GUILayout.Label($"<b>{title}</b>", _small);
             Rect r = GUILayoutUtility.GetRect(GraphW, GraphH, GUILayout.ExpandWidth(true));
             GUI.DrawTexture(r, _graph, ScaleMode.StretchToFill);
             if (_legend.Count == 0)
             {
-                GUI.Label(new Rect(r.x + 10, r.y + 10, r.width - 20, 40), "Nothing recorded yet: the graphs fill in at the end of every simulated year" +
-                          (_graphTab == GraphTab.Species || _graphTab == GraphTab.CreatureTraits ? " once the creatures have arrived." : "."), _small);
+                GUI.Label(new Rect(r.x + 10, r.y + 10, r.width - 20, 40), "Nothing recorded yet: the graphs fill in at the end of every simulated year" + ".", _small);
                 return;
             }
             GUI.Label(new Rect(r.x + 4, r.y + 2, 120, 16), Num(_graphMax), _small);
@@ -161,20 +158,8 @@ namespace Evolution.Sim
                         series.Add((s.start, v, s.color, s.name));
                     }
                     break;
-                case GraphTab.TreeLines:
-                    foreach (var l in sim.lines)
-                    {
-                        var v = new List<float>(l.popHistory.Count);
-                        foreach (int c in l.popHistory) v.Add(c);
-                        int years = Mathf.FloorToInt(sim.Years);
-                        series.Add((years - v.Count + 1, v, l.color, "line " + l.name));
-                    }
-                    break;
                 case GraphTab.CreatureTraits:
                     if (_creatureTrait < h.creatureTraits.Count) { var t = h.creatureTraits[_creatureTrait]; series.Add((t.start, t.values, new Color(0.73f, 0.71f, 1f), t.name)); }
-                    break;
-                case GraphTab.TreeTraits:
-                    if (_treeTrait < h.treeTraits.Count) { var t = h.treeTraits[_treeTrait]; series.Add((t.start, t.values, new Color(0.55f, 0.85f, 0.4f), t.name)); }
                     break;
             }
             series.RemoveAll(s => s.values == null || s.values.Count == 0);
@@ -192,7 +177,7 @@ namespace Evolution.Sim
                     end = Mathf.Max(end, s.start + s.values.Count - 1);
                     foreach (float v in s.values) { min = Mathf.Min(min, v); max = Mathf.Max(max, v); }
                 }
-                bool counts = _graphTab == GraphTab.Species || _graphTab == GraphTab.TreeLines;
+                bool counts = _graphTab == GraphTab.Species;
                 if (counts) min = 0f;
                 if (max - min < 1e-4f) { max += 0.5f; min -= counts ? 0f : 0.5f; }
                 float pad = (max - min) * 0.05f;

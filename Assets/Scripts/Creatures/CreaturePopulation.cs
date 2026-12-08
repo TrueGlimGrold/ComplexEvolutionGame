@@ -15,16 +15,14 @@ namespace Evolution.Creatures
     /// How the body is moving (roadmap step 163). Picked for each stretch of an Approach or Avoid from what the ability card
     /// says the body can do on that terrain.
     /// </summary>
-    public enum MoveMode { Ground, Climbing, Jumping, Falling, Swimming, Flying, Anchored = 7, Drifting = 8 }   // 6 was burrowing (removed, step 173); the numbers stay so old saves load
+    public enum MoveMode { Ground, Climbing, Jumping, Falling, Swimming, Flying, Drifting = 8 }   // 6 was burrowing (removed, step 173), 7 anchored (removed, step 184); the numbers stay so old saves load
 
     /// <summary>
-    /// What an activity is aimed at: a body (a tree or a creature), a carcass, water, or a place. The brain never sees which
-    /// of these it is, only the same numbers for every target (<see cref="CreaturePopulation.Describe"/>); the reference is
-    /// only for the body to act on (bodies of trees and creatures still live in separate engines until they share one).
+    /// What an activity is aimed at: a body, a carcass, water, or a place. The brain never sees which of these it is, only the
+    /// same numbers for every target; the reference is only for the body to act on.
     /// </summary>
     public struct Target
     {
-        public SimTree tree;
         public Creature body;
         public Carcass carcass;
         public bool water;
@@ -36,21 +34,19 @@ namespace Evolution.Creatures
         /// <summary>The film of microbes on the cave floor at <see cref="place"/> (food that needs no light).</summary>
         public bool film;
 
-        public bool None => tree == null && body == null && carcass == null && !water && !hasPlace;
-        public object Ref => (object)tree ?? (object)body ?? carcass;
-        public Vector2 Pos => tree != null ? tree.pos : body != null ? body.pos : carcass != null ? carcass.pos : place;
+        public bool None => body == null && carcass == null && !water && !hasPlace;
+        public object Ref => (object)body ?? carcass;
+        public Vector2 Pos => body != null ? body.pos : carcass != null ? carcass.pos : place;
         public bool Same(Target o) => Ref != null ? Ref == o.Ref : o.Ref == null && water == o.water && film == o.film && hasPlace == o.hasPlace && underground == o.underground && (place - o.place).sqrMagnitude < 0.25f;
         public static Target Place(Vector2 p) => new Target { hasPlace = true, place = p };
         public static Target PlaceBelow(Vector2 p, float floorY) => new Target { hasPlace = true, place = p, underground = true, y = floorY };
         public static Target Water(Vector2 p) => new Target { water = true, hasPlace = true, place = p };
         public static Target Film(Vector2 p, float floorY) => new Target { film = true, hasPlace = true, place = p, underground = true, y = floorY };
-        public static Target Of(SimTree t) => new Target { tree = t };
         public static Target Of(Creature c) => new Target { body = c };
         public static Target Of(Carcass c) => new Target { carcass = c };
     }
 
     /// <summary>An eaten offspring whose tissues resist digestion: it passes through the gut and comes out alive somewhere else.</summary>
-    public struct Swallowed { public Creature body; public float timer; }
 
     public class Creature
     {
@@ -88,12 +84,13 @@ namespace Evolution.Creatures
         public int shortage = -1;
         /// <summary>Health lost this step for lack of oxygen (step 171).</summary>
         public float suffocation;
+        /// <summary>Phase 19: energy a day its light-catching tissue made today, and the share of full light that reached it (shade).</summary>
+        public float lightGained, lightShare;
         public float shortageDays;      // how long the current shortage has lasted
         public float decisionTimer;
         /// <summary>Body temperature, C (air plus its own body heat, plus any shivering).</summary>
         public float bodyTemperature = 20f;
         /// <summary>Eaten offspring on their way through its gut (only those that resist digestion).</summary>
-        public readonly List<Swallowed> gut = new List<Swallowed>();
         /// <summary>What it ate (kg) by <see cref="FoodKind"/>.</summary>
         public readonly float[] dietKg = new float[FoodKinds.Count];
         public readonly float[] brainInputs = new float[CreatureBrain.Inputs];
@@ -118,10 +115,6 @@ namespace Evolution.Creatures
         public float growth = 1f;
         /// <summary>Its index in the population list during the current update (for the spatial grid and the sense job).</summary>
         public int slot = -1;
-        /// <summary>The creature that swallowed it, while it passes through that gut alive (null = out in the world).</summary>
-        public Creature insideOf;
-        /// <summary>Swallowed whole and digested: it leaves no carcass.</summary>
-        public bool eatenWhole;
         /// <summary>Its parent's id (-1 = none: a founder, or a creature placed by the player), and the day it was born.</summary>
         public int motherId = -1;
         public float bornDay;
@@ -159,13 +152,21 @@ namespace Evolution.Creatures
     }
 
     /// <summary>
-    /// Tree-eating creatures. They run on continuous time (any number of days per update), separate from the
-    /// trees' 10-day ticks, so their crawling can be watched in close to real time. Their movement is never
-    /// physics: each body form replays the walk that won its gait race.
+    /// Every living body (roadmap Phase 19: one population, one engine). Bodies run on continuous time (any number of days
+    /// per update), so their movement can be watched in close to real time. What a body does comes only from its tissues,
+    /// its shape and its brain: it catches light if it has light-catching tissue, takes from the soil if it has soil tissue in
+    /// the ground, eats if it has a mouth and gut, and moves as its ability trials found. Two built-in founders start a
+    /// world (<see cref="Founders"/>): a rooted one, planted at the start, and a moving one that arrives later.
     /// </summary>
     public partial class CreaturePopulation
     {
+        /// <summary>The moving founder (it arrives after the start, and again if every body that eats dies out).</summary>
         public readonly CreatureForm founder;
+        /// <summary>The rooted founder (planted at the start, and again if every body that catches light dies out).</summary>
+        public CreatureForm rootedFounder;
+        public float rootedReturnYear = -1f;
+        /// <summary>False: the moving founder never arrives (a world of rooted bodies only, or whatever the player places).</summary>
+        public bool moversArrive = true;
         public readonly List<CreatureForm> forms = new List<CreatureForm>();
         public readonly List<Creature> creatures = new List<Creature>();
         public readonly List<int> popHistory = new List<int>();
@@ -177,14 +178,12 @@ namespace Evolution.Creatures
         public int born, starved, oldAge, malnourished, gaitImprovements, froze, overheated, killed;
         /// <summary>Deaths from running out of oxygen (step 171).</summary>
         public int suffocated;
-        public int fights, flights, standoffs, huntsEnded, rests, births, swallowed, passedThrough, poisoned, thorned, chasedOff, gaveWay;
+        public int fights, flights, standoffs, huntsEnded, rests, births, poisoned, thorned, chasedOff, gaveWay;
         public float killedKgEaten, scavengedKg, thornDamage;
         public float hpHealed;
         /// <summary>Malnutrition deaths per tracked nutrient.</summary>
         public readonly int[] malnutritionDeaths = new int[CreatureNutrition.Count];
-        public float treeKgEaten, meatKgEaten, waterKgDrunk;
-
-        public const float BarkDigestibility = 0.6f;
+        public float meatKgEaten, waterKgDrunk;
 
         readonly EvolutionSim _sim;
         /// <summary>The world it lives in (views read the ground height from it).</summary>
@@ -193,13 +192,20 @@ namespace Evolution.Creatures
         int _nextId, _nextFormId = 1;
 
         /// <param name="founderRace">The founder's gait race, if it was already run (e.g. shown on screen before the simulation). Otherwise it is raced now.</param>
+        /// <summary>A population with the built-in founders (step 187): the rooted founder is planted now; the moving founder arrives later.</summary>
+        public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.Mover()), seed) { }
+
+        /// <summary>A population whose moving founder is <paramref name="founder"/> (run on its exact body), with the built-in rooted founder planted now.</summary>
         public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed, RaceResult founderRace = null)
         {
             _sim = sim;
             _rng = new System.Random(seed ^ 0x5eed);
             _attackSeed = seed ^ 0x47ac;
-            // Exact bodies (designer tool 3): the founder runs on its exact body graph.
-            if (sim.settings.exactBodies && !founder.Exact) founder = CreatureForm.FromGraph(Body.BodyConvert.FromCreature(founder), founder.brain);
+            // Step 186: every body runs on its exact body graph.
+            // The old default creature becomes the built-in moving founder (the same tissues and features on 2 sections).
+            if (!founder.Exact) founder = founder.genome.baseSeed == 0 && founder.genome.DeltaCount == 0
+                ? CreatureForm.FromGraph(Body.Founders.Mover(), founder.brain)
+                : CreatureForm.FromGraph(Body.BodyConvert.FromCreature(founder), founder.brain);
             this.founder = founder;
             founder.id = _nextFormId++;
             founder.name = "C" + founder.id;
@@ -220,6 +226,70 @@ namespace Evolution.Creatures
             QueueAttackTrial(founder, true);
             QueueAbilityCard(founder, true);
             AssignSpecies(founder);
+            SetUpRootedFounder();
+            PlantRootedFounders("The first");
+        }
+
+        /// <summary>Registers the built-in rooted founder as a form of its own family.</summary>
+        void SetUpRootedFounder()
+        {
+            var r = CreatureForm.FromGraph(Body.Founders.Rooted());
+            r.id = _nextFormId++;
+            r.name = "C" + r.id;
+            r.bornYear = _sim.Years;
+            r.gait ??= founder.gait;
+            r.attacks ??= AttackProfile.Estimate(r.body);
+            forms.Add(r);
+            rootedFounder = r;
+            QueueAbilityCard(r, true);
+            AssignSpecies(r, null, true);
+        }
+
+        /// <summary>
+        /// Plants groups of the rooted founder (<see cref="SimSettings.founderGroups"/> × <see cref="SimSettings.foundersPerGroup"/>)
+        /// on good land: at the start of a world, after every body that catches light has died out, and in place of the trees
+        /// of a save from before Phase 19.
+        /// </summary>
+        public void PlantRootedFounders(string what)
+        {
+            var s = _sim.settings;
+            var w = _sim.world;
+            if (rootedFounder == null) SetUpRootedFounder();   // a loaded game registers it when it is first needed
+            var r = rootedFounder;
+            int planted = 0;
+            for (int gi = 0; gi < s.founderGroups; gi++)
+            {
+                float rr = w.extent * 0.32f;
+                var centre = _sim.FounderSpot(new Vector2(Rand(-rr, rr), Rand(-rr, rr)), rr, _attackSeed, gi + 31 * arrivals);
+                for (int k = 0; k < s.foundersPerGroup && creatures.Count < s.maxCreatures; k++)
+                {
+                    // The best of a dozen spots around the group's centre (warm, with soil enough: FounderCellScore).
+                    Vector2 best = default; float bestScore = -1f;
+                    for (int attempt = 0; attempt < 12; attempt++)
+                    {
+                        float a = Rand(0f, 360f), d = Mathf.Sqrt(Rand(0f, 1f)) * 7f;
+                        var p = centre + Dir(a) * d;
+                        int cell = w.InBounds(p) ? w.CellOf(p) : -1;
+                        if (!CanLiveAt(r, cell)) continue;
+                        float score = _sim.FounderCellScore(cell);
+                        if (score > bestScore) { bestScore = score; best = p; }
+                    }
+                    if (bestScore < 0f) continue;
+                    var c = Spawn(best, r.body.cost * 0.6f, r);
+                    CreatureHistory.Add(c, LifeEvent.Arrived, _sim.Day);
+                    planted++;
+                }
+            }
+            _sim.Log($"{what} {planted} rooted bodies were planted ({r.stats?.Abilities()}; {r.body.mass:0.#} kg, {r.graph.sections.Count} section).");
+        }
+
+        /// <summary>Whether a body can live in a cell: land, or water if it can swim (step 184; ice and the map's edge hold nothing).</summary>
+        public bool CanLiveAt(CreatureForm f, int cell)
+        {
+            if (cell < 0) return false;
+            var w = _sim.world;
+            if (!w.blocked[cell]) return true;
+            return w.openWater[cell] && f.ability != null && Mathf.Max(f.ability.swimSurface, f.ability.swimSubmerged) > 0f;
         }
 
         /// <summary>
@@ -313,6 +383,13 @@ namespace Evolution.Creatures
         /// <summary>How many times founders arrived again after a die-out.</summary>
         public int arrivals;
 
+        /// <summary>Whether any living body's form passes the test.</summary>
+        bool AnyAlive(System.Func<CreatureForm, bool> test)
+        {
+            foreach (var c in creatures) if (!c.dead && test(c.form)) return true;
+            return false;
+        }
+
         /// <summary>A group of founders arrives at random dry spots, well fed.</summary>
         void Arrive(int count, string what)
         {
@@ -354,22 +431,36 @@ namespace Evolution.Creatures
             }
             if (!arrived)
             {
-                if (_sim.Years < s.creatureArrivalYear || _sim.trees.Count < s.creatureArrivalMinTrees) return;
-                arrived = true;
-                Arrive(s.initialCreatures, "The first");
+                if (moversArrive && _sim.Years >= s.creatureArrivalYear && creatures.Count >= s.creatureArrivalMinBodies)
+                {
+                    arrived = true;
+                    Arrive(s.initialCreatures, "The first");
+                }
             }
-            else if (creatures.Count == 0 && s.creatureReturnYears > 0f)
+            else if (moversArrive && s.creatureReturnYears > 0f && !AnyAlive(f => f.body.biteRate > 0f))
             {
-                // Died out: after a while, a new group wanders in from outside the map (the original founders' kind).
+                // Every body that eats died out: after a while, a new group of the moving founder wanders in from outside the map.
                 if (returnYear < 0f) returnYear = _sim.Years + s.creatureReturnYears;
-                else if (_sim.Years >= returnYear && _sim.trees.Count >= s.creatureArrivalMinTrees)
+                else if (_sim.Years >= returnYear && creatures.Count >= s.creatureArrivalMinBodies)
                 {
                     returnYear = -1f;
                     arrivals++;
-                    Arrive(s.initialCreatures, "After the creatures died out, a new group of");
+                    Arrive(s.initialCreatures, "After every body that eats died out, a new group of");
+                }
+            }
+            if (s.creatureReturnYears > 0f && !AnyAlive(f => f.lightCapture > 0f))
+            {
+                // Every body that catches light died out: after a while, the rooted founder is planted again.
+                if (rootedReturnYear < 0f) rootedReturnYear = _sim.Years + s.creatureReturnYears;
+                else if (_sim.Years >= rootedReturnYear)
+                {
+                    rootedReturnYear = -1f;
+                    arrivals++;
+                    PlantRootedFounders("After every body that catches light died out,");
                 }
             }
 
+            TakeIn(days);   // Phase 19: light and soil for the day, before anyone acts
             try
             {
                 BuildGrid(days);
@@ -379,6 +470,7 @@ namespace Evolution.Creatures
             }
             finally { EndGrid(); }   // removing the dead below shifts the indices
             RemoveDead();
+            ReleaseWaiting();   // births that waited for room take the places the dead left
         }
 
 
@@ -399,10 +491,7 @@ namespace Evolution.Creatures
                 c.deathCause ??= "Unknown";
                 CreatureHistory.Add(c, LifeEvent.Died, _sim.Day, c.killedBy, 0f, c.deathCause);
                 fx.Add(FxKind.Death, c, _sim.Day, 0f, c.deathCause);
-                var carcass = c.eatenWhole ? null : Rot(c);
-                if (c.insideOf != null) c.insideOf.gut.RemoveAll(g => g.body == c);
-                foreach (var g in c.gut) if (!g.body.dead) { g.body.insideOf = null; g.body.pos = c.pos; g.body.state = CreatureState.Idle; }
-                c.gut.Clear();
+                var carcass = Rot(c);
                 // A kill: the winner eats it (roadmap step 83).
                 var k = c.killedBy;
                 if (carcass != null && k != null && !k.dead)
@@ -646,6 +735,7 @@ namespace Evolution.Creatures
         /// <summary>Puts a creature of a given form into the world (registering the form if it's new). For tests, tools and later phases.</summary>
         public Creature Introduce(CreatureForm form, Vector2 pos, float energyFraction = 0.6f)
         {
+            QueueAbilityCard(form, true);   // placed by hand: it knows what it can do at once
             if (!forms.Contains(form))
             {
                 form.id = _nextFormId++;
@@ -835,6 +925,9 @@ namespace Evolution.Creatures
         /// <summary>Most energy a day, × its upkeep, whose heat warms a cold body (more is still spent, but lost).</summary>
         const float MaxShiver = 1.5f;
 
+        /// <summary>Four points of the daily cycle (sine of the hour): hottest, mean, coldest, mean.</summary>
+        static readonly float[] DayPhases = { 1f, 0f, -1f, 0f };
+
         void Thermoregulate(Creature c, float days, out float cold, out float heat)
         {
             var s = _sim.settings;
@@ -845,22 +938,32 @@ namespace Evolution.Creatures
             float air = InCave(c) ? w.TemperatureAt(Pos3(c), _sim.Day) : cell >= 0 ? w.Temperature(cell, _sim.Day) : s.flatWorldTemperature;   // a cave keeps its year-round mean
             float warmth = f.Warmth(s);
             float body = air + warmth;
-            float below = s.creatureColdLimit - body, above = body - s.creatureHeatLimit;
-            float outside = Mathf.Max(below, above);
-            if (outside > 0f)
+            // The day swings around its mean (hotter by day, colder by night; a cave keeps its steady air). The cost grows
+            // faster than the gap, so the day is costed at four points of its cycle: the hottest, the coldest and twice the mean.
+            // That is the same however long the step is.
+            float swing = InCave(c) ? 0f : s.dailyTemperatureSwing;
+            float coldCost = 0f, heatCost = 0f;
+            foreach (float phase in DayPhases)
             {
-                float x = outside / Mathf.Max(0.1f, s.creatureTemperatureCostDegrees);
-                float lost = f.body.energyUpkeep * c.growth * (x + x * x) * days;
+                float t = body + swing * phase;
+                float below = s.creatureColdLimit - t, above = t - s.creatureHeatLimit;
+                float x = Mathf.Max(below, above) / Mathf.Max(0.1f, s.creatureTemperatureCostDegrees);
+                if (x <= 0f) continue;
+                float cost = 0.25f * f.body.energyUpkeep * c.growth * (x + x * x) * days;
+                if (below > 0f) coldCost += cost; else heatCost += cost;
+            }
+            if (coldCost + heatCost > 0f)
+            {
+                float lost = coldCost + heatCost;
                 c.energy -= lost;
-                if (below > 0f)
+                heat = heatCost; cold = coldCost;
+                if (coldCost > 0f && body < s.creatureColdLimit)
                 {
-                    cold = lost;
                     // The energy it burns against the cold warms it (as shivering did), up to MaxShiver × its upkeep a day:
                     // just outside the range it feels fine, far outside it still feels cold (what its brain reads as warmth).
                     float perEnergy = warmth / Mathf.Max(1e-3f, f.body.energyUpkeep);
-                    body = Mathf.Min(s.creatureColdLimit, body + Mathf.Min(lost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
+                    body = Mathf.Min(s.creatureColdLimit, body + Mathf.Min(coldCost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
                 }
-                else heat = lost;
             }
             c.bodyTemperature = body;
         }
@@ -875,7 +978,7 @@ namespace Evolution.Creatures
             if (c.stores != null)
                 for (int k = 0; k < kg.Length; k++)
                 {
-                    int i = System.Array.IndexOf(CreatureNutrition.Tracked, Sim.TreeSoil.Nutrients[k]);
+                    int i = System.Array.IndexOf(CreatureNutrition.Tracked, Soil.Nutrients[k]);
                     if (i >= 0) kg[k] += Mathf.Max(0f, c.stores[i]);
                 }
             return _sim.CreatureDied(c, kg);   // a carcass first (meat for others), rotting into the ground over the next weeks
@@ -889,14 +992,6 @@ namespace Evolution.Creatures
         {
             c.dietKg[(int)kind] += kg;
             c.form.dietKg[(int)kind] += kg;
-        }
-
-        /// <summary>How much less tempting a defended tree is (an instinct: poisonous leaves, thorny bark).</summary>
-        static float Defended(SimTree t, bool leaves)
-        {
-            var g = t.variant?.dna?.genome;
-            if (g == null) return 1f;
-            return 1f - 0.6f * (leaves ? g.leafToxin : g.thorns);
         }
 
         /// <summary>Poisonous food sickens the eater (less with a poison-resistant gut). Returns the health lost.</summary>

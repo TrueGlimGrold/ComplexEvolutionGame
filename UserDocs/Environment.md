@@ -1,5 +1,14 @@
 # Environment (Phase 3)
 
+> **Phase 19 update (2026-12-07):** there are no trees. The sections below that talk about trees are history; what replaced them:
+>
+> - **Light:** every body with light-catching tissue takes in light each day. Taller bodies are lit first; each one takes its share and shades what is below it. The energy is its absorbed light times **Light energy** (`lightEnergy`, default 0.8), so a shaded body earns less.
+> - **Soil:** a body with soil-taking tissue in the ground (a rooted body) takes water and the seven soil minerals from the cells under it. It takes up to three times its need from rich soil, less from poor soil, and shares a scarce cell with its neighbours.
+> - **Day and night:** the **daily temperature swing** (`dailyTemperatureSwing`, default 10 °C) now counts. Each day is costed at its hottest hour, its coldest hour and twice its mean, so a bigger swing costs more even with the same mean. Caves keep their steady air.
+> - **Where founders start:** rooted founders are planted where the ground is warm (a yearly mean at least the bodies' cold limit) and its soil holds at least a third of rich soil of every mineral. Each founder takes the best of a dozen spots around its group's centre.
+> - **Water:** a body can live in water only if it can swim.
+> - **Dead bodies** rot where they lie and return their nutrients to the soil.
+
 The evolution simulation now runs on a world made by the procedural world generator, with:
 
 - hills and valleys;

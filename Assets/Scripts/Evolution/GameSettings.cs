@@ -18,7 +18,7 @@ namespace Evolution.Sim
         [Tooltip("Frames per second cap when vSync is off (0 = no cap).")]
         public int frameCap = 60;
         public bool fullscreen = true;
-        public float treeDetailDistance = 90f, creatureDetailDistance = 50f, drawDistance = 1500f;
+        public float creatureDetailDistance = 50f, drawDistance = 1500f;
         public bool dayNightLighting = true;
 
         // ---- Simulation ----
@@ -78,7 +78,6 @@ namespace Evolution.Sim
         {
             if (graphics) ApplyGraphics();
             if (run == null) return;
-            run.treeDetailDistance = treeDetailDistance;
             run.creatureDetailDistance = creatureDetailDistance;
             run.drawDistance = drawDistance;
             run.dayNightLighting = dayNightLighting;

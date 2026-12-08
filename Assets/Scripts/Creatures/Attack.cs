@@ -7,7 +7,7 @@ namespace Evolution.Creatures
 {
     public enum AttackSource { Mouth, Horn, Spike, Claw }
 
-    /// <summary>One way a creature can hurt another: a bite, a horn thrust, a spike swing or a claw swipe.</summary>
+    /// <summary>One way a body can hurt another: an attack with one striking point (bludgeoning from a large point, piercing from a small one).</summary>
     public class Attack
     {
         public string name;
@@ -56,10 +56,10 @@ namespace Evolution.Creatures
             var list = new List<Attack>();
             int segs = b.boneZ.Length, head = segs - 1;
             float headLen = b.plan.length - b.boneZ[head];
-            var mouthType = b.mouthType == MouthType.Tearing ? DamageType.Slashing : b.mouthType == MouthType.Piercing ? DamageType.Piercing : DamageType.Bludgeoning;
+            var mouthType = DamageTypes.ForPoint(b.plan.mouthSharpness);
             list.Add(new Attack
             {
-                name = $"{b.mouthType.ToString().ToLower()} bite", source = AttackSource.Mouth, type = mouthType, hardness = b.mouthHardness,
+                name = $"attack (section {head + 1})", source = AttackSource.Mouth, type = mouthType, hardness = b.mouthHardness,
                 sharpness = b.plan.mouthSharpness, part = head, localTip = new Vector3(0f, 0f, headLen), strikeMass = 0.5f * PartMass(b, head),
             });
             var seenWeapon = new HashSet<WeaponDef>();
@@ -69,8 +69,8 @@ namespace Evolution.Creatures
                 b.RestPose(w.segment, out Vector3 segPos, out _);
                 list.Add(new Attack
                 {
-                    name = w.def.kind.ToString().ToLower() + (b.weapons.Length > 2 ? $" {list.Count}" : ""), source = w.def.kind == WeaponKind.Horn ? AttackSource.Horn : AttackSource.Spike,
-                    type = w.damage, hardness = w.hardness, sharpness = w.sharpness, part = w.segment,
+                    name = $"attack (point on section {w.segment + 1})", source = w.def.kind == WeaponKind.Horn ? AttackSource.Horn : AttackSource.Spike,
+                    type = DamageTypes.ForPoint(w.sharpness), hardness = w.hardness, sharpness = w.sharpness, part = w.segment,
                     localTip = w.pivot + w.direction * w.length - segPos, strikeMass = 0.5f * PartMass(b, w.segment),
                 });
             }
@@ -80,7 +80,7 @@ namespace Evolution.Creatures
                 if (!lp.tip || lp.claw <= 0f || lp.side < 0) continue;
                 list.Add(new Attack
                 {
-                    name = $"claw (limb {lp.limb + 1})", source = AttackSource.Claw, type = DamageType.Slashing,
+                    name = $"attack (tip of limb {lp.limb + 1})", source = AttackSource.Claw, type = DamageTypes.ForPoint(0.8f),
                     hardness = ClawHardness(b), sharpness = 0.8f, part = segs + i,
                     localTip = lp.rotation * new Vector3(0f, 0f, lp.length + lp.claw), strikeMass = 0.5f * lp.mass,
                 });

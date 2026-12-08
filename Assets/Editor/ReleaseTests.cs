@@ -29,7 +29,7 @@ namespace Evolution.EditorTools
                 Check(d != null && d.maxDaysPerSecond >= 1000f && d.allowMax && !d.tutorialDone, "no file -> defaults (all speeds, tutorial on)");
 
                 var s = new GameSettings { maxDaysPerSecond = 100f, allowMax = false,
-                                           dayNightLighting = false, treeDetailDistance = 40f, creatureDetailDistance = 25f,
+                                           dayNightLighting = false, creatureDetailDistance = 25f,
                                            drawDistance = 800f, frameBudgetMs = 12f, fastForwardBudgetMs = 600f, autosaveYears = 50f, showGaitTrials = false, tutorialDone = true };
                 s.Save();
                 var l = GameSettings.Load();
@@ -50,7 +50,7 @@ namespace Evolution.EditorTools
                 Check(!run.fastForward && !run.MaxAllowed, "Max switched off and not allowed");
                 run.SetSpeed(10f);
                 Check(Mathf.Abs(run.SpeedMultiplier - 10f) < 0.01f, "speeds under the cap are untouched");
-                Check(run.treeDetailDistance == 40f && run.creatureDetailDistance == 25f && run.drawDistance == 800f, "draw distances applied");
+                Check(run.creatureDetailDistance == 25f && run.drawDistance == 800f, "draw distances applied");
                 Check(!run.dayNightLighting, "lighting applied");
                 Check(run.frameBudgetMs == 12f && run.fastForwardBudgetMs == 600f && run.autosaveYears == 50f && !run.showGaitTrials, "simulation budgets, autosave and first race applied");
                 var wild = new GameSettings { frameBudgetMs = 9999f, fastForwardBudgetMs = 1f, autosaveYears = -5f };

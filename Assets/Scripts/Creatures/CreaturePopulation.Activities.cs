@@ -19,19 +19,13 @@ namespace Evolution.Creatures
         /// <summary>The founders' instincts, used by every creature when brains are off (fixed, and free).</summary>
         static readonly CreatureBrain Instinct = CreatureBrain.Founder(new System.Random(CreatureGenome.FounderBrainSeed));
 
-        /// <summary>Trees the brain looks at per decision: the most promising few (attention is limited).</summary>
-        public const int TreesConsidered = 6;
         /// <summary>Score bonus for carrying on with the same activity and target (so it doesn't dither).</summary>
         public const float Stickiness = 0.3f;
-        /// <summary>Trees this badly hurt are left alone (as seedlings are), so a grazed-down tree can grow back.</summary>
-        public const float BrowseRefuge = 0.3f;
 
         CreatureBrain BrainOf(Creature c) => _sim.settings.creatureBrains && c.form.brain != null ? c.form.brain : Instinct;
 
         readonly float[] _think = new float[CreatureBrain.Outputs];
         readonly List<Target> _places = new List<Target>();
-        readonly List<int> _shelterTrees = new List<int>();
-        readonly List<(SimTree t, float rank, float food, bool leaves)> _treePick = new List<(SimTree, float, float, bool)>();
 
         // ---------------- One creature's day ----------------
 
@@ -39,18 +33,11 @@ namespace Evolution.Creatures
         {
             var s = _sim.settings;
             var body = c.form.body;
-            if (c.insideOf != null)
-            {
-                // Swallowed, and resisting digestion: it rides along in the gut until it comes out (or the eater dies).
-                if (c.insideOf.dead) { c.caveY = c.insideOf.caveY; Release(c, c.insideOf.pos); }
-                else { c.pos = c.insideOf.pos; return; }
-            }
             c.age += days;
             // A young creature's smaller body costs less to keep (upkeep scales with its mass); resting costs least.
             float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : 1f);
             c.energy -= (upkeep + c.form.BrainEnergyPerDay(s)) * days * c.growth;
             if (c.growth < 1f) Grow(c);
-            PassGut(c, days);
             CheckAim(c);
 
             float diet = s.creatureNutrition ? CreatureNutrition.DietFactor(c, s.dietComfortFill) : 1f;
@@ -131,12 +118,11 @@ namespace Evolution.Creatures
         /// <summary>Drinking: eating water, at the water.</summary>
         static bool DrinkingNow(Creature c) => c.activity == CreatureActivity.Eat && c.aim.water && c.state == CreatureState.Acting;
 
-        /// <summary>A target that is gone (eaten up, dead, rotted, or a tree grazed down into the refuge) ends the activity; the creature thinks again.</summary>
+        /// <summary>A target that is gone (eaten up, dead, rotted) ends the activity; the body thinks again.</summary>
         void CheckAim(Creature c)
         {
             var a = c.aim;
-            bool gone = a.tree != null && (a.tree.dead || a.tree.health <= 0f || (c.activity == CreatureActivity.Eat && a.tree.health < BrowseRefuge))
-                     || a.body != null && (a.body.dead || a.body.insideOf != null)
+            bool gone = a.body != null && a.body.dead
                      || a.carcass != null && (a.carcass.gone || a.carcass.kg <= 1e-3f)
                      || a.film && _sim.CaveFilmAt(_sim.world.CellOf(a.place), a.y) < 0.01f;
             if (!gone) return;
@@ -214,12 +200,21 @@ namespace Evolution.Creatures
             }
             for (int i = 0; i < _places.Count; i++)
             {
+                if (i > 0 && !move) break;   // a body that can't move can only do something here (the rest would be masked out)
                 var t = _places[i];
                 DescribePlace(c, t, x);
                 int mask = (i == 0 ? R | (ready ? P : 0) : moving) | (i == warmest ? H : 0) | (i == coolest ? C : 0);
                 if (i > 0 && !move) mask &= ~(H | C);
                 if (i == mouthIdx) mask &= H | C;   // step 172: it goes into a cave to warm up or cool down (its steady air)
                 Consider(c, brain, t, mask);
+            }
+
+            // A body that can't move, eat or strike can do nothing with water, other bodies or carcasses: it doesn't look.
+            if (!move && !eat && !strike)
+            {
+                c.threat = null; c.threatLevel = 0f; c.threatSensed = Detection.How.None;
+                Choose(c, _bestAct, _bestAim, _bestScore);
+                return;
             }
 
             // Water: the nearest open water it can sense, or else the wettest ground around. From inside a cave it remembers the
@@ -231,41 +226,7 @@ namespace Evolution.Creatures
                 Consider(c, brain, t, (eat && (move || there) ? E : 0) | (move && !there ? A : 0));
             }
 
-            // Trees it can see (or, in a cave, remembers outside): the most promising few.
-            {
-                var body = c.form.body;
-                float range = SenseRange(body) * c.fx.sight, r2 = range * range;
-                _treePick.Clear();
-                long tf = SimProfiler.Start();
-                _sim.TreesNear(c.pos, range, _nearTrees, true);   // sorted, so ties go the same way every run
-                foreach (int ti in _nearTrees)
-                {
-                    var t = _sim.trees[ti];
-                    // Seedlings hide in the undergrowth: they are never sensed (the forest's refuge, so it can regrow).
-                    if (t.dead || t.health < BrowseRefuge || t == c.lastMeal || t.stage == LifeStage.Baby) continue;
-                    float d2 = (t.pos - c.pos).sqrMagnitude;
-                    if (d2 > r2) continue;
-                    float food = TreeFood(c, t, out bool leaves);
-                    float rank = food / (Mathf.Sqrt(d2) + 3f);
-                    if (_treePick.Count < TreesConsidered) _treePick.Add((t, rank, food, leaves));
-                    else
-                    {
-                        int worst = 0;
-                        for (int j = 1; j < _treePick.Count; j++) if (_treePick[j].rank < _treePick[worst].rank) worst = j;
-                        if (rank > _treePick[worst].rank) _treePick[worst] = (t, rank, food, leaves);
-                    }
-                }
-                SimProfiler.Stop(SimProfiler.Section.FindFood, tf);
-                foreach (var (t, _, food, _) in _treePick)
-                {
-                    var aim = Target.Of(t);
-                    DescribeTree(c, t, food, x);
-                    bool inReach = (t.pos - c.pos).magnitude <= Contact(c, aim) + 0.02f;
-                    Consider(c, brain, aim, moving | ((move || inReach) ? (eat ? E : 0) | (strike ? K : 0) : 0));
-                }
-            }
-
-            // Creatures it notices (roadmap step 76: sight, hearing, smell, touch).
+            // Bodies it notices (roadmap step 76: sight, hearing, smell, touch).
             c.threat = null; c.threatLevel = 0f; c.threatSensed = Detection.How.None;
             if (s.creatureBehaviour)
             {
@@ -277,7 +238,7 @@ namespace Evolution.Creatures
                 foreach (int oi in _nearCreatures)
                 {
                     var o = creatures[oi];
-                    if (o == c || o.dead || o.insideOf != null || (o.pos - c.pos).sqrMagnitude > reach2) continue;
+                    if (o == c || o.dead || (o.pos - c.pos).sqrMagnitude > reach2) continue;
                     if (!SameSpace(InCave(c), c.caveY, InCave(o), o.caveY)) continue;   // step 172: rock between them
                     var how = Detection.Notices(senses, c.pos, c.heading, o.form.body, o.pos, Noise(o), Hidden(o));
                     if (how == Detection.How.Sight && inCave && Dark(c)) how = Detection.How.None;   // no light, no sight
@@ -450,17 +411,6 @@ namespace Evolution.Creatures
             if (t.water) x[CreatureBrain.Food] = WaterFood(c);
         }
 
-        public void DescribeTree(Creature c, SimTree t, float food, float[] x)
-        {
-            ClearTarget(x);
-            x[CreatureBrain.Distance] = Far(c, (t.pos - c.pos).magnitude);
-            x[CreatureBrain.Size] = RelSize(t.body.mass, c.form.body.mass * c.growth);
-            x[CreatureBrain.Food] = food;
-            x[CreatureBrain.Alive] = 1f;
-            x[CreatureBrain.Anchored] = 1f;
-            Surroundings(c, t.pos, x);
-        }
-
         public void DescribeCreature(Creature c, Creature o, float[] x)
         {
             ClearTarget(x);
@@ -501,20 +451,26 @@ namespace Evolution.Creatures
             Surroundings(c, m.pos, x);
         }
 
-        /// <summary>0..1: how much of the spot lies under tree crowns (shade, cover).</summary>
+        /// <summary>0..1: how much of the spot lies under the spread of bodies taller than a metre (shade, cover).</summary>
         float Shelter(Vector2 p)
         {
-            _sim.TreesNear(p, 8f, _shelterTrees, false);
+            CreaturesNear(p, 8f, _shelterNear);
             float best = 0f;
-            foreach (int ti in _shelterTrees)
+            foreach (int i in _shelterNear)
             {
-                var t = _sim.trees[ti];
-                if (t.dead || t.body.crownRadius <= 0f) continue;
-                float d = (t.CrownCenter - p).magnitude / t.body.crownRadius;
+                var o = creatures[i];
+                if (o.dead || HeightNow(o) < 1f) continue;
+                float r = o.form.spread * LengthScale(o);
+                if (r <= 0f) continue;
+                float d = (o.pos - p).magnitude / r;
                 if (d < 1f) best = Mathf.Max(best, 1f - d * d);
             }
             return best;
         }
+        readonly List<int> _shelterNear = new List<int>();
+
+        /// <summary>How far across a body is now: its length, or for a rooted body (which stands at its centre) its spread.</summary>
+        public static float Reach(Creature c) => c.form.rooted ? Mathf.Max(Length(c), 2f * c.form.spread * LengthScale(c)) : Length(c);
 
         /// <summary>
         /// 0..1: what my mouth and gut would get from a body: its tissue's value to me right now (what I'm short of, how hungry I
@@ -526,34 +482,12 @@ namespace Evolution.Creatures
             if (b.biteRate <= 0f || rate <= 0f) return 0f;
             float v = CreatureNutrition.Value(c, food, energyPerKg) * Mathf.Clamp01(rate / b.biteRate);
             float meal = Mathf.Max(1e-4f, rate * BiteScale(c) * _sim.settings.creatureForageDays);
-            // Less than about four meals there counts for less: a small tree has little to give, and every bite hurts it more
-            // (as the old food search, which counted a tree's mass up to 50 kg). Need still makes a few leaves worth it.
+            // Less than about four meals there counts for less: a small body has little to give, and every bite hurts it more.
+            // Need still makes a little food worth it.
             return v / (v + 2f) * Mathf.Clamp01(availableKg / (4f * meal)) * Mathf.Clamp01(defended);
         }
 
-        /// <summary>Food value of a tree: its leaves (if the mouth reaches them) or its bark, whichever is worth more.</summary>
-        public float TreeFood(Creature c, SimTree t, out bool leaves)
-        {
-            var body = c.form.body;
-            var st = t.variant.stats;
-            var dna = t.variant.dna;
-            float poisonRes = Mathf.Clamp01(c.form.gut.chemicalResistance.poison);
-            float leafE = dna == null ? 2f : dna.leaves.buildCostPerKg;
-            float barkE = (dna == null ? 2f : dna.bark.buildCostPerKg) * BarkDigestibility;
-            float barkHard = st.barkHard * Mathf.Max(0.2f, t.vigor);
-            float thorns = dna?.genome.thorns ?? 0f, toxin = dna?.genome.leafToxin ?? 0f;
-            float mouth = Mathf.Clamp(3f / Mathf.Max(0.1f, body.mouthHardness), 0.3f, 2f);
-            float vb = FoodValue(c, dna != null ? CreatureNutrition.Food(dna.bark) : null, barkE, body.BiteRateAgainst(barkHard, FoodKind.Bark),
-                                 t.body.bark.mass, 1f - 0.3f * thorns * mouth) * t.health;
-            leaves = false;
-            if (t.body.lowestLeaf > body.reach) return vb;
-            float vl = FoodValue(c, dna != null ? CreatureNutrition.Food(dna.leaves) : null, leafE, body.BiteRateAgainst(st.leafHard, FoodKind.Leaves),
-                                 t.body.leaves.mass, 1f - 0.6f * toxin * (1f - poisonRes)) * t.health;
-            leaves = vl >= vb;
-            return Mathf.Max(vl, vb);
-        }
-
-        /// <summary>Food value of a creature's body, alive or dead.</summary>
+        /// <summary>Food value of a body, alive or dead.</summary>
         float BodyFood(Creature c, CreatureForm f, float kg, float hardness)
         {
             float res = Mathf.Clamp01(c.form.gut.chemicalResistance.poison);
@@ -588,8 +522,7 @@ namespace Evolution.Creatures
         /// <summary>How close it must be to act on a target: touching it (bodies), or standing on it (places).</summary>
         float Contact(Creature c, Target t)
         {
-            if (t.tree != null) return t.tree.body.stemRadius + Length(c) * 0.5f + 0.05f;
-            if (t.body != null) return 0.5f * (Length(c) + Length(t.body)) + 0.2f;
+            if (t.body != null) return 0.5f * (Length(c) + Reach(t.body)) + 0.2f;
             if (t.carcass != null) return 0.1f + Length(c) * 0.5f + 0.05f;
             return 0.3f;
         }
@@ -597,7 +530,7 @@ namespace Evolution.Creatures
         void Act(Creature c, float days, float speed, float bite)
         {
             var s = _sim.settings;
-            if (c.state != CreatureState.Moving) c.moveMode = CanMove(c) ? MoveMode.Ground : MoveMode.Anchored;
+            if (c.state != CreatureState.Moving) c.moveMode = MoveMode.Ground;   // (a body that can't move simply stays: there is no anchored mode, step 184)
             switch (c.activity)
             {
                 case CreatureActivity.Approach:
@@ -662,14 +595,13 @@ namespace Evolution.Creatures
             return false;
         }
 
-        /// <summary>Arrived at food: a tree may be contested; a small living body is swallowed whole. False if it gave way.</summary>
+        /// <summary>Arrived at food: a living body others are eating may be contested. False if it gave way.</summary>
         bool StartEating(Creature c)
         {
-            if (c.aim.tree != null && !ContestTree(c, c.aim.tree)) return false;
             // Water: only at the edge of open water or on wet ground. A dry spot on the way there just means "think again"
             // (the next water spot it picks is further along towards wetter ground).
             if (c.aim.water && !NearWater(c.pos) && Wetness(c.pos) < 0.75f) { c.state = CreatureState.Idle; c.decisionTimer = 0f; return false; }
-            if (c.aim.body != null && TrySwallow(c, c.aim.body)) return false;
+            if (c.aim.body != null && !ContestFood(c, c.aim.body)) return false;
             c.state = CreatureState.Acting;
             c.eatTimer = 0f;
             return true;
@@ -678,8 +610,7 @@ namespace Evolution.Creatures
         void EatAim(Creature c, float days, float bite)
         {
             var a = c.aim;
-            if (a.tree != null) EatTree(c, days, bite);
-            else if (a.carcass != null) EatCarcass(c, days, bite);
+            if (a.carcass != null) EatCarcass(c, days, bite);
             else if (a.film) EatFilm(c, days, bite);
             else if (a.body != null) BiteBody(c, days, bite);
             else if (a.water)
@@ -690,45 +621,6 @@ namespace Evolution.Creatures
                 { c.state = CreatureState.Idle; c.decisionTimer = 0f; }
             }
             else c.state = CreatureState.Idle;
-        }
-
-        /// <summary>Bites a tree: leaves if the mouth reaches them and they are worth more to it right now, otherwise bark.</summary>
-        void EatTree(Creature c, float days, float vigor)
-        {
-            var body = c.form.body;
-            var t = c.aim.tree;
-            var st = t.variant.stats;
-            var dna = t.variant.dna;
-            // Bark is mostly indigestible fibre; leaves are soft and nutritious.
-            float leafEnergy = dna == null ? 2f : dna.leaves.buildCostPerKg;
-            float barkEnergy = dna == null ? 2f * BarkDigestibility : dna.bark.buildCostPerKg * BarkDigestibility;
-            float leafHard = st.leafHard, barkHard = st.barkHard * Mathf.Max(0.2f, t.vigor);
-            bool leaves = t.body.lowestLeaf <= body.reach;
-            if (leaves && _sim.settings.creatureNutrition && dna != null)
-            {
-                float vl = CreatureNutrition.Value(c, CreatureNutrition.Food(dna.leaves), leafEnergy) * body.BiteRateAgainst(leafHard, FoodKind.Leaves);
-                float vb = CreatureNutrition.Value(c, CreatureNutrition.Food(dna.bark), barkEnergy) * body.BiteRateAgainst(barkHard, FoodKind.Bark);
-                leaves = vl >= vb;
-            }
-            c.eatingLeaves = leaves;
-            float hardness = leaves ? leafHard : barkHard;
-            float kg = body.BiteRateAgainst(hardness, leaves ? FoodKind.Leaves : FoodKind.Bark) * vigor * days;
-            float layerMass = Mathf.Max(1f, leaves ? t.body.leaves.mass : t.body.bark.mass);
-            kg = Mathf.Min(kg, layerMass * 0.5f);
-            float energyPerKg = leaves ? leafEnergy : barkEnergy;
-            var food = dna != null ? CreatureNutrition.Food(leaves ? dna.leaves : dna.bark) : null;
-            c.energy += CreatureNutrition.Digest(c, food, energyPerKg, 1f, kg);
-            if (_sim.settings.creatureNutrition && food != null) Absorb(c, food, kg);
-            Ate(c, leaves ? FoodKind.Leaves : FoodKind.Bark, kg);
-            // The tree's defences: poisonous leaves sicken, thorny bark wounds the mouth.
-            if (dna != null) { if (leaves) Poison(c, dna.genome.leafToxin, kg); else Thorns(c, dna.genome.thorns, kg); }
-            c.eatenKg += kg;
-            c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
-            treeKgEaten += kg;
-            _sim.Graze(t, kg / layerMass * _sim.settings.creatureDamage);
-
-            c.eatTimer += days;
-            if (c.eatTimer >= _sim.settings.creatureForageDays) FinishMeal(c, t);
         }
 
         void FinishMeal(Creature c, object meal)
@@ -864,11 +756,15 @@ namespace Evolution.Creatures
         /// Bites a living creature: the bite takes flesh (food) and costs the victim health in proportion to the share of its body
         /// lost. The victim gets to react. If it dies, what's left is a carcass the biter goes on eating.
         /// </summary>
+        /// <summary>The most of a living body's mass one eater can take in a day (step 190): a body survives being grazed and heals
+        /// between meals, so a boom of eaters can't eat every body it finds at once. A carcass is eaten freely.</summary>
+        public const float LivingBitePerDay = 0.1f;
+
         void BiteBody(Creature c, float days, float vigor)
         {
             var o = c.aim.body;
             float mass = Mathf.Max(1e-3f, o.form.body.mass * o.growth);
-            float kg = Mathf.Min(mass * 0.5f, c.form.body.BiteRateAgainst(o.form.skin.hardness, FoodKind.Meat) * vigor * days);
+            float kg = Mathf.Min(mass * LivingBitePerDay * days, c.form.body.BiteRateAgainst(o.form.skin.hardness, FoodKind.Meat) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, o.form, kg);
             killedKgEaten += kg;
@@ -886,77 +782,13 @@ namespace Evolution.Creatures
             if (c.eatTimer >= _sim.settings.creatureForageDays && !o.dead) FinishMeal(c, null);
         }
 
-        /// <summary>
-        /// A body small enough for the mouth (a tenth of the eater's mass or less) is swallowed whole. It dies and is digested,
-        /// unless its tissues resist digestion (skin acid resistance above 0.5): then it may pass through alive and come out
-        /// somewhere new, a few days later.
-        /// </summary>
-        bool TrySwallow(Creature c, Creature o)
-        {
-            float mass = o.form.body.mass * o.growth;
-            if (mass > 0.1f * c.form.body.mass * c.growth) return false;
-            swallowed++;
-            CreatureHistory.Add(c, LifeEvent.Swallowed, _sim.Day, o);
-            float resist = Mathf.Clamp01((o.form.skin.chemicalResistance.acid - 0.5f) * 2f);
-            if (_rng.NextDouble() < resist)
-            {
-                o.insideOf = c;
-                o.state = CreatureState.Idle;
-                o.aim = default;
-                c.gut.Add(new Swallowed { body = o, timer = _sim.settings.gutPassageDays * Rand(0.5f, 1.5f) });
-            }
-            else
-            {
-                GainBody(c, o.form, mass);
-                killedKgEaten += mass;
-                o.dead = true; o.deathCause = "Killed (swallowed)"; o.killedBy = c; o.eatenWhole = true;
-                WitnessKill(o, c);
-            }
-            c.state = CreatureState.Idle;
-            c.aim = default;
-            c.decisionTimer = 0f;
-            return true;
-        }
-
-        /// <summary>Swallowed bodies that resisted digestion come out when their time in the gut is up.</summary>
-        void PassGut(Creature c, float days)
-        {
-            for (int i = c.gut.Count - 1; i >= 0; i--)
-            {
-                var g = c.gut[i];
-                g.timer -= days;
-                if (g.timer > 0f && !g.body.dead) { c.gut[i] = g; continue; }
-                c.gut.RemoveAt(i);
-                if (!g.body.dead) g.body.caveY = c.caveY;
-                if (!g.body.dead) Release(g.body, c.pos + new Vector2(Rand(-0.5f, 0.5f), Rand(-0.5f, 0.5f)));
-            }
-        }
-
-        void Release(Creature o, Vector2 at)
-        {
-            if (o.insideOf != null) o.insideOf.gut.RemoveAll(g => g.body == o);
-            o.insideOf = null;
-            o.pos = _sim.world.InBounds(at) ? at : o.pos;
-            o.state = CreatureState.Idle;
-            o.decisionTimer = 0f;
-            passedThrough++;
-            CreatureHistory.Add(o, LifeEvent.PassedThrough, _sim.Day);
-        }
-
-        /// <summary>Uses its best attack on the target it reached: a fight to the end with a creature, damage to a tree.</summary>
+        /// <summary>Uses its best attack on the body it reached: a fight to the end (a body that can't fight back just takes it).</summary>
         void Strike(Creature c)
         {
             var s = _sim.settings;
             if (c.aim.body != null)
             {
                 if (s.creatureAttacks) Fight(c, c.aim.body);
-            }
-            else if (c.aim.tree != null)
-            {
-                // A tree can't fight back: the strike tears off a share of it, by the attack's damage per second against its mass.
-                var best = c.form.attacks?.Best;
-                treeStrikes++;
-                if (best != null) _sim.Graze(c.aim.tree, Mathf.Clamp(best.Dps * 60f * Strength(c) / Mathf.Max(1f, c.aim.tree.body.mass * 100f), 0f, 0.2f) * s.creatureDamage);
             }
             huntsEnded++;
             c.aim = default;
@@ -973,19 +805,19 @@ namespace Evolution.Creatures
         };
 
         /// <summary>
-        /// Competition over food (roadmap step 86): arriving to eat a tree where unrelated creatures are eating, it sizes them up.
+        /// Competition over food (roadmap step 86): arriving to eat a living body that unrelated bodies are eating, it sizes them up.
         /// Much stronger: it chases them off (no fight, they run). Much weaker: it gives way and looks for another. Otherwise they share.
         /// Returns false if it gave way.
         /// </summary>
-        bool ContestTree(Creature c, SimTree t)
+        bool ContestFood(Creature c, Creature t)
         {
             var s = _sim.settings;
             if (!s.creatureBehaviour) return true;
-            CreaturesNear(t.pos, t.body.stemRadius + _maxLength + 2f, _nearContest);
+            CreaturesNear(t.pos, Reach(t) + _maxLength + 2f, _nearContest);
             foreach (int oi in _nearContest)
             {
                 var o = creatures[oi];
-                if (o == c || o.dead || o.aim.tree != t || o.state != CreatureState.Acting || o.activity != CreatureActivity.Eat || Related(o.form, c.form)) continue;
+                if (o == c || o.dead || o.aim.body != t || o.state != CreatureState.Acting || o.activity != CreatureActivity.Eat || Related(o.form, c.form)) continue;
                 float odds = Odds(c, o) + 0.05f * CreatureBrain.Gauss(_rng);
                 if (odds >= s.chaseOffOdds)
                 {
@@ -1199,7 +1031,7 @@ namespace Evolution.Creatures
             if (c.health <= 0f && !c.dead) { c.health = 0f; c.dead = true; c.deathCause = "Fall"; }
         }
 
-        public int falls, treeStrikes;
+        public int falls;
         /// <summary>Metres creatures have been carried by currents (step 168).</summary>
         public float drifted;
     }

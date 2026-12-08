@@ -5,14 +5,13 @@ using Evolution.Creatures;
 using Evolution.Creatures.Trials;
 using Evolution.Organism;
 using Evolution.Sim;
-using Evolution.Tree;
 using UnityEditor;
 using UnityEngine;
 
 namespace Evolution.EditorTools
 {
     /// <summary>
-    /// Phase 2 checks: genome -> body -> genome round trips give identical stats, genomes are compact, a whole
+    /// Phase 2 checks: genome -> body -> genome round trips give identical stats, genomes are compact, the founders survive their seed strings, a whole
     /// population saves and loads, and the simulation creates no TissueMaterial assets.
     /// Command line: -executeMethod Evolution.EditorTools.GenomeTests.Run
     /// </summary>
@@ -70,70 +69,50 @@ namespace Evolution.EditorTools
             sb.AppendLine($"  creature genes {genes}; mean {totalDeltas / 300f:0.0} deltas (max {maxDeltas}), mean text {totalChars / 300f:0} chars. " +
                           $"Example 1-mutation genome: {forms[1].genome}");
 
-            // 4. Trees.
+            // 4. The two founders as exact body strings (step 187): written and read back unchanged.
             var settings = new SimSettings();
-            var baseDna = TreeDNA.From(new TreeGenome(), a.roots, a.bark, a.leaves);
-            var dnas = new System.Collections.Generic.List<TreeDNA> { baseDna };
-            int treeBad = 0; long treeDeltas = 0;
-            string firstTreeBad = "";
-            for (int i = 0; i < 120; i++)
+            foreach (var (name, g) in new[] { ("rooted founder", Evolution.Body.Founders.Rooted()), ("moving founder", Evolution.Body.Founders.Mover()) })
             {
-                var d = dnas[rng.Next(dnas.Count)].Clone();
-                if (i == 0) d.genome.seed = rng.Next();
-                Mutator.Mutate(d, rng, 0.3f);
-                dnas.Add(d);
-                var code = d.Code();
-                var back = code.ToDNA();
-                var v1 = new Variant { dna = d }; v1.Build(settings);
-                var v2 = new Variant { dna = back }; v2.Build(settings);
-                string why = SameTree(v1, v2);
-                if (why != null || v2.code.ToString() != code.ToString()) { treeBad++; if (firstTreeBad == "") firstTreeBad = " — " + (why ?? "genome text differs"); }
-                treeDeltas += code.DeltaCount;
+                var bg = Evolution.Body.BodyGenome.Of(g);
+                string exact = bg.ExportExact();
+                bool ok = Evolution.Body.BodyGenome.TryImport(exact, out var back, out string err) && back.genes.Hash() == bg.genes.Hash();
+                string shortText = bg.Export();
+                Check(ok, $"the {name} survives its exact seed string ({exact.Length} chars; short string {shortText.Length} chars){(err != null ? " — " + err : "")}");
             }
-            Check(treeBad == 0, $"120 mutated trees: genome -> body -> genome gives identical stats ({treeBad} differ){firstTreeBad}");
-            var defTree = new TreeSeedGenome(0, null).ToDNA();
-            Check(defTree.bark.energyUpkeepPerKg == TissueDefaults.Bark().energyUpkeepPerKg, "seed 0 rebuilds the default tree without any assets");
-            sb.AppendLine($"  tree genes {TreeSeedGenome.Flatten(baseDna).Count}; mean {treeDeltas / 120f:0.0} deltas per tree");
+            Check(!Evolution.Body.BodyGenome.TryImport("EVO-T2:abc", out _, out string treeErr) && treeErr.Contains("tree"), "an old tree seed string is refused with a reason");
 
             // 5. A whole population: run, save, load, compare, keep running.
             int assetsBefore = Resources.FindObjectsOfTypeAll<TissueMaterial>().Length;
             settings.creatureArrivalYear = 2f;
-            settings.creatureArrivalMinTrees = 0;
-            var sim = new EvolutionSim(settings, new TreeGenome(), a.roots, a.bark, a.leaves, 5);
+            settings.maxCreatures = TestWorld.MaxBodies;   // Phase 19: rooted bodies fill a full world; keep the run short
+            settings.creatureArrivalMinBodies = 0;
+            var sim = new EvolutionSim(settings, 5);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin), 5);
             for (int d = 0; d < 25 * 360; d++) sim.Advance(1f);
             int assetsAfter = Resources.FindObjectsOfTypeAll<TissueMaterial>().Length;
             Check(assetsAfter == assetsBefore, $"25 simulated years created no TissueMaterial assets ({assetsBefore} before, {assetsAfter} after; " +
-                                               $"{sim.variants.Count} tree variants, {sim.creatures.forms.Count} creature forms)");
+                                               $"{sim.creatures.forms.Count} body forms)");
 
             string path = Path.Combine(Path.GetTempPath(), "evolution_genome_test.json");
             PopulationFile.Save(sim, path);
             long bytes = new FileInfo(path).Length;
             var loaded = PopulationFile.Load(path);
-            Check(loaded.trees.Count == sim.trees.Count, $"trees survive save/load ({sim.trees.Count} -> {loaded.trees.Count})");
             Check(loaded.creatures != null && loaded.creatures.creatures.Count == sim.creatures.creatures.Count,
-                  $"creatures survive save/load ({sim.creatures.creatures.Count} -> {loaded.creatures?.creatures.Count})");
-            int vDiff = 0;
-            foreach (var v in sim.variants.Where(v => v.alive > 0))
-            {
-                var lv = loaded.variants.FirstOrDefault(x => x.id == v.id);
-                if (lv == null || lv.alive != v.alive || SameTree(v, lv) != null) vDiff++;
-            }
-            Check(vDiff == 0, $"every living tree variant is rebuilt identically from its genome ({vDiff} differ)");
+                  $"bodies survive save/load ({sim.creatures.creatures.Count} -> {loaded.creatures?.creatures.Count})");
             int fDiff = 0;
             foreach (var f in sim.creatures.forms.Where(f => f.alive > 0))
             {
                 var lf = loaded.creatures.forms.FirstOrDefault(x => x.id == f.id);
                 if (lf == null || lf.alive != f.alive || !SameBody(f, lf, out _) || (f.gait != null && lf.gait == null)) fDiff++;
             }
-            Check(fDiff == 0, $"every living creature form is rebuilt identically, walk included ({fDiff} differ)");
+            Check(fDiff == 0, $"every living body form is rebuilt identically, walk included ({fDiff} differ)");
             Check(Mathf.Approximately(loaded.Years, sim.Years), $"the clock is restored (year {sim.Years:0.00} -> {loaded.Years:0.00})");
             bool ran = true;
             try { for (int d = 0; d < 2 * 360; d++) loaded.Advance(1f); }
             catch (System.Exception e) { ran = false; sb.AppendLine("  " + e); }
-            Check(ran, $"the loaded population keeps running (2 more years: {loaded.trees.Count} trees, {loaded.creatures?.creatures.Count} creatures)");
-            sb.AppendLine($"  save file {bytes / 1024f:0} KB for {sim.trees.Count} trees, {sim.variants.Count} variants, " +
-                          $"{sim.creatures.creatures.Count} creatures, {sim.creatures.forms.Count} forms");
+            Check(ran, $"the loaded population keeps running (2 more years: {loaded.creatures?.creatures.Count} bodies)");
+            sb.AppendLine($"  save file {bytes / 1024f:0} KB for " +
+                          $"{sim.creatures.creatures.Count} bodies, {sim.creatures.forms.Count} forms");
             File.Delete(path);
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
@@ -159,18 +138,5 @@ namespace Evolution.EditorTools
         static bool CreatureTraitsDiffer(CreatureForm x, CreatureForm y) =>
             x.gut.nutritionReport != y.gut.nutritionReport || x.skin.grip != y.skin.grip || x.muscle.tensileStrength != y.muscle.tensileStrength;
 
-        /// <summary>null if identical, otherwise what differs.</summary>
-        static string SameTree(Variant x, Variant y)
-        {
-            for (int s = 0; s < 3; s++)
-            {
-                var a = x.bodies[s]; var b = y.bodies[s];
-                if (a.mass != b.mass || a.cost != b.cost || a.energyUpkeep != b.energyUpkeep || a.waterUpkeep != b.waterUpkeep || a.height != b.height)
-                    return $"stage {s}: mass {a.mass} vs {b.mass}, cost {a.cost} vs {b.cost}";
-            }
-            if (!x.traits.SequenceEqual(y.traits)) return "trait values differ";
-            if (x.stats.elderAge != y.stats.elderAge || x.stats.regen != y.stats.regen) return "variant stats differ";
-            return null;
-        }
     }
 }

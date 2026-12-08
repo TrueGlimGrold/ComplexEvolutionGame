@@ -25,20 +25,19 @@ namespace Evolution.EditorTools
 
             var assets = TreeSceneSetup.EnsureAssets();
             // Skin colour off: this world (seed 12; seed 11 until 2026-12-07) was chosen for its creatures surviving 12 years.
-            var s = new SimSettings { creatureArrivalYear = 2f, creatureArrivalMinTrees = 0, initialCreatures = 20, skinColour = false };
-            var sim = new EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 12);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.CreateDefault(), 12);
+            var s = new SimSettings { creatureArrivalYear = 2f, creatureArrivalMinBodies = 0, initialCreatures = 20, skinColour = false };
+            var sim = EvolutionSim.NewWorld(s, 12);
             for (int d = 0; d < 12 * 360; d++) sim.Advance(1f);
             var pop = sim.creatures;
-            Check(pop.arrived && pop.creatures.Count > 0 && sim.trees.Count > 0, $"a 12-year world to work with: {sim.trees.Count} trees, {pop.creatures.Count} creatures");
+            Check(pop.arrived && pop.creatures.Any(c => c.form.body.biteRate > 0f) && pop.creatures.Any(c => c.form.rooted), $"a 12-year world to work with: {pop.creatures.Count(c => c.form.rooted)} rooted bodies, {pop.creatures.Count} in all");
 
             // ---- 118: seed strings ----
-            var form = pop.creatures.GroupBy(c => c.form).OrderByDescending(g => g.Count()).First().Key;
+            var form = pop.creatures.Where(c => c.form.body.biteRate > 0f).GroupBy(c => c.form).OrderByDescending(g => g.Count()).First().Key;
             string seed = SeedString.Export(form);
             bool ok = SeedString.TryImport(seed, out CreatureForm back, out string err);
             string worst = null;
-            Check(ok && seed.StartsWith(SeedString.CreaturePrefix) && ShortGenes.Close(CreatureGenome.Flatten(form), CreatureGenome.Flatten(back), out worst),
-                  $"a creature's seed string ({seed.Length} characters) imports to the same genes, rounded to 1.5%{(ok ? (worst != null ? ": " + worst : "") : ": " + err)}");
+            Check(ok && seed.StartsWith(Evolution.Body.BodyGenome.Prefix) && back.Exact && back.graph.sections.Count == form.graph.sections.Count,
+                  $"a body's seed string ({seed.Length} characters) imports to the same body{(ok ? "" : ": " + err)}");
             Check(Mathf.Abs(back.body.mass - form.body.mass) <= 0.05f * form.body.mass, $"the imported creature has nearly the same body ({back.body.mass:0.##} kg vs {form.body.mass:0.##})");
             Check(SeedString.Export(CreatureForm.CreateDefault()).Length <= 20, $"an unchanged founder's string is short ({SeedString.Export(CreatureForm.CreateDefault())})");
             {
@@ -49,14 +48,11 @@ namespace Evolution.EditorTools
                 string old = "EVO-C1:" + System.Convert.ToBase64String(ms.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
                 Check(SeedString.TryImport(old, out CreatureForm oldForm, out err) && oldForm != null, $"an old EVO-C1 string still imports {err}");
             }
-            var variant = sim.variants.Where(v => v.alive > 0).OrderByDescending(v => v.alive).First();
-            string tseed = SeedString.Export(variant.dna, variant.name);
-            ok = SeedString.TryImport(tseed, out Evolution.Sim.TreeDNA tback, out err);
-            Check(ok && ShortGenes.Close(TreeSeedGenome.Flatten(variant.dna), TreeSeedGenome.Flatten(tback), out worst), $"a tree's seed string ({tseed.Length} characters) imports to the same genes, rounded {worst}");
+            string tseed = "EVO-T2:abcdef";
             Check(!SeedString.TryImport("EVO-C2:not-a-real-seed", out CreatureForm _, out err) && !string.IsNullOrEmpty(err), $"a broken seed string is refused with a reason ({err})");
-            Check(!SeedString.TryImport(tseed, out CreatureForm _, out err), "a tree seed string is not taken as a creature");
+            Check(!SeedString.TryImport(tseed, out CreatureForm _, out err), "an old tree seed string is not read (trees are gone)");
 
-            var centre = sim.trees[sim.trees.Count / 2].pos;
+            var centre = pop.creatures.First(c => c.form.rooted).pos;
 
             // ---- 115: the designer's body, its trials and placing it ----
             var plan = pop.founder.plan.Clone();
@@ -86,11 +82,6 @@ namespace Evolution.EditorTools
             int pendingBefore = pop.trials.Pending;
             pop.Place(undesigned, centre, 2, false);
             Check(undesigned.gaitPending && pop.trials.Pending >= pendingBefore + 2, "a body placed without trials queues its gait race and attack trial");
-            var treeDna = variant.dna.Clone();
-            treeDna.genome.height *= 1.3f;
-            int lines0 = sim.lines.Count;
-            int planted = sim.PlantDesigned(treeDna, centre, 6);
-            Check(planted > 0 && sim.lines.Count == lines0 + 1 && sim.lines[sim.lines.Count - 1].alive == planted, $"a designed tree starts a new line ({planted} planted)");
 
             // ---- 112: family and history ----
             for (int d = 0; d < 6 * 360; d++) sim.Advance(1f);
@@ -100,12 +91,10 @@ namespace Evolution.EditorTools
             var mum = kid != null ? pop.Find(kid.motherId) : null;
             Check(mum == null || mum.history.Any(e => e.what == LifeEvent.GaveBirth), $"mothers' diaries record their litters (mother alive: {mum != null}; {string.Join(" / ", mum?.history?.Select(CreatureHistory.Describe) ?? new string[0])})");
             Check(pop.creatures.All(c => c.history == null || c.history.Count <= CreatureHistory.Cap), "diaries stay short");
-            Check(sim.trees.Any(t => t.parentId >= 0) && sim.trees.All(t => !float.IsNaN(t.stageDays[(int)t.stage])), "trees know their parent tree and when they reached their stage");
 
             // ---- 114: graphs ----
             var h = sim.history;
             int years = Mathf.FloorToInt(sim.Years);
-            Check(h.treeTraits.Count == SimHistory.TreeTraitNames.Length && h.treeTraits[0].values.Count >= years - 1, $"tree traits recorded every year ({h.treeTraits[0].values.Count} years)");
             Check(h.creatureTraits.Count == SimHistory.CreatureTraitNames.Length && h.creatureTraits[0].values.Count > 0 && h.creatureTraits[0].values.All(v => v > 0f),
                   $"creature traits recorded once they arrived ({h.creatureTraits[0].values.Count} years of mass, now {h.creatureTraits[0].values.Last():0.#} kg)");
             Check(h.species.Count > 0 && h.species.All(x => x.counts.Count > 0), $"a population line for every species seen ({h.species.Count})");
@@ -115,18 +104,17 @@ namespace Evolution.EditorTools
             string path = PopulationFile.PathFor(name);
             PopulationFile.Save(sim, path, d => { d.hasView = true; d.viewTarget = new Vector3(1, 2, 3); d.yearsPerSecond = 0.5f; });
             var info = PopulationFile.Info(name);
-            Check(info != null && info.trees == sim.trees.Count && info.creatures == pop.creatures.Count && Mathf.Abs(info.year - sim.Years) < 0.01f,
+            Check(info != null && info.bodies == pop.creatures.Count && Mathf.Abs(info.year - sim.Years) < 0.01f,
                   "saving writes a short description for the load list");
             var data = PopulationFile.Read(path);
             var loaded = EvolutionSim.FromSave(data, new SimSettings());
-            Check(loaded.trees.Count == sim.trees.Count && loaded.creatures.creatures.Count == pop.creatures.Count, "the loaded world has the same trees and creatures");
-            Check(loaded.history.treeTraits[0].values.Count == h.treeTraits[0].values.Count && loaded.history.species.Count == h.species.Count, "…the graphs' history");
+            Check(loaded.creatures.creatures.Count == pop.creatures.Count, "the loaded world has the same bodies");
+            Check(loaded.history.creatureTraits[0].values.Count == h.creatureTraits[0].values.Count && loaded.history.species.Count == h.species.Count, "…the graphs' history");
             Check(data.hasView && data.viewTarget == new Vector3(1, 2, 3) && Mathf.Approximately(data.yearsPerSecond, 0.5f), "…the camera view and the speed");
             var lk = loaded.creatures.creatures.FirstOrDefault(c => c.id == kid?.id);
             Check(kid == null || kid.dead || (lk != null && lk.motherId == kid.motherId && Mathf.Abs(lk.bornDay - kid.bornDay) < 1e-3f), "…and every creature's parents and birthday");
-            Check(loaded.trees.All(t => !float.IsNaN(t.stageDays[(int)t.stage])), "…and the trees' stage dates");
             for (int d = 0; d < 60; d++) loaded.Advance(1f);
-            Check(loaded.trees.Count > 0, "the loaded world runs on");
+            Check(loaded.creatures.creatures.Count > 0, "the loaded world runs on");
             Check(PopulationFile.List().Contains(name), "the save shows in the list");
             PopulationFile.Delete(name);
             Check(!File.Exists(path) && PopulationFile.Info(name) == null, "deleting removes the save and its description");

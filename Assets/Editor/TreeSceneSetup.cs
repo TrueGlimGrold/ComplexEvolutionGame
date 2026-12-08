@@ -1,7 +1,6 @@
 ﻿using System.Collections.Generic;
 using System.IO;
 using Evolution.Organism;
-using Evolution.Tree;
 using Evolution.Viewing;
 using UnityEditor;
 using UnityEditor.SceneManagement;

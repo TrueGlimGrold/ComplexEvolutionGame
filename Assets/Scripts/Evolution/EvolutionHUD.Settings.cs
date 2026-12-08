@@ -36,8 +36,7 @@ namespace Evolution.Sim
                 p.frameCap = caps[ci];
             }
             if (!Application.isEditor) p.fullscreen = ToggleRow("Full screen", p.fullscreen);
-            p.treeDetailDistance = Mathf.Round(SliderRow("Full trees within", p.treeDetailDistance, 20f, 300f, $"{p.treeDetailDistance:0} m") / 5f) * 5f;
-            p.creatureDetailDistance = Mathf.Round(SliderRow("Animated creatures", p.creatureDetailDistance, 10f, 200f, $"{p.creatureDetailDistance:0} m") / 5f) * 5f;
+            p.creatureDetailDistance = Mathf.Round(SliderRow("Animated bodies", p.creatureDetailDistance, 10f, 200f, $"{p.creatureDetailDistance:0} m") / 5f) * 5f;
             p.drawDistance = Mathf.Round(SliderRow("Draw distance", p.drawDistance, 200f, 3000f, $"{p.drawDistance:0} m") / 50f) * 50f;
             p.dayNightLighting = ToggleRow("Day/night light", p.dayNightLighting);
             GUILayout.BeginHorizontal();
@@ -114,50 +113,48 @@ namespace Evolution.Sim
         static readonly string[] HelpPages =
         {
             "<b>What you are watching</b>\n" +
-            "A generated world of rock, soil, water and climate. Trees grow on it from a few starting lines; after a few years creatures arrive and start eating them. " +
-            "Nothing is scripted: every tree and creature is built from layers of tissue, pays for itself in energy and nutrients, and passes its genes on with small mutations. " +
+            "A generated world of rock, soil, water and climate. Small rooted bodies are planted on it at the start; after a few years small moving bodies arrive. " +
+            "Nothing is scripted: every body is built from layers of tissue, pays for itself in energy and nutrients, and passes its genes on with small mutations. " +
             "Whatever survives and breeds becomes common.\n\n" +
             "<b>A first look</b>\n" +
             "• Space pauses. 1-5 set the speed (1× is one simulated day per second; 100× is a year in under four seconds).\n" +
-            "• Click a tree or creature to inspect it; the tabs show its body, trials, family and life story.\n" +
+            "• Click a body to inspect it; the tabs show its body, trials, family and life story.\n" +
             "• Graphs show the populations and the average traits over the years: that is evolution happening.\n" +
             "• Save often (F5); a world that has run for centuries is worth keeping.",
 
             "<b>Everything is made of layers</b>\n" +
-            "A tree has roots, bark and leaves; a creature has a gut, muscle and skin, and can grow bone, cartilage, fat and chitin. " +
+            "A body is sections of tissue: what it can do comes from them. Tissue that catches light, takes from the soil, digests, pulls a joint or protects can all evolve. " +
             "Each layer is a tissue with real properties: density, strength, elasticity, hardness, how much light or food it takes in, how fast it is built and how long it lasts.\n\n" +
             "<b>Every property has a price</b>\n" +
             "Each tissue property uses one nutrient (water, protein, nitrogen, phosphorus, potassium, calcium, iron, sodium or sulfur) and costs upkeep that grows with the square of the property. " +
-            "Strong wood holds a tall body up but costs calcium; a thick gut digests bark but is heavy to carry. So no layer is free, and evolution has to trade one thing against another.\n\n" +
+            "Strong tissue holds a tall body up but costs calcium; a thick gut digests more but is heavy to carry. So no layer is free, and evolution has to trade one thing against another.\n\n" +
             "<b>Bodies</b>\n" +
-            "Trees: height, trunk, branches, crown and roots come from their genes; too tall for their trunk and they buckle. " +
-            "Creatures: body segments joined by bending joints, legs, weapons, eyes, nose, heart, mouth shape and skin colour.",
+            "Sections joined by joints, with features on them (eyes, nose, heart, mouth, weapons). Soil-taking tissue in the ground roots a body where it was born.",
 
             "<b>Trials: real physics, run once per body</b>\n" +
             "When a new body appears, it is tested in a small physics world of its own, out of sight:\n" +
             "• <b>Gait race</b>: ten ways of moving, ten seconds each, with real joints and muscles. The best walk becomes its walking animation and sets its speed in the world.\n" +
-            "• <b>Attack trial</b>: every weapon it has (mouth, horn, spikes, claws) is swung ten ways; the hardest blow per second becomes its attack.\n" +
+            "• <b>Attack trial</b>: every striking point it has is swung ten ways; the hardest blow per second becomes its attack (bludgeoning from a large point, piercing from a small one).\n" +
             "• <b>Looking trial</b>: how high it can lift its eyes, which sets how far it can see.\n\n" +
-            "The results are cached, so the world itself never needs physics: creatures replay their recorded clips. " +
-            "Trees have no joints, so they cannot move at all; their trial is their measured strength. " +
+            "The results are cached, so the world itself never needs physics: bodies replay their recorded clips. " +
             "Use the Designer to build a body and run its trials yourself, then drop it into the world.",
 
             "<b>How evolution works here</b>\n" +
             "• <b>Genes</b>: every body is a list of named genes (sizes, layer thicknesses, tissue properties, brain weights, colour).\n" +
-            "• <b>Breeding</b>: trees make several small offspring when they have stored enough energy; creatures have one offspring at a time, a copy of themselves (no mates, no sexes).\n" +
+            "• <b>Breeding</b>: a body makes offspring, copies of itself (no mates, no sexes), when it has stored enough.\n" +
             "• <b>Mutation</b>: one baby in ten has one or two genes nudged. A new body runs its trials before its walk and attacks are its own.\n" +
             "• <b>Selection</b>: nothing chooses the winners. Bodies that gather more than they spend live longer and leave more young.\n" +
             "• <b>Species</b>: when a group drifts about three mutations away from its type, it becomes a new species. The Species tree shows who came from whom.\n\n" +
-            "Watch the Creature traits graph: when body mass, speed or sight drift steadily one way, that is selection at work.",
+            "Watch the Traits graph: when body mass, speed or sight drift steadily one way, that is selection at work.",
 
             "<b>Food</b>\n" +
-            "Creatures eat any body they can bite (a tree's leaves or bark, another creature, a carcass) and drink water; what they get depends on their mouth and gut. Each food gives energy and some of the ten nutrients. " +
-            "A creature that runs out of a nutrient starves even with a full belly. Young trees are too small to be eaten.\n\n" +
+            "A body with a mouth and gut eats any body it can reach (alive or dead) and drinks water; what they get depends on their mouth and gut. Each food gives energy and some of the ten nutrients. " +
+            "A body that runs out of a nutrient starves even with plenty of energy. Bodies that catch light and take from the soil get their food that way instead.\n\n" +
             "<b>Senses and the brain</b>\n" +
-            "Each creature has a small evolving neural network. For every target it notices (a body, a carcass, water, a spot nearby) it scores eight activities: approach, avoid, eat, attack, reproduce, rest, warm up, cool down. The best pair wins. " +
+            "Each body has a small evolving neural network. For every target it notices (a body, a carcass, water, a spot nearby) it scores eight activities: approach, avoid, eat, attack, reproduce, rest, warm up, cool down. The best pair wins. " +
             "It sees, hears and smells others, within ranges its body allows. Camouflage hides it, best when its skin matches the ground.\n\n" +
             "<b>Fights</b>\n" +
-            "A creature that attacks another and reaches it fights it: blows land on body parts and are resisted layer by layer. Spikes hurt the attacker, and poisonous skin sickens whoever eats it. " +
+            "A body that attacks another and reaches it fights it: blows land on body parts and are resisted layer by layer. Sharp points on its skin hurt the attacker, and poisonous skin sickens whoever eats it. " +
             "The winner eats the carcass; carcasses that nobody eats rot back into the soil.",
 
             "<b>Climate and soil</b>\n" +
@@ -168,12 +165,12 @@ namespace Evolution.Sim
 
             "<b>Keys</b>\n" +
             "• Space: pause.  1-5: Watch, 1×, 10×, 100×, 1000×.  F: Max (fast-forward, nothing drawn).\n" +
-            "• Click: inspect a tree or creature.  Esc: clear the selection / cancel a click tool.  C: follow the selection.\n" +
+            "• Click: inspect a body.  Esc: clear the selection / cancel a click tool.  C: follow the selection.\n" +
             "• F5: quick save.  F9: quick load.  H: this help.  Ctrl +/-: interface size.\n\n" +
             "<b>Camera</b>\n" +
             "Left or right drag turns the camera, middle drag moves it, scroll zooms. W A S D (or the arrows) glide over the land, Shift faster, Q/E lower and raise. V flies anywhere, caves too (scroll sets the speed). G hides the ground.\n\n" +
             "<b>Seed strings</b>\n" +
-            "Copy a creature or tree as a line of text (EVO-C1:… / EVO-T1:…) from its inspector or the Designer, share it, and import it in any world.",
+            "Copy a body as a line of text (EVO-B2:…) from its inspector or the Designer, share it, and import it in any world.",
         };
 
         void HelpGUI()
@@ -196,10 +193,10 @@ namespace Evolution.Sim
         /// <summary>The tutorial's cards: the text, and when the step counts as done (or Next is pressed).</summary>
         static readonly string[] TutorialCards =
         {
-            "Welcome! This world's trees and creatures evolve on their own. Press <b>Space</b> to pause and again to go on.",
-            "Click a <b>tree</b> to inspect it. Its Body tab shows its layers; Family shows where it came from.",
-            "Speed up time with <b>3</b> (10×) or <b>4</b> (100×). Creatures arrive after a few years; every new body runs its own physics trials first.",
-            "Click a <b>creature</b> when one comes, then look at its <b>Trials</b> tab: the walk and the attack it learned.",
+            "Welcome! This world's bodies evolve on their own. Press <b>Space</b> to pause and again to go on.",
+            "Click a <b>body</b> to inspect it. Its Body tab shows its layers; Family shows where it came from.",
+            "Speed up time with <b>3</b> (10×) or <b>4</b> (100×). Moving bodies arrive after a few years; every new body runs its own physics trials first.",
+            "Click a <b>moving body</b> when one comes, then look at its <b>Trials</b> tab: what it can do.",
             "Open <b>Graphs</b> to watch populations and average traits change over the years.",
             "Try the <b>Designer</b>: build a body, run its trials and drop it into the world. Press <b>H</b> any time for help. Have fun!",
         };
@@ -211,7 +208,7 @@ namespace Evolution.Sim
             switch (step)
             {
                 case 0: return _tutorialPaused;
-                case 1: return _run.Selected != null;
+                case 1: return _run.SelectedCreature != null;
                 case 2: return !_run.paused && (_run.fastForward || _run.SpeedMultiplier >= 10f);
                 case 3: return _run.SelectedCreature != null;
                 case 4: return panel == Panel.Graphs;

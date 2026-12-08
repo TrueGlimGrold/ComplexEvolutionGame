@@ -21,8 +21,8 @@ namespace Evolution.EditorTools
             void Check(bool ok, string what) { if (!ok) failures++; sb.AppendLine((ok ? "  PASS " : "  FAIL ") + what); }
 
             var assets = TreeSceneSetup.EnsureAssets();
-            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 4 };
-            var sim = new Evolution.Sim.EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, 4);
+            var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
+            var sim = new Evolution.Sim.EvolutionSim(s, 4);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.CreateDefault(), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
@@ -32,6 +32,17 @@ namespace Evolution.EditorTools
             // ---- 92: genome distance ----
             CreatureForm Mutant(CreatureForm from, int mutations)
             {
+                if (from.Exact)
+                {
+                    // Phase 19: an exact body mutates as a body graph (as births do), and its brain as always.
+                    var g = from.graph; var brain = from.brain.Clone();
+                    for (int i = 0; i < mutations; i++)
+                    {
+                        g = Evolution.Body.BodyMutator.Mutate(g, rng, out _) ?? g;
+                        brain.Mutate(rng, s.brainMutationStrength, s.brainNeuronMutationChance, s.brainMaxNeurons);
+                    }
+                    return CreatureForm.FromGraph(g, brain);
+                }
                 var f = from.CloneDNA();
                 for (int i = 0; i < mutations; i++)
                 {

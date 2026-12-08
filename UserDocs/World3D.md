@@ -1,5 +1,7 @@
 # The 3D world (Phase 17)
 
+> **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
+
 Up to Phase 16 the world was one flat-shaded grid of 1 m cells, each with a single height. Phase 17 gives it vertical structure: chunks, surfaces that face any way, cliffs, caves, deep water, layered air, oxygen, and a way for bodies to find a route through all of it.
 
 Test: **Run 3D World Test** (headless only, with `-executeMethod`; removed from the menu 2026-12-07) (`World3DTests`), and **Run Chunk Test** (`ChunkTests`) for step 164.

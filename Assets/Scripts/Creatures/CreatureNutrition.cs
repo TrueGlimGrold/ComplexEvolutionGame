@@ -108,8 +108,22 @@ namespace Evolution.Creatures
             if (MeatCache.TryGetValue(form, out var m)) return m;
             if (MeatCache.Count > 4000) MeatCache.Clear();
             var b = form.body;
-            float mt = Mathf.Max(1e-4f, b.mass);
             m = new float[Count];
+            if (form.Exact && form.stats != null)
+            {
+                // Phase 19: its own tissues, by mass.
+                var st = form.stats; var g = form.graph;
+                float total = Mathf.Max(1e-6f, st.mass);
+                for (int i = 0; i < Count; i++)
+                {
+                    float sum = 0f;
+                    for (int t = 0; t < g.tissues.Count; t++) sum += st.layers[t].mass * g.tissues[t].GetComposition(Tracked[i]);
+                    m[i] = sum / total;
+                }
+                MeatCache[form] = m;
+                return m;
+            }
+            float mt = Mathf.Max(1e-4f, b.mass);
             for (int i = 0; i < Count; i++)
             {
                 var n = Tracked[i];

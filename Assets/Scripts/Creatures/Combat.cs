@@ -41,7 +41,7 @@ namespace Evolution.Creatures
     public static class Durability
     {
         // Calibration: a default creature's skin (2 cm) stops about 5 J of each kind.
-        public const float KBlunt = 100f, KPierce = 75f, KSlash = 100f;
+        public const float KBlunt = 100f, KPierce = 75f;
         /// <summary>Hit points per kg^(2/3) of a part (bigger parts take more damage before they fail).</summary>
         public const float HpPerKg = 20f;
 
@@ -49,7 +49,6 @@ namespace Evolution.Creatures
         /// Joules of a hit a layer stops.
         /// Bludgeoning: heavy, springy, soft, tough layers soak up a blow (density, elasticity, hardness, toughness, thickness).
         /// Piercing: hard, strong layers turn a point (hardness, tensile strength, thickness).
-        /// Slashing: hard, tough layers turn an edge (hardness, toughness, thickness); a cut also loses half its force at every layer, so it stays shallow.
         /// </summary>
         public static float Resist(Tissue t, float thickness, DamageType type)
         {
@@ -58,8 +57,7 @@ namespace Evolution.Creatures
             {
                 // Soft layers cushion a blow; hard ones pass it on (3 / (1 + hardness)).
                 case DamageType.Bludgeoning: return KBlunt * thickness * (t.density / 1000f) * (1f + 2f * t.elasticity) * (0.6f + 0.08f * t.toughness) * 3f / (1f + t.hardness);
-                case DamageType.Piercing: return KPierce * thickness * t.hardness * (1f + t.tensileStrength / 10f);   // tensile strength in MPa
-                default: return KSlash * thickness * t.hardness * (t.toughness / 5f);
+                default: return KPierce * thickness * t.hardness * (1f + t.tensileStrength / 10f);   // piercing; tensile strength in MPa
             }
         }
 
@@ -72,7 +70,6 @@ namespace Evolution.Creatures
                 float r = Resist(l.tissue, l.thickness, type);
                 if (damage <= r) return 0f;
                 damage -= r;
-                if (type == DamageType.Slashing) damage *= 0.5f;
             }
             return damage;
         }
@@ -84,7 +81,6 @@ namespace Evolution.Creatures
             float need = behind;
             for (int i = layers.Length - 1; i >= 0; i--)
             {
-                if (type == DamageType.Slashing) need *= 2f;
                 need += Resist(layers[i].tissue, layers[i].thickness, type);
             }
             return need;
@@ -99,7 +95,7 @@ namespace Evolution.Creatures
     /// </summary>
     public class DamageProfile
     {
-        public const int Types = 3;
+        public const int Types = 2;
         public HitPart[] parts;
         /// <summary>Total damage to body segments that kills, whatever the parts.</summary>
         public float totalHp;
@@ -360,8 +356,11 @@ namespace Evolution.Creatures
         {
             var res = new FightResult { a = a, b = b };
             var aa = a.Attack; var ab = b.Attack;
-            float ia = 1f / Mathf.Max(0.05f, aa.hitsPerSecond), ib = 1f / Mathf.Max(0.05f, ab.hitsPerSecond);
-            float ta = aa.reach >= ab.reach ? 0f : 0.5f * ia, tb = ab.reach > aa.reach ? 0f : 0.5f * ib;
+            if (aa == null && ab == null) return res;   // neither can hit
+            // A body with no attack never hits: it just takes the blows.
+            float ia = aa != null ? 1f / Mathf.Max(0.05f, aa.hitsPerSecond) : float.PositiveInfinity, ib = ab != null ? 1f / Mathf.Max(0.05f, ab.hitsPerSecond) : float.PositiveInfinity;
+            float ra = aa?.reach ?? -1f, rb = ab?.reach ?? -1f;
+            float ta = aa == null ? float.PositiveInfinity : ra >= rb ? 0f : 0.5f * ia, tb = ab == null ? float.PositiveInfinity : rb > ra ? 0f : 0.5f * ib;
             while (!a.Dead && !b.Dead)
             {
                 bool aFirst = ta <= tb;
@@ -374,11 +373,11 @@ namespace Evolution.Creatures
                 float dmg = atk.damagePerHit * att.strength * (atk.source == AttackSource.Mouth ? fx.bite : 0.4f + 0.6f * fx.speed);
                 string what = Hit(def, dmg, atk.type, rng);
                 att.hitsLanded++;
-                // Biting or clawing a spiny creature hurts: its spikes stab back (prey defence, roadmap step 85).
+                // Biting or clawing a spiny creature hurts: its points hit back (prey defence, roadmap step 85).
                 if (!att.Dead && !def.Dead && (atk.source == AttackSource.Mouth || atk.source == AttackSource.Claw))
                 {
                     float spikes = SpikeRetaliation(def.form.body) * def.strength;
-                    if (spikes > 0f) what += $"; its spikes stab back ({spikes:0.0} J): " + Hit(att, spikes, DamageType.Piercing, rng);
+                    if (spikes > 0f) what += $"; its points hit back ({spikes:0.0} J): " + Hit(att, spikes, DamageType.Piercing, rng);
                 }
                 if (log) res.log.Add($"{t:0.0} s: {att.name} {atk.name} ({atk.type.ToString().ToLower()}, {dmg:0.0} J): {what}");
                 if (aFirst) ta += ia; else tb += ib;

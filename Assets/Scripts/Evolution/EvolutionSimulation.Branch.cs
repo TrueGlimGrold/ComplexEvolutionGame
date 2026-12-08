@@ -42,7 +42,7 @@ namespace Evolution.Sim
             BranchTestCheck(placed, original);
             if (placed.Count > 0)
             {
-                SelectedCreature = placed[0]; Selected = null; follow = true;
+                SelectedCreature = placed[0]; follow = true;
                 Sim.Log($"Released {placed.Count} of the edited {original.name} as form {placed[0].form.name}, a new branch ({pop.SpeciesOf(placed[0].form)?.name}).");
             }
             return true;
@@ -67,7 +67,7 @@ namespace Evolution.Sim
             if (_branchTest || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-branchtest") < 0) return false;
             _branchTest = true;
             showGaitTrials = false; autosaveYears = 0f; InMenu = false;
-            settings.creatureArrivalYear = 1f; settings.creatureArrivalMinTrees = 0;
+            settings.creatureArrivalYear = 1f; settings.creatureArrivalMinBodies = 0;
             NewRun();
             fastForward = true;
             return true;
@@ -79,7 +79,7 @@ namespace Evolution.Sim
             var cp = Sim.creatures;
             if (cp == null || cp.creatures.Count == 0)
             {
-                if (Sim.Years > 60f || Sim.trees.Count == 0) BranchTestEnd(false, "no creatures to edit");
+                if (Sim.Years > 60f || !Sim.Alive) BranchTestEnd(false, "no creatures to edit");
                 return;
             }
             fastForward = false;

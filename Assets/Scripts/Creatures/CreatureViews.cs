@@ -112,7 +112,6 @@ namespace Evolution.Creatures
             float near2 = detailDistance * detailDistance, far2 = drawDistance * drawDistance;
             foreach (var c in pop.creatures)
             {
-                if (c.insideOf != null) continue;   // swallowed: inside another body
                 var center = pop.Pos3(c);   // on its cave floor when underground (step 172)
                 float scale = CreaturePopulation.LengthScale(c);
                 float L = c.form.body.plan.length;

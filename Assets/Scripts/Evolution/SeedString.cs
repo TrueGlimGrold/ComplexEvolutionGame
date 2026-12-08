@@ -9,10 +9,9 @@ using Evolution.Organism;
 namespace Evolution.Sim
 {
     /// <summary>
-    /// Shareable seed strings (roadmap step 118): one creature or tree as a line of text that can be copied, pasted into a
-    /// chat, and imported into any world. The text is the genome against the built-in default organism (base 0, which every
-    /// copy of the game knows), plus the tissue IDs, compressed and base64-encoded:
-    /// <c>EVO-C1:...</c> for a creature, <c>EVO-T1:...</c> for a tree. Importing gives back exactly the same genes.
+    /// Shareable seed strings (roadmap step 118): one body as a line of text that can be copied, pasted into a chat, and
+    /// imported into any world. New strings are body strings (<see cref="Body.BodyGenome.Export"/>); the older creature strings
+    /// (<c>EVO-C2</c>, <c>EVO-C1</c>) are still read. Tree strings (<c>EVO-T</c>, before Phase 19) are recognised but can't be read.
     /// </summary>
     public static class SeedString
     {
@@ -21,9 +20,8 @@ namespace Evolution.Sim
         /// <summary>The older, longer exact strings: still read.</summary>
         public const string OldCreaturePrefix = "EVO-C1:", OldTreePrefix = "EVO-T1:";
 
-        static List<string> _creatureNames, _treeNames;
+        static List<string> _creatureNames;
         static List<string> CreatureNames { get { if (_creatureNames == null) { var d = CreatureForm.CreateDefault(); _creatureNames = new List<string> { d.gut.name, d.muscle.name, d.skin.name }; } return _creatureNames; } }
-        static List<string> TreeNames { get { if (_treeNames == null) { var d = new TreeSeedGenome(0, null).ToDNA(); _treeNames = new List<string> { d.roots.name, d.bark.name, d.leaves.name }; } return _treeNames; } }
 
         // ---------------- Creatures ----------------
 
@@ -77,46 +75,11 @@ namespace Evolution.Sim
             catch (Exception e) { error = "That seed string doesn't make a creature: " + e.Message; return false; }
         }
 
-        // ---------------- Trees ----------------
-
-        public static string Export(TreeDNA d, string name = null)
-        {
-            return TreePrefix + ShortGenes.Encode(0, TreeSeedGenome.Base(0).genes, TreeSeedGenome.Flatten(d),
-                new List<string> { d.roots.name, d.bark.name, d.leaves.name }, TreeNames);
-        }
-
-        public static bool TryImport(string text, out TreeDNA dna, out string error)
-        {
-            dna = null;
-            if ((text ?? "").Trim().StartsWith(TreePrefix))
-            {
-                if (!ShortGenes.TryDecode(text.Trim().Substring(TreePrefix.Length), _ => TreeSeedGenome.Base(0).genes, _ => TreeNames, out _, out var sg, out var sn) || sn.Count != 3)
-                { error = "The seed string is damaged (it may have been cut short)."; return false; }
-                try
-                {
-                    int sid = TreeSeedGenome.RegisterBase(sg, sn[0], sn[1], sn[2]);
-                    dna = new TreeSeedGenome(sid, null).ToDNA(); error = null;
-                    return true;
-                }
-                catch (Exception e) { error = "That seed string doesn't make a tree: " + e.Message; return false; }
-            }
-            if (!TryOpen(text, OldTreePrefix, 5, out var parts, out error)) return false;
-            if (!CompactGenes.TryDecode(parts[4], out _, out var deltas)) { error = "The genes in the seed string can't be read."; return false; }
-            try
-            {
-                var genes = CompactGenes.Expand(TreeSeedGenome.Base(0).genes, deltas);
-                int id = TreeSeedGenome.RegisterBase(genes, parts[0], parts[1], parts[2]);
-                dna = new TreeSeedGenome(id, null).ToDNA();
-                return true;
-            }
-            catch (Exception e) { error = "That seed string doesn't make a tree: " + e.Message; return false; }
-        }
-
-        /// <summary>"creature", "tree" or null, from the prefix.</summary>
+        /// <summary>"body", "tree" (an old tree string, no longer readable) or null, from the prefix.</summary>
         public static string KindOf(string text)
         {
             text = text?.Trim() ?? "";
-            return text.StartsWith(CreaturePrefix) || text.StartsWith(OldCreaturePrefix) || text.StartsWith(Body.BodyGenome.Prefix) || text.StartsWith(Body.BodyGenome.OldPrefix) ? "creature"
+            return text.StartsWith(CreaturePrefix) || text.StartsWith(OldCreaturePrefix) || text.StartsWith(Body.BodyGenome.Prefix) || text.StartsWith(Body.BodyGenome.OldPrefix) ? "body"
                  : text.StartsWith(TreePrefix) || text.StartsWith(OldTreePrefix) ? "tree" : null;
         }
 

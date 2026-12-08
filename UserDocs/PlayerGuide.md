@@ -1,13 +1,13 @@
 # Player experience (Phase 11)
 
-The game now starts at a main menu. From there you set up a world, watch and inspect it, design your own creatures and trees, and save whole worlds.
+The game now starts at a main menu. From there you set up a world, watch and inspect it, design your own bodies, and save whole worlds.
 
 ## Main menu (step 109)
 
 Pressing Play in the Evolution scene opens the main menu. It has these buttons:
 
 - **New world:** opens the world setup screen.
-- **Load world:** lists your saved worlds, with their year, number of trees, creatures and species, and when they were saved. Each has **Load** and **Delete** (press Delete twice to confirm).
+- **Load world:** lists your saved worlds, with their year, number of bodies and species, and when they were saved. Each has **Load** and **Delete** (press Delete twice to confirm).
 - **Continue (autosave):** loads the latest autosave, if there is one.
 - **Quit:** stops play mode in the editor, or closes the game in a build.
 
@@ -23,7 +23,7 @@ To skip the menu (as before), turn off **Show Main Menu** on the **Evolution Sim
   - a number, or any word;
   - empty or **Random** gives a different world every time;
   - the same seed and settings always make the same world.
-- **Size:** 64, 128, 256 or 512 m. Room for trees and creatures grows with the area (700 trees and 120 creatures at 64 m).
+- **Size:** 64, 128, 256 or 512 m. Room for bodies grows with the area (1500 at 64 m, up to 20 000).
 - **Generated land** and **Biome:** the default temperate land or any saved biome.
 
 **Climate:**
@@ -33,7 +33,7 @@ To skip the menu (as before), turn off **Show Main Menu** on the **Evolution Sim
 - **Rain:** a multiplier on the water the ground gets;
 - **Sunlight:** a multiplier on the light.
 
-**Starting trees:** how many lines, trees per line, how different the lines start, and the seed mutation chance.
+**Rooted founders (Phase 19):** how many groups, and how many in each group, of the one-section founder that stays where it is, catches light and takes from the soil. The **offspring mutation** chance applies to every body.
 
 **Starting species (creatures):**
 
@@ -61,15 +61,15 @@ The speed line shows the set speed and, at high speeds, how fast it really runs 
 
 ## Inspecting (step 112)
 
-Click a creature or a tree. The panel on the right has five tabs:
+Click a body. Every body, rooted or moving, has the same five tabs (since Phase 19 there are no trees: a body that stays put and catches light is just a body):
 
-| Tab | Creature | Tree |
-|---|---|---|
-| **Overview** | what it is doing, health, energy, diet, nutrients, senses, brain (as before) | light, water, income, size, soil, materials (as before) |
-| **Body** | segments, joints, every layer and its mass, limbs, weapons, organs, mouth, genome size | height, crown, roots, trunk, each layer's mass, shape genes |
-| **Trials** | its gait race (all 10 walks as bars, the winner highlighted, its race history), its attack trial (every attack), what kills it, its looking trial (sight, hearing, smell) | trees have no joints, so no race: their measured strength, buckling height, frost and poison resistance |
-| **Family** | species, mother and father, its partner, living children and brothers and sisters (each with **Select**), its form's ancestry | line, parent tree, its living seedlings (**Select**), variant ancestry |
-| **History** | its diary: born (to whom), arrived, placed, mated, gave birth (how many, which father), fled from, hunted, chased off, gave way, fought, won, died (of what) | when it sprouted and reached each stage, how often it made seeds, how much grazers took, recent damage |
+| Tab | What it shows |
+|---|---|
+| **Overview** | what it is doing, health, energy, light and soil it takes in, diet, nutrients, senses, brain |
+| **Body** | sections, joints, every layer and its mass, features, genome size |
+| **Trials** | its ability card, its attack trial (every attack), what kills it, its looking trial |
+| **Family** | species, its parent, living children and siblings (each with **Select**), its form's ancestry |
+| **History** | its diary: born (to whom), arrived, placed, gave birth, fled from, hunted, chased off, gave way, fought, won, died (of what) |
 
 - **Diary entries:** a creature keeps its last 40. Repeats in a row are merged (for example "fled from #45 ×3").
 - **Buttons on every inspector:**
@@ -87,23 +87,21 @@ Click a creature or a tree. The panel on the right has five tabs:
 ## Follow camera (step 113)
 
 - **Starting it:** **Follow** in the inspector, or the **C** key.
-- **What it does:** the camera keeps the selected creature or tree in the middle and first moves in close enough to see it. Scrolling stops the automatic zoom.
+- **What it does:** the camera keeps the selected body in the middle and first moves in close enough to see it. Scrolling stops the automatic zoom.
 - **From behind:** this switch turns the camera with the creature, so you look where it is going. **Keep angle** leaves the camera's angle alone.
 
 ## Graphs (step 114)
 
-The **Graphs** button opens four graphs. All of them are recorded at the end of every simulated year:
+The **Graphs** button opens two graphs. All of them are recorded at the end of every simulated year:
 
-- **Species:** how many creatures each species has. Each species has a line in its colour, from the year it appeared to its extinction.
-- **Tree lines:** how many trees each line has.
-- **Creature traits:** the average over all living creatures of the trait you pick:
+- **Species:** how many bodies each species has. Each species has a line in its colour, from the year it appeared to its extinction.
+- **Traits:** the average over all living bodies of the trait you pick:
   - body mass, length, walking speed;
   - sight and hearing range;
   - aggression, fear, brain neurons;
   - limb parts, weapons;
   - litter size, birth size, lifespan;
   - camouflage, skin toxin.
-- **Tree traits:** the average adult height, crown radius, root reach, wood density, leaf light absorption, seed dispersal, thorns, leaf toxin, and how long adulthood lasts.
 
 The history is saved with the world.
 
@@ -146,26 +144,16 @@ Other buttons:
 - **Copy seed string:** copies the design as a seed string.
 - **Use as founder of new worlds:** the setup screen's **Designed** choice will start with this creature.
 
-### Tree
-
-1. **Start from:** the starting tree or the selected tree.
-2. **Change it:**
-   - height, trunk radius, branches (count, angle, length);
-   - leaf clumps and foliage density;
-   - roots (count, length, depth);
-   - seed dispersal, thorns and leaf toxin.
-3. **Read the measurements:** the panel shows the tree as an adult: height, buckling height, crown, roots, mass, cost, upkeep, water need, and how long adulthood lasts. Trees have no joints, so these measurements are their trial.
-4. **Plant N as a new line…:** click on the ground. The trees start a new tree line that evolves like the others.
-
 ## Saving and loading whole worlds (step 117)
 
 - **Saving:** type a name next to **World name** and press **Save**.
 - **What a save keeps:**
-  - the soil, every tree and creature (as Phase 2 genomes plus their state) and carcasses;
+  - the soil, every body (as its genome plus its state) and carcasses;
   - the species and the family tree;
   - the climate;
   - the graphs' history, the camera view and the speed;
-  - every creature's parents and birthday, and the trees' stage dates.
+  - every body's parent and birthday.
+- **Saves from before Phase 19:** their creatures load; their trees are gone, and fresh rooted founders are planted in their place.
 - **Not kept:**
   - creatures' diaries (they start again after loading);
   - half-finished targets;
@@ -179,16 +167,16 @@ Other buttons:
 
 ## Seed strings (step 118)
 
-A seed string is one creature or tree as a line of text. You can copy it, paste it into a chat, and import it into any world.
+A seed string is one body as a line of text. You can copy it, paste it into a chat, and import it into any world.
 
-- **What they look like (shorter since 2026-12-07):** `EVO-C2:` (creatures), `EVO-T2:` (trees) or `EVO-B2:` (bodies) followed by the packed genes. The length depends on how far the body has changed from the built-in one it started from:
+- **What they look like (shorter since 2026-12-07):** `EVO-B2:` followed by the packed genes (older games also wrote `EVO-C2:` for creatures). The length depends on how far the body has changed from the built-in one it started from:
   - an unchanged built-in body: about 14 characters;
   - a creature after 20–60 mutations: about 230–340 characters;
   - a big exact body after 20–60 mutations: about 620–980 characters.
 - **What's inside:** only the genes that differ from the built-in organism (which every copy of the game has). Changed numbers are rounded to within 1.5% (whole numbers stay exact), which is what makes the strings short. If rounding would break a body, that body is written exactly instead. The text is compressed.
 - **Nearly the same genes:** importing gives back the same body, with each number within 1.5%. Small changes, saved one after another, each give a new string; they are not lost to the rounding because each string is rounded from the exact body.
 - **Saves are exact:** a saved world keeps every body exactly (as `EVO-B1` text inside the save), so nothing drifts from saving and loading.
-- **Old strings:** `EVO-C1`, `EVO-T1` and `EVO-B1` strings still import, exactly.
+- **Old strings:** `EVO-C1`, `EVO-C2` and `EVO-B1` strings still import, exactly. Tree strings (`EVO-T1`, `EVO-T2`) are refused with a reason: there are no trees since Phase 19.
 - **Copying one:** **Copy seed string** in an inspector or in the designer.
 - **Importing one:** paste it into the designer's **Seed string** box and press **Import**, then place it. You can also choose **From a seed string** as the starting creature of a new world.
 - **Bad strings:** a broken or cut-off string is refused with a reason.
@@ -197,9 +185,8 @@ A seed string is one creature or tree as a line of text. You can copy it, paste 
 
 **Run Player Experience Test** (headless only, with `-executeMethod`; removed from the menu 2026-12-07) (headless: `-executeMethod Evolution.EditorTools.PlayerTests.Run`):
 
-- seed strings for creatures and trees, broken strings refused;
+- seed strings for bodies, broken and old tree strings refused;
 - the designer's body runs its gait race and attack trial and can be placed (with and without trials);
-- a designed tree line can be planted;
 - babies know their mother, and diaries are recorded;
 - graphs are recorded every year;
 - a saved world comes back with its history, view and family data, and delete works.

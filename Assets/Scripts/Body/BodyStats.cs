@@ -6,26 +6,9 @@ using UnityEngine;
 
 namespace Evolution.Body
 {
-    /// <summary>What a body is, by what it can do (not by a type: any body can become any of these).</summary>
-    public enum BodyKind
-    {
-        /// <summary>Can't get energy at all.</summary>
-        Inert,
-        /// <summary>Rooted and catching light: a plant/tree.</summary>
-        RootedProducer,
-        /// <summary>Catching light but not rooted and not moving (drifting algae, a seed, a fallen branch).</summary>
-        DriftingProducer,
-        /// <summary>Catching light and moving (an animal with algae in its skin).</summary>
-        MobileProducer,
-        /// <summary>Eating but not moving (a carnivorous plant, a sponge, a barnacle).</summary>
-        SessileEater,
-        /// <summary>Eating and moving: an animal.</summary>
-        MobileEater,
-    }
-
     /// <summary>
     /// Everything measured from a <see cref="BodyGraph"/>: per tissue volumes, areas and masses, totals (cost, upkeep,
-    /// turnover, nutrients) and what the body can do (catch light, take from soil, eat, move, anchor, float). One routine for
+    /// turnover, nutrients) and what the body can do (catch light, take from soil, eat, move, float). One routine for
     /// every body, so a tree and a worm are measured the same way (roadmap steps 133–138).
     /// </summary>
     public class BodyStats
@@ -54,10 +37,10 @@ namespace Evolution.Body
         /// <summary>m³ of gut-type tissue anywhere in the body (with or without a mouth).</summary>
         public float gutAnywhere;
 
-        // ---- Movement and anchoring ----
-        public bool anchored;
-        /// <summary>The anchoring gene (0..1).</summary>
-        public float anchor;
+        // ---- Movement and rooting ----
+        /// <summary>Rooted (step 184): it has soil-taking tissue in the ground. It takes water and minerals from the soil there and
+        /// stays where it is (there is no anchor gene: where its tissue grows is what roots it).</summary>
+        public bool rooted;
         public int jointCount, poweredJoints;
         /// <summary>N m of the strongest and weakest powered joint.</summary>
         public float maxJointTorque, minJointTorque;
@@ -66,7 +49,7 @@ namespace Evolution.Body
         /// <summary>N m each section's base joint can pull with (0 if fused or nothing pulls).</summary>
         public float[] jointTorque;
         public string[] bendLimitedBy;
-        public bool Mobile => !anchored && poweredJoints > 0;
+        public bool Mobile => !rooted && poweredJoints > 0;
 
         // ---- Surface ----
         /// <summary>Area-weighted grip and slickness of the outer surfaces.</summary>
@@ -79,27 +62,21 @@ namespace Evolution.Body
 
         // ---- Shape ----
         public float height, lowest, crownRadius, footprintRadius;
+        /// <summary>Phase 19: how far from its centre it spreads above the ground (its shade on the cells around it) and below it
+        /// (the cells its soil tissue reaches), metres.</summary>
+        public float spread, rootSpread;
 
-        public BodyKind Kind
+        /// <summary>What it can do, in plain words (step 183: a list of abilities, never a kind of life).</summary>
+        public string Abilities()
         {
-            get
-            {
-                bool light = lightCapture > 1e-6f;
-                if (canEat) return Mobile ? BodyKind.MobileEater : BodyKind.SessileEater;
-                if (light) return anchored ? BodyKind.RootedProducer : Mobile ? BodyKind.MobileProducer : BodyKind.DriftingProducer;
-                return BodyKind.Inert;
-            }
+            var a = new List<string>();
+            if (lightCapture > 1e-6f) a.Add("catches light");
+            if (soilUptake > 0f) a.Add("takes from the soil");
+            if (canEat) a.Add("eats");
+            a.Add(Mobile ? "moves" : "stays put");
+            if (!(lightCapture > 1e-6f) && !canEat) a.Add("can't feed itself");
+            return string.Join(", ", a);
         }
-
-        public static string KindName(BodyKind k) => k switch
-        {
-            BodyKind.RootedProducer => "rooted, catches light (a plant)",
-            BodyKind.DriftingProducer => "catches light, drifts",
-            BodyKind.MobileProducer => "catches light and moves",
-            BodyKind.SessileEater => "eats, stays put",
-            BodyKind.MobileEater => "eats and moves (an animal)",
-            _ => "can't feed itself",
-        };
 
         // ---------------- Viability (step 142) ----------------
 
@@ -112,7 +89,7 @@ namespace Evolution.Body
         public float FoodIncome => canEat ? Mathf.Pow(gutVolume, 2f / 3f) * BodyCalibration.FoodPerGut * Mobility : 0f;
         /// <summary>Food is easier to reach for a body that moves (anything else only eats what comes to it).</summary>
         float Mobility => Mobile ? 1f : 0.35f;
-        public bool HasWater => (anchored && soilUptake > 0f) || canEat || surfaceWater > 0f;
+        public bool HasWater => soilUptake > 0f || canEat || surfaceWater > 0f;
         public float Income => Mathf.Max(LightIncome, FoodIncome);
         /// <summary>Income over upkeep (incl. turnover). Above 1 the body can plausibly pay for itself.</summary>
         public float Balance => Income / Mathf.Max(1e-6f, energyUpkeep + turnover);
@@ -122,15 +99,15 @@ namespace Evolution.Body
         {
             var inv = CultureInfo.InvariantCulture;
             var sb = new StringBuilder();
-            sb.Append(KindName(Kind)).Append(": ").Append(mass.ToString("0.#", inv)).Append(" kg, upkeep ").Append((energyUpkeep + turnover).ToString("0.##", inv)).Append("/day");
+            sb.Append(Abilities()).Append(": ").Append(mass.ToString("0.#", inv)).Append(" kg, upkeep ").Append((energyUpkeep + turnover).ToString("0.##", inv)).Append("/day");
             if (jointCount > 0) sb.Append(", ").Append(jointCount).Append(jointCount == 1 ? " joint" : " joints").Append(poweredJoints > 0 ? $" ({poweredJoints} powered)" : " (none powered)");
-            if (anchored) sb.Append(", rooted");
+            if (rooted) sb.Append(", rooted");
             if (Floats) sb.Append(", floats");
             return sb.ToString();
         }
     }
 
-    /// <summary>Scales for the rough income estimates (from the built-in default tree and worm).</summary>
+    /// <summary>Scales for the rough income estimates (from the two built-in founders: each earns twice its upkeep).</summary>
     public static class BodyCalibration
     {
         static float _light = -1f, _food = -1f;
@@ -141,8 +118,8 @@ namespace Evolution.Body
         static void Calibrate()
         {
             _light = 1f; _food = 1f;   // used while measuring the references below
-            var tree = BodyMeasure.Measure(BodyConvert.DefaultTree());
-            var worm = BodyMeasure.Measure(BodyConvert.DefaultCreature());
+            var tree = BodyMeasure.Measure(Founders.Rooted());
+            var worm = BodyMeasure.Measure(Founders.Mover());
             _light = 2f * (tree.energyUpkeep + tree.turnover) / Mathf.Max(1e-6f, tree.lightCapture);
             _food = 2f * (worm.energyUpkeep + worm.turnover) / Mathf.Max(1e-9f, Mathf.Pow(worm.gutVolume, 2f / 3f));
         }
@@ -169,6 +146,7 @@ namespace Evolution.Body
                 float L = s.Length;
                 float inner = 0f;
                 float buried = BuriedShare(s);
+                if (buried < MinBuried) buried = 0f;   // a foot or a tip that just touches the ground doesn't root a body
                 for (int k = 0; k < s.layers.Count; k++)
                 {
                     var l = s.layers[k];
@@ -188,7 +166,7 @@ namespace Evolution.Body
                         if (t.type != TissueType.Gut)
                         {
                             st.lightCapture += ea * (1f - buried) * t.GetAbsorption(Nutrient.Sunlight);
-                            st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);
+                            if (TakesSoil(t)) st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);   // only tissue that takes soil minerals (skin that soaks up rain doesn't root a body)
                             st.surfaceWater += ea * (1f - buried) * t.GetAbsorption(Nutrient.Water);
                         }
                         if (outer)
@@ -204,6 +182,10 @@ namespace Evolution.Body
                 st.height = Mathf.Max(st.height, top);
                 st.lowest = Mathf.Min(st.lowest, low);
                 st.footprintRadius = Mathf.Max(st.footprintRadius, new Vector2(s.b.x, s.b.z).magnitude, new Vector2(s.a.x, s.a.z).magnitude);
+                // Phase 19: how far it reaches out above and below the ground (its edge, not only its centre line).
+                float reach = Mathf.Max(new Vector2(s.b.x, s.b.z).magnitude, new Vector2(s.a.x, s.a.z).magnitude) + s.MaxRadius;
+                if (buried < 1f) st.spread = Mathf.Max(st.spread, reach);
+                if (buried > 0f) st.rootSpread = Mathf.Max(st.rootSpread, reach);
                 if (s.shape == SectionShape.Blob && s.b.y > 0f) crown.Add((new Vector2(s.b.x, s.b.z), s.r0, s.r0 * s.r0));
             }
             if (ns == 0) st.lowest = 0f;
@@ -246,8 +228,7 @@ namespace Evolution.Body
 
             Joints(g, st);
             Heat(g, st);
-            st.anchor = g.anchor;
-            st.anchored = g.anchor > 0.5f && st.soilUptake > 0f;
+            st.rooted = st.soilUptake > 0f;
             return st;
         }
 
@@ -286,6 +267,16 @@ namespace Evolution.Body
         }
 
         /// <summary>Share of a section below the ground (y &lt; 0).</summary>
+        /// <summary>Tissue that takes minerals from the ground (any of <see cref="Organism.Nutrients.Ground"/>): only it takes from the soil and roots a body.</summary>
+        public static bool TakesSoil(Organism.Tissue t)
+        {
+            foreach (var n in Organism.Nutrients.Ground) if (t.GetAbsorption(n) > 0f) return true;
+            return false;
+        }
+
+        /// <summary>The least share of a section in the ground that counts as buried (roots it if its tissue takes from the soil).</summary>
+        public const float MinBuried = 0.1f;
+
         public static float BuriedShare(Section s)
         {
             if (s.shape == SectionShape.Blob) return Mathf.Clamp01((s.r0 - s.b.y) / (2f * Mathf.Max(1e-6f, s.r0)));
@@ -406,15 +397,17 @@ namespace Evolution.Body
                 float resistance = 1f / LayerStats.ConvectionCoefficient;
                 float R = s.MaxRadius, inner = s.layers[core].outer;
                 if (core == s.layers.Count - 1)   // the pulling (or only) layer is the surface: half of it insulates
-                    resistance += Mathf.Max(0.002f, R * 0.5f * (1f - (core > 0 ? s.layers[core - 1].outer : 0f))) / Mathf.Max(0.01f, g.tissues[s.layers[core].tissue].EffectiveConductivity);
+                    resistance += Mathf.Max(0.002f, R * 0.5f * s.layers[core].fill * (1f - (core > 0 ? s.layers[core - 1].outer : 0f))) / Mathf.Max(0.01f, g.tissues[s.layers[core].tissue].EffectiveConductivity);
                 for (int k = core + 1; k < s.layers.Count; k++)
                 {
                     var l = s.layers[k];
-                    resistance += Mathf.Max(0.002f, R * (l.outer - inner)) / Mathf.Max(0.01f, g.tissues[l.tissue].EffectiveConductivity);
+                    resistance += Mathf.Max(0.002f, R * l.fill * (l.outer - inner)) / Mathf.Max(0.01f, g.tissues[l.tissue].EffectiveConductivity);
                     inner = l.outer;
                 }
                 var outer = s.layers[s.layers.Count - 1];
-                st.heatConductance += area * outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier * outer.fill / resistance;
+                // A porous layer (fill below 1) is thin sheets with air between: heat crosses only its sheets' thickness (above), from
+                // the whole surface.
+                st.heatConductance += area * outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier / resistance;
             }
         }
     }

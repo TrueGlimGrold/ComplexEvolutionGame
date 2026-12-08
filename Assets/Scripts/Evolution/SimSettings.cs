@@ -16,7 +16,6 @@ namespace Evolution.Sim
         public Vector2 waterRange = new Vector2(1.5f, 5.5f);
         [Tooltip("Strength of the poisoned/salty soil patches.")]
         [Range(0, 1)] public float toxicPatchStrength = 1f;
-        [Min(1)] public int maxTrees = 700;
 
         [Header("Environment")]
         [Tooltip("Build the world with the procedural generator (hills, ponds, rivers, rock with nutrients, a climate). Off = the old flat noise world.")]
@@ -37,8 +36,8 @@ namespace Evolution.Sim
         public bool slopeLight = true;
         [Tooltip("How far the seasons move the temperature above and below the yearly mean, C.")]
         [Range(0f, 30f)] public float seasonTemperatureSwing = 9f;
-        [Tooltip("Day/night temperature swing, C (shown on screen; the simulation uses daily means).")]
-        [Range(0f, 20f)] public float dailyTemperatureSwing = 5f;
+        [Tooltip("Day/night temperature swing, C: this much hotter at the hottest hour and colder at the coldest. Bodies pay for both ends of the day, so a bigger swing costs more even with the same mean.")]
+        [Range(0f, 20f)] public float dailyTemperatureSwing = 10f;
         [Tooltip("Temperature everywhere when the generated world is off, C.")]
         public float flatWorldTemperature = 15f;
 
@@ -52,40 +51,22 @@ namespace Evolution.Sim
 
         [Header("Tree nutrients and decomposition")]
         [Tooltip("Trees take nitrogen, phosphorus, potassium and calcium from the ground under their roots; short supply slows their growth.")]
-        public bool treeNutrients = true;
-        [Tooltip("How much a default adult tree takes per year from each m^2 under its roots, as a fraction of a rich-soil pool. " +
-                 "Trees whose tissues use more of a nutrient take more of it.")]
-        [Range(0f, 2f)] public float treeNutrientDraw = 0.1f;
-        [Tooltip("Share of what a tree takes that comes back as fallen leaves and bark (it lands under the crown).")]
+        public bool soilNutrients = true;
+        [Tooltip("How much the rooted founder takes per year from each m^2 around it, as a fraction of a rich-soil pool. " +
+                 "Bodies whose tissues use more of a nutrient take more of it.")]
+        [Range(0f, 2f)] public float soilDraw = 0.1f;
+        [Tooltip("Share of what a rooted body takes from the soil that goes back to it as it sheds tissue (around the body).")]
         [Range(0f, 1f)] public float litterReturn = 0.6f;
-        [Tooltip("Growth (income) of a tree that gets none of its scarcest nutrient, as a fraction of its full income.")]
-        [Range(0f, 1f)] public float minNutrientIncome = 0.5f;
-        [Tooltip("Most of a cell's pool that trees can take in one tick.")]
+        [Tooltip("Most of a cell's pool that rooted bodies can take in one day.")]
         [Range(0.05f, 1f)] public float maxPoolTakePerTick = 0.5f;
-        [Tooltip("Dead trees and creatures rot and return their nutrients to the ground.")]
+        [Tooltip("Dead bodies rot and return their nutrients to the ground.")]
         public bool decomposition = true;
         [Tooltip("Share of a dead body's nutrients that returns to the ground.")]
         [Range(0f, 1f)] public float decompositionShare = 0.8f;
 
         [Header("Temperature")]
-        [Tooltip("Temperature affects trees (dormancy, growth, frost and heat damage) and creatures (body heat, shivering, cold and heat damage).")]
+        [Tooltip("Temperature affects bodies: body heat, and the energy lost when too hot or too cold.")]
         public bool temperatureEffects = true;
-        [Tooltip("Below this daily temperature (C) trees are dormant: no growth, reduced upkeep.")]
-        public float treeDormancyTemp = 2f;
-        [Tooltip("Trees grow at full speed from this temperature (C)...")]
-        public float treeOptimumTemp = 12f;
-        [Tooltip("...up to this one; hotter slows them down again.")]
-        public float treeHotTemp = 32f;
-        [Tooltip("At this temperature (C) trees can't grow at all.")]
-        public float treeMaxTemp = 46f;
-        [Tooltip("Below this (C) frost damages trees (leaves first; tough leaves and insulating bark resist it).")]
-        public float treeFrostTemp = 0f;
-        [Tooltip("Above this (C) heat damages trees, much more when they are short of water.")]
-        public float treeHeatDamageTemp = 38f;
-        [Tooltip("Health lost per day per degree of frost or heat beyond the limits.")]
-        public float treeTemperatureDamage = 0.003f;
-        [Tooltip("Upkeep of a dormant tree, as a fraction of normal.")]
-        [Range(0f, 1f)] public float dormantUpkeep = 0.3f;
         [Tooltip("Scales a creature's body heat: a default creature runs about this many degrees above the air (big, well-insulated bodies more).")]
         public float creatureWarmth = 12f;
         [Tooltip("A creature's body colder than this (C) loses extra energy, faster the colder it is (it takes no damage from cold).")]
@@ -96,65 +77,35 @@ namespace Evolution.Sim
         public float creatureTemperatureCostDegrees = 12f;
 
         [Header("Founders")]
-        [Range(1, 12)] public int founderLines = 6;
-        [Range(1, 20)] public int treesPerFounder = 5;
-        [Tooltip("Random mutations each founder line starts with, so the lines differ.")]
-        [Range(0, 12)] public int founderMutations = 8;
-
-        [Header("Life stages")]
-        [Tooltip("Body cost of baby / adolescent as a fraction of the adult body cost.")]
-        public float babyCost = 0.25f;
-        public float adolescentCost = 0.5f;
-        [Tooltip("Adulthood ends (elder begins) at this fraction of the mass-weighted lifespan of the tissues.")]
-        [Range(0.1f, 1f)] public float elderLifespanFactor = 0.5f;
-        [Tooltip("How long the elder decline lasts, as a fraction of the elder onset age.")]
-        [Range(0.05f, 1f)] public float elderDurationFactor = 0.35f;
-        [Tooltip("Energy kept in reserve (days of upkeep) before spending on growth or offspring.")]
-        public float reserveDays = 30f;
-
-        [Header("Reproduction")]
-        [Tooltip("Reproducing costs this many times the adult body cost...")]
-        public float reproductionCostMultiplier = 4f;
-        [Tooltip("...and produces this many offspring.")]
-        public int seedsPerReproduction = 10;
-        [Range(0, 1)] public float mutationChance = 0.25f;
-        [Range(0.01f, 1f)] public float mutationStrength = 0.3f;
+        [Tooltip("Groups of the rooted founder planted at the start (step 187).")]
+        [Range(0, 12)] public int founderGroups = 6;
+        [Tooltip("Rooted founders in each group.")]
+        [Range(1, 20)] public int foundersPerGroup = 5;
 
         [Header("Energy")]
-        public float energyPerLight = 1f;
-        public float waterPerEnergy = 1.3f;
-        [Tooltip("Light extinction coefficient for leaf area (Beer-Lambert).")]
-        public float lightExtinction = 0.3f;
-        [Range(0.5f, 1f)] public float maxCanopyAbsorption = 0.93f;
-
-        [Header("Hazards")]
-        public float pestRate = 0.002f;
-        public float toxinRate = 0.012f;
-        public float neutralizeRate = 0.004f;
-        public float droughtRate = 0.01f;
-        [Tooltip("Scales the maximum height a trunk can hold up (default tree reaches about half of it).")]
-        public float bucklingConstant = 79f;
-        public float bucklingRate = 0.02f;
+        [Tooltip("Scales the energy every body gets from the light it absorbs.")]
+        public float lightEnergy = 0.8f;
 
         [Header("Creatures")]
-        [Tooltip("Year the first tree-eating creatures arrive (lets the forest establish first).")]
+        [Tooltip("Year the moving founders arrive (lets the rooted bodies spread first).")]
         public float creatureArrivalYear = 15f;
-        [Tooltip("...and only once the forest has at least this many trees (a harsh world can take longer to grow one).")]
-        [Min(0)] public int creatureArrivalMinTrees = 150;
+        [Tooltip("...and only once at least this many bodies are alive (a harsh world can take longer).")]
+        [Min(0)] public int creatureArrivalMinBodies = 150;
         [Range(0, 50)] public int initialCreatures = 20;
-        [Tooltip("If the creatures die out, a new group of founders arrives this many years later (0 = never). Like animals wandering in from outside the map.")]
+        [Tooltip("If every body that eats (or every body that catches light) dies out, its founders come back this many years later (0 = never).")]
         [Range(0f, 100f)] public float creatureReturnYears = 10f;
-        [Range(1, 20000)] public int maxCreatures = 120;
-        [Tooltip("How far creatures can smell trees, metres (scaled by the gut's smell/taste senses).")]
+        [Tooltip("Most bodies alive at once (rooted and moving together).")]
+        [Range(1, 20000)] public int maxCreatures = 1500;
+        [Tooltip("Births that wait for room while the world is full (0 = they are lost). A new birth takes a random place in the list, so every birth has the same chance of getting in.")]
+        [Range(0, 20000)] public int birthWaitingList = 300;
+        [Tooltip("Days a birth can wait for room before it is dropped.")]
+        [Range(1f, 360f)] public float birthWaitDays = 60f;
+        [Tooltip("How far bodies can smell, metres (scaled by the gut's smell/taste senses).")]
         public float creatureSenseRange = 14f;
-        [Tooltip("Health a tree loses for each fraction of its bark/leaves eaten.")]
-        public float creatureDamage = 1.2f;
-        [Tooltip("Days a creature eats from one tree before moving on.")]
+        [Tooltip("Days a body eats from one meal before moving on.")]
         public float creatureForageDays = 6f;
 
         [Header("Food: carcasses, balanced diet")]
-        [Tooltip("Days a swallowed body whose tissues resist digestion stays in the eater's gut before it comes out alive.")]
-        [Range(0.2f, 10f)] public float gutPassageDays = 2f;
         [Tooltip("Dead creatures stay as carcasses (meat) for a while before they rot into the ground.")]
         public bool carcasses = true;
         [Tooltip("Days a carcass lasts (it shrinks as it rots).")]
@@ -186,8 +137,6 @@ namespace Evolution.Sim
                  "flying, climbing, jumping, falls); without a card (or with this off) a body can only walk and wade. " +
                  "Cards run in their own queue, after the gait races, with what is left of the trial time.")]
         public bool abilityCards = true;
-        [Tooltip("Designer tool 3: creatures run on their exact body graph (abilities, movement, looks and offspring all from it; no worm gait races). Off: the founder is the classic worm-with-limbs form (bodies made in the Body Editor still run exact).")]
-        public bool exactBodies = false;
 
         [Header("Behaviour towards other creatures")]
         [Tooltip("Creatures notice each other (sight, hearing, smell, touch) and can flee, stand their ground, hunt, rest and herd.")]
@@ -266,15 +215,13 @@ namespace Evolution.Sim
         [Range(0, 1)] public float breedingStoreFraction = 0.15f;
 
         [Header("Performance")]
-        [Tooltip("Find nearby trees, creatures, fruit and carcasses with a grid of buckets instead of searching every one (same results, much faster with many).")]
+        [Tooltip("Find nearby bodies and carcasses with a grid of buckets instead of searching every one (same results, much faster with many).")]
         public bool spatialGrid = true;
         [Tooltip("Side of a spatial grid bucket, metres.")]
         [Range(2f, 64f)] public float spatialGridCell = 8f;
-        [Tooltip("Run the tree tick and the soil as Burst-compiled jobs on all CPU cores (results match the plain code to rounding).")]
-        public bool useJobs = true;
-        [Tooltip("Before the creatures move, a Burst job on all cores lists who each creature could possibly notice, so looking around and finding a mate only check those (exactly the same results).")]
+        [Tooltip("Before the creatures move, a Burst job on all cores lists who each body could possibly notice, so looking around only checks those (exactly the same results).")]
         public bool senseJob = true;
-        [Tooltip("Chunk side in cells (roadmap step 164). The world is made of whole chunks (worldCells is rounded up), each stepped and saved on its own; chunks with no roots and nothing rotting in them step their soil less often (in one go, so the totals come out the same).")]
+        [Tooltip("Chunk side in cells (roadmap step 164). The world is made of whole chunks (worldCells is rounded up), each stepped and saved on its own; chunks with no rooted bodies in them step their soil less often (in one go, so the totals come out the same).")]
         [Range(4, 128)] public int chunkCells = 32;
         [Tooltip("An idle soil chunk steps once every this many tree ticks (1 = every chunk every tick).")]
         [Range(1, 32)] public int idleChunkInterval = 8;

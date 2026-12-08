@@ -132,6 +132,6 @@ The mouth's **opening** (an old gene) and its new **sharpness** gene decide its 
 
 - **Spikes** sit anywhere on the body; **horns** sit on the head, pointing forwards; **claws** sit on limb tips. Each is a hard cone with a length and a sharpness.
 - **Material:** the hardest outer tissue the body has: chitin, else bone, else hardened skin.
-- **Damage type:** sharp weapons pierce, blunt ones bludgeon, and claws slash. Phase 6 combat will use this.
+- **Damage type:** a small point pierces, a large one bludgeons (2026-12-07: slashing removed).
 - **Cost:** every weapon has mass and upkeep.
 - **Benefit so far:** only claws help now, by gripping the ground in the gait race (up to ×2). Spikes and horns are pure cost until combat exists, so for now evolution tends to lose them.

@@ -48,14 +48,14 @@ namespace Evolution.Body.Trials
         public int Dofs;
         public int mouthSection = -1, eyeSection = -1;
         public float totalMass, size, lowest;
-        public bool anchored;
+        public bool rooted;
         /// <summary>Joules of stored elastic energy in tissue crossing the joints (springs for jumps and fast reaches).</summary>
         public float elasticEnergy;
 
         public int Parts => partRoot.Length;
         /// <summary>Centre of mass in body space.</summary>
         public Vector3 Com { get { Vector3 c = Vector3.zero; float m = 0f; for (int p = 0; p < Parts; p++) { c += (partPivot[p] + partCom[p]) * partMass[p]; m += partMass[p]; } return m > 0f ? c / m : Vector3.zero; } }
-        public bool CanMove => !anchored && Dofs > 0 && stats.poweredJoints > 0;
+        public bool CanMove => !rooted && Dofs > 0 && stats.poweredJoints > 0;
 
         public const float MaxJointSpeed = 8f;
 
@@ -63,7 +63,7 @@ namespace Evolution.Body.Trials
         {
             g.Reattach();   // the skeleton rule: no section starts away from its parent
             var st = BodyMeasure.Measure(g);
-            var t = new RigTemplate { graph = g, stats = st, anchored = st.anchored };
+            var t = new RigTemplate { graph = g, stats = st, rooted = st.rooted };
             int n = g.sections.Count;
             t.partOf = new int[n];
             t.sectionMass = new float[n];
@@ -475,8 +475,8 @@ namespace Evolution.Body.Trials
             for (int a = 0; a < all.Count; a++)
                 for (int b = a + 1; b < all.Count; b++)
                     Physics.IgnoreCollision(all[a], all[b]);
-            // Anchored bodies are fixed where they grow.
-            if (t.anchored) parts[0].isKinematic = true;
+            // Rooted bodies are fixed where they grow.
+            if (t.rooted) parts[0].isKinematic = true;
             _pos = new Vector3[np]; _vel = new Vector3[np]; _ang = new Vector3[np]; _comW = new Vector3[np]; _rot = new Quaternion[np];
             _mass = new float[np]; _kin = new bool[np]; _matState = new int[np];
             int nk = t.segs.Count; _stuck = new bool[nk]; _anchor = new Vector3[nk]; _anchorLocal = new Vector3[nk]; _segsInPart = new int[np];

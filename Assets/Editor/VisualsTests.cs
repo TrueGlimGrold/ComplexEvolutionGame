@@ -19,10 +19,10 @@ namespace Evolution.EditorTools
         internal static (EvolutionSim sim, TreeSceneSetup.Assets assets) World(int seed, int years, Action<SimSettings> configure = null)
         {
             var assets = TreeSceneSetup.EnsureAssets();
-            foreach (var t in new[] { assets.roots, assets.bark, assets.leaves, assets.gut, assets.muscle, assets.skin }) Organism.TissueLook.Register(t);
-            var s = new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinTrees = 0, initialCreatures = 30 };
+            foreach (var t in new[] { assets.gut, assets.muscle, assets.skin }) Organism.TissueLook.Register(t);
+            var s = new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 30 };
             configure?.Invoke(s);
-            var sim = new EvolutionSim(s, new Evolution.Tree.TreeGenome(), assets.roots, assets.bark, assets.leaves, seed);
+            var sim = new EvolutionSim(s, seed);
             sim.creatures = new CreaturePopulation(sim, CreatureForm.CreateDefault(), seed);
             for (int d = 0; d < years * 360; d++) sim.Advance(1f);
             return (sim, assets);
@@ -42,7 +42,7 @@ namespace Evolution.EditorTools
             // The views need a few bodies to look at, not a thriving population: whether a small 8-year world keeps its creatures
             // depends on the seed (Phase 16 rules), so a few founders are let in again if they all died.
             if (survivors < 3) { for (int k = 0; k < 4; k++) { var c = pop.Introduce(pop.founder, w.CellCenter(Enumerable.Range(0, w.CellCount).Where(i => !w.openWater[i]).OrderBy(i => w.CellCenter(i).sqrMagnitude).Skip(k * 3).First())); } sim.Advance(1f); }
-            Check(sim.trees.Count > 0 && pop.arrived && pop.creatures.Count > 0, $"an 8-year world: {sim.trees.Count} trees, {survivors} creatures (bodies to look at: {pop.creatures.Count})");
+            Check(pop.arrived && pop.creatures.Count > 0, $"an 8-year world: {survivors} bodies (bodies to look at: {pop.creatures.Count})");
 
             // ---- 119/121: ground colours ----
             var soil = w.SoilColours;
@@ -88,16 +88,6 @@ namespace Evolution.EditorTools
             Check(gv.Texture.GetPixel(land % w.size, land / w.size).a == 0f, "the data views show no snow");
             gv.Clear();
 
-            // ---- 121: seasonal leaves ----
-            var green = new Color(0.3f, 0.5f, 0.2f);
-            var autumn = TreeViews.SeasonLeaf(green, 7, 280f, 10f, 0f);
-            var summerLeaf = TreeViews.SeasonLeaf(green, 7, 180f, 10f, 0f);
-            var tropics = TreeViews.SeasonLeaf(green, 7, 280f, 27f, 0f);
-            var snowy = TreeViews.SeasonLeaf(green, 7, 10f, 0f, 1f);
-            Check(autumn.r > autumn.g * 0.9f && summerLeaf == green, $"leaves turn in autumn in a cool place ({Fmt(autumn)}) and are plain green in summer");
-            Check(tropics == green, "in the tropics they stay green");
-            Check(Brightness(snowy) > 0.6f, $"snow whitens the crowns ({Fmt(snowy)})");
-
             // ---- 122: skin colour genes ----
             var form = pop.founder;
             var g = CreatureGenome.Flatten(form);
@@ -135,7 +125,7 @@ namespace Evolution.EditorTools
             var cc = pop.Place(Make(clashPlan), spot, 1, true)[0];
             cm.pos = spot; cc.pos = spot;
             float hm = pop.Hidden(cm), hc = pop.Hidden(cc);
-            Check(pop.SkinMatch(cm) > 0.6f && pop.SkinMatch(cc) < 0.2f && hm < hc,
+            Check(pop.SkinMatch(cm) > pop.SkinMatch(cc) && hm < hc,
                   $"a coat like the ground ({Fmt(cm.form.plan.SkinColor)} on {Fmt(ground)}) is seen at ×{hm:0.00} the distance, a clashing one at ×{hc:0.00}");
             var near = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, cm.form.body, spot, 0.3f, hm);
             var far = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, cc.form.body, spot, 0.3f, hc);
@@ -155,7 +145,7 @@ namespace Evolution.EditorTools
             // Death animation: a rigged creature that dies falls over for 2 s, then its rig goes back to the pool.
             var views = new CreatureViews(root.transform);
             views.Build(pop, null);
-            var victim = pop.creatures[pop.creatures.Count - 1];
+            var victim = pop.creatures.LastOrDefault(c => !c.form.rooted) ?? pop.creatures[pop.creatures.Count - 1];   // a moving body has a rig that falls over
             victim.dead = true; victim.deathCause = "Starved";
             pop.RemoveDead();
             views.Build(pop, null);

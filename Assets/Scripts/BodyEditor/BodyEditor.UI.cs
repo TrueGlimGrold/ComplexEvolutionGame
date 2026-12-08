@@ -181,9 +181,7 @@ namespace Evolution.BodyEditing
             }
             GUILayout.Space(6);
             GUILayout.Label("Whole body", _title);
-            float anchor = Slider("Anchor gene", _s.body.anchor, 0f, 1f, "0.00");
-            if (anchor != _s.body.anchor) { Change("anchor"); _s.body.anchor = anchor; _s.Notify(); }
-            GUILayout.Label("Above 0.5, with soil-absorbing tissue in the ground, the body is rooted and can't move.", _small);
+            GUILayout.Label("Soil-taking tissue in the ground (below the line) roots the body: it stays where it is.", _small);
             var st = _s.Stats;
             if (st != null)
             {
@@ -192,7 +190,7 @@ namespace Evolution.BodyEditing
                                 $"Upkeep {st.energyUpkeep:0.###}/day, lifespan {st.lifespanDays:0} days\n" +
                                 $"Eats: {(st.canEat ? $"yes (gut {st.gutVolume * 1e6f:0.#} cm³)" : "no")}, catches light: {st.lightCapture:0.####} m²\n" +
                                 $"{(st.Floats ? "Floats" : "Sinks")} in water; grip {st.grip:0.00}\n" +
-                                $"Counts as: {BodyStats.KindName(st.Kind)}", _small);
+                                $"It {st.Abilities()}", _small);
                 foreach (var a in _s.Advice()) GUILayout.Label("• " + a, _small);
             }
             else GUILayout.Label("<color=#ff8866>Can't be built: " + _s.Problem + "</color>", _rich);
@@ -746,7 +744,7 @@ namespace Evolution.BodyEditing
                 "lets the body eat; muscle across a joint moves it.\n\n" +
                 "<b>Trials.</b> Run all trials puts the body through every test the game runs: running and walking, climbing " +
                 "four slopes, clinging, swimming, flying and gliding, jumping, searching, attacking " +
-                "and biting, carrying, falling and righting itself. Results and clips show on the Trials tab.\n\n" +
+                "and attacking, carrying, falling and righting itself. Results and clips show on the Trials tab.\n\n" +
                 "<b>Mouse.</b> Left: use the tool. Right-drag: turn. Middle-drag: pan. Wheel: zoom. Ctrl+Z / Ctrl+Y: undo, redo. Delete: remove the selected section.",
                 _rich);
         }

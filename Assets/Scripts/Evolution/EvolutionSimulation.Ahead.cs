@@ -43,18 +43,18 @@ namespace Evolution.Sim
         {
             if (!SimulatingAhead || Sim == null) return;
             if (!fastForward) { StopSimulatingAhead(); return; }   // the player turned Max off
-            bool over = Sim.trees.Count == 0;
+            bool over = !Sim.Alive;
             if (Sim.Years < _aheadTo && !over) return;
             float took = (float)_aheadClock.Elapsed.TotalSeconds;
             _aheadTo = -1f; fastForward = false; paused = true;
-            Sim.Log(over ? $"The forest died in year {Sim.Years:0.0} while simulating ahead." : $"Simulated to year {Sim.Years:0.0} in {took:0} s: {Sim.trees.Count} trees, {Sim.creatures?.creatures.Count ?? 0} creatures.");
+            Sim.Log(over ? $"Every body died out in year {Sim.Years:0.0} while simulating ahead." : $"Simulated to year {Sim.Years:0.0} in {took:0} s: {Sim.creatures?.creatures.Count ?? 0} bodies.");
             if (!string.IsNullOrEmpty(_aheadSaveAs)) SavePopulation(_aheadSaveAs);
             if (_aheadQuit) FinishAhead(!over, over ? "the forest died" : "done");
         }
 
         void FinishAhead(bool ok, string why)
         {
-            Debug.Log($"[Simulate] VERDICT {(ok ? "DONE" : "STOPPED")}: {why}; year {Sim?.Years:0.0}, {Sim?.trees.Count} trees, {Sim?.creatures?.creatures.Count ?? 0} creatures, " +
+            Debug.Log($"[Simulate] VERDICT {(ok ? "DONE" : "STOPPED")}: {why}; year {Sim?.Years:0.0}, {Sim?.creatures?.creatures.Count ?? 0} creatures, " +
                       $"{Sim?.creatures?.Diversity().count ?? 0} species alive, saved as \"{_aheadSaveAs}\".");
             Application.Quit(ok ? 0 : 1);
         }

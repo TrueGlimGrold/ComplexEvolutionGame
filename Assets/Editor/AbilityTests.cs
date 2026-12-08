@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using Evolution.Body;
 using Evolution.Body.Trials;
@@ -43,7 +44,7 @@ namespace Evolution.EditorTools
                 Check(!float.IsPositiveInfinity(worm.safeFall), $"152 a 99 kg worm doesn't survive every fall (safe from {worm.safeFall:0} m; impact at under {worm.safeImpactSpeed:0.#} m/s)");
                 Note($"153 rights itself: {worm.rightsItself}");
                 Check(worm.GetSense(Sense.Light) != null && worm.GetSense(Sense.Light).range > 0f, $"154 sight {worm.GetSense(Sense.Light)?.range:0.#} m, scan {worm.GetSense(Sense.Light)?.scanSpeed:0} °/s");
-                Check(worm.Best != null && worm.attacks.Exists(a => a.source == "bite"), $"155 attacks: {Describe(worm.attacks)}; best {worm.Best?.source}");
+                Check(worm.Best != null && worm.attacks.Exists(a => a.source.StartsWith("attack")), $"155 attacks: {Describe(worm.attacks)}; best {worm.Best?.source}");
                 Check(worm.reachHeight > 0f && worm.reachForward > 0f, $"156 reach {worm.reachHeight:0.##} m up, {worm.reachForward:0.##} m out");
 
                 // ---- Reproducible and cached ----
@@ -62,12 +63,12 @@ namespace Evolution.EditorTools
                 var mutated = wormG.Clone(); mutated.tissues[0].hardness *= 1.5f; mutated.tissues[0].RecalculateDerived();
                 Check(new AbilityTrial(mutated).Key != worm.key, "a changed body has a different card key");
 
-                // ---- The default tree ----
-                var tree = AbilityTrial.RunNow(BodyConvert.DefaultTree(), out var tt);
-                Note("tree: " + tree.Summary());
-                Check(tree.run == 0f && tree.swimSubmerged == 0f && !tree.canTakeOff && tree.skipped.Contains("run"), "trees run the trials too and score 0 (movement skipped: rooted)");
-                Check(tree.crushMass > 0f, $"the tree has a crush mass ({tree.crushMass:0} kg)");
-                Note($"tree card: {tree.msSpent:0} ms, skipped: {string.Join(", ", tree.skipped)}");
+                // ---- The rooted founder ----
+                var tree = AbilityTrial.RunNow(Founders.Rooted(), out var tt);
+                Note("rooted founder: " + tree.Summary());
+                Check(tree.run == 0f && tree.swimSubmerged == 0f && !tree.canTakeOff && tree.skipped.Contains("run"), "rooted bodies run the trials too and score 0 (movement skipped: rooted)");
+                Check(tree.crushMass > 0f, $"the rooted founder has a crush mass ({tree.crushMass:0} kg)");
+                Note($"rooted card: {tree.msSpent:0} ms, skipped: {string.Join(", ", tree.skipped)}");
 
                 // ---- A tiny worm: adhesion beats weight (square-cube) ----
                 var tiny = wormG.AtStage(2, 0.05f);
@@ -108,7 +109,7 @@ namespace Evolution.EditorTools
                 Note("legged stage steps: " + StageTimes(rc));
                 Note($"rig sizes: worm {wt.Template.Parts} parts / {wt.Template.segs.Count} segments / {wt.Template.Dofs} dofs, legged {rt.Template.Parts} / {rt.Template.segs.Count} / {rt.Template.Dofs}, sections {wt.Template.graph.sections.Count} / {rt.Template.graph.sections.Count}");
                 Note("worm stage steps: " + StageTimes(worm));
-                Check(rc.attacks.Count >= 2 && rc.attacks.Exists(a => a.source.Contains("weapon") || a.source.Contains("cone")), $"155 every damage source is tried: {Describe(rc.attacks)}");
+                Check(rc.attacks.Select(a => a.source).Distinct().Count() >= 3, $"155 every damage source is tried: {Describe(rc.attacks)}");
 
                 // ---- 158: budget ----
                 // At 10x speed (10 days a second) a world makes about 0.44 new forms a second (2,426 forms in 150 years, Phase 13
@@ -226,7 +227,7 @@ namespace Evolution.EditorTools
         /// like a flying squirrel's) set at 4 degrees, and a small flat tail behind. The balance point sits just ahead of the
         /// wings' pressure centre, so it is steady in pitch, as a paper dart is.
         /// </summary>
-        static BodyGraph Glider()
+        internal static BodyGraph Glider()
         {
             var g = new BodyGraph();
             var skin = TissueDefaults.Skin(); skin.density = 300f; skin.RecalculateDerived();

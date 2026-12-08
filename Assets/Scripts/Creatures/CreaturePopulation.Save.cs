@@ -86,7 +86,7 @@ namespace Evolution.Creatures
         public List<FormSave> forms = new List<FormSave>();
         public List<CreatureSave> creatures = new List<CreatureSave>();
         public List<SpeciesSave> species = new List<SpeciesSave>();
-        public int nextSpeciesId = 1, speciations, extinctions, births, swallowed, passedThrough;
+        public int nextSpeciesId = 1, speciations, extinctions, births;
         public List<int> speciesHistory = new List<int>();
     }
 
@@ -98,9 +98,9 @@ namespace Evolution.Creatures
             var d = new CreaturePopulationSave
             {
                 founderId = founder.id, nextId = _nextId, nextFormId = _nextFormId, born = born, starved = starved, oldAge = oldAge,
-                malnourished = malnourished, gaitImprovements = gaitImprovements, froze = froze, overheated = overheated, arrived = arrived, treeKgEaten = treeKgEaten, waterKgDrunk = waterKgDrunk, meatKgEaten = meatKgEaten, returnYear = returnYear, arrivals = arrivals,
+                malnourished = malnourished, gaitImprovements = gaitImprovements, froze = froze, overheated = overheated, arrived = arrived, waterKgDrunk = waterKgDrunk, meatKgEaten = meatKgEaten, returnYear = returnYear, arrivals = arrivals,
                 malnutritionDeaths = (int[])malnutritionDeaths.Clone(), popHistory = new List<int>(popHistory),
-                nextSpeciesId = _nextSpeciesId, speciations = speciations, extinctions = extinctions, births = births, swallowed = swallowed, passedThrough = passedThrough,
+                nextSpeciesId = _nextSpeciesId, speciations = speciations, extinctions = extinctions, births = births,
                 speciesHistory = new List<int>(speciesHistory),
             };
             var used = new HashSet<int>();
@@ -175,7 +175,7 @@ namespace Evolution.Creatures
             founder = byId.TryGetValue(d.founderId, out var fo) ? fo : forms[0];
             _nextId = d.nextId; _nextFormId = d.nextFormId;
             born = d.born; starved = d.starved; oldAge = d.oldAge; malnourished = d.malnourished; gaitImprovements = d.gaitImprovements;
-            arrived = d.arrived; treeKgEaten = d.treeKgEaten; froze = d.froze; overheated = d.overheated; waterKgDrunk = d.waterKgDrunk; meatKgEaten = d.meatKgEaten; returnYear = d.returnYear; arrivals = d.arrivals;
+            arrived = d.arrived; froze = d.froze; overheated = d.overheated; waterKgDrunk = d.waterKgDrunk; meatKgEaten = d.meatKgEaten; returnYear = d.returnYear; arrivals = d.arrivals;
             if (d.malnutritionDeaths != null) Array.Copy(d.malnutritionDeaths, malnutritionDeaths, Mathf.Min(d.malnutritionDeaths.Length, malnutritionDeaths.Length));
             popHistory.AddRange(d.popHistory);
 
@@ -202,7 +202,7 @@ namespace Evolution.Creatures
             }
 
             // Species: as saved, or (older saves) worked out again from the genomes, oldest form first.
-            births = d.births; swallowed = d.swallowed; passedThrough = d.passedThrough; speciations = d.speciations; extinctions = d.extinctions;
+            births = d.births; speciations = d.speciations; extinctions = d.extinctions;
             if (d.speciesHistory != null) speciesHistory.AddRange(d.speciesHistory);
             foreach (var fs in d.forms)
                 if (fs.parent2Id >= 0 && byId.TryGetValue(fs.parent2Id, out var p2)) byId[fs.id].parent2 = p2;

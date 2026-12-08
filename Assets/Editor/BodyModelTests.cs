@@ -11,9 +11,9 @@ using UnityEngine;
 namespace Evolution.EditorTools
 {
     /// <summary>
-    /// Phase 14 checks: the new tissue traits, the tree and worm as section graphs (stats within a few % of the old
+    /// Phase 14 checks: the new tissue traits, the rooted founder and worm as section graphs (stats within a few % of the old
     /// models), growth by section, the unified genome and seed strings, save v3, every mutation buildable, and the
-    /// reachability test (tree → mobile → back through viable single mutations).
+    /// reachability test (rooted → mobile → back through viable single mutations).
     /// </summary>
     public static class BodyModelTests
     {
@@ -46,35 +46,18 @@ namespace Evolution.EditorTools
                 Check(Near(d2, 4f * d1, 0.01f), "trait upkeep is squared (double the slickness = 4x the cost)");
                 var bark = TissueDefaults.Bark(); bark.contractility = 0.5f; bark.RecalculateDerived();
                 Check(bark.Pull > 0f && TissueDefaults.Bark().Pull == 0f && TissueDefaults.Muscle().Pull == 1f, "any tissue with contractility pulls (muscle by type)");
-                var g0 = TreeSeedGenome.Base(0).genes;
+                var g0 = CreatureGenome.Base(0).genes;
                 bool clean = true; foreach (var k in g0.Keys) if (k.Contains("insulation") || k.Contains("contractility")) clean = false;
                 Check(clean, "unused traits don't add genes (old genomes and seed strings are unchanged)");
                 Check(Enum.IsDefined(typeof(TissueType), "Fur") && (int)TissueType.Fat == 12, "new tissue kinds appended (Fur, Scale, Gland); old values unchanged");
 
-                // ---- Step 141: the default tree as a section graph ----
-                var dna = new TreeSeedGenome(0, null).ToDNA();
-                var adult = StageBody.Build(dna, LifeStage.Adult, 1f, null);
-                var tree = BodyConvert.FromTree(dna);
-                Check(tree.Buildable, $"default tree converts to a buildable graph ({tree.sections.Count} sections) {tree.Problem()}");
+                // ---- Step 187: the rooted founder ----
+                var tree = Founders.Rooted();
+                Check(tree.Buildable, $"the rooted founder is a buildable graph ({tree.sections.Count} section) {tree.Problem()}");
                 var ts = BodyMeasure.Measure(tree);
-                Check(Near(ts.mass, adult.mass), "tree mass " + Pct(ts.mass, adult.mass));
-                Check(Near(ts.cost, adult.cost), "tree cost " + Pct(ts.cost, adult.cost));
-                Check(Near(ts.energyUpkeep, adult.energyUpkeep), "tree energy upkeep " + Pct(ts.energyUpkeep, adult.energyUpkeep));
-                Check(Near(ts.waterUpkeep, adult.waterUpkeep), "tree water upkeep " + Pct(ts.waterUpkeep, adult.waterUpkeep));
-                Check(Near(ts.turnover, adult.turnover), "tree turnover " + Pct(ts.turnover, adult.turnover));
-                Check(Near(ts.height, adult.height), "tree height " + Pct(ts.height, adult.height));
-                Check(Near(ts.crownRadius, adult.crownRadius, 0.1f), "tree crown radius " + Pct(ts.crownRadius, adult.crownRadius));
-                Check(ts.Kind == BodyKind.RootedProducer && ts.anchored && ts.soilUptake > 0f && ts.lightCapture > 0f,
-                      $"the tree is rooted and catches light: {ts.Summary()}");
-                Check(ts.Viable, $"the tree pays for itself (balance {ts.Balance:0.00})");
-
-                // Back to the tree engine.
-                var back = BodyConvert.ToTree(tree);
-                var backBody = StageBody.Build(back, LifeStage.Adult, 1f, null);
-                Check(Near(backBody.mass, adult.mass) && Near(backBody.cost, adult.cost) && Near(backBody.height, adult.height),
-                      $"tree -> graph -> tree: mass {Pct(backBody.mass, adult.mass)}, height {Pct(backBody.height, adult.height)}");
-                var tg1 = Evolution.Sim.TreeSeedGenome.Flatten(back); var tg0 = Evolution.Sim.TreeSeedGenome.Flatten(dna);
-                Check(tg1.Hash() == tg0.Hash(), "...and its genes are exactly the default tree's (the tree engine runs it identically)");
+                Check(ts.rooted && ts.soilUptake > 0f && ts.lightCapture > 0f,
+                      $"the rooted founder is rooted and catches light: {ts.Summary()}");
+                Check(ts.Viable, $"the rooted founder pays for itself (balance {ts.Balance:0.00})");
 
                 // ---- Step 141: the default worm ----
                 var worm = CreatureForm.CreateDefault();
@@ -93,8 +76,10 @@ namespace Evolution.EditorTools
                 float oldTorque = float.MaxValue; foreach (var t in wb.jointTorque) oldTorque = Mathf.Min(oldTorque, t);
                 if (wb.jointTorque.Length > 0) Check(Near(ws.minJointTorque, oldTorque, 0.1f), "worm weakest joint torque " + Pct(ws.minJointTorque, oldTorque));
                 Check(Near(ws.heatConductance, wb.heatConductance, 0.1f), "worm heat loss " + Pct(ws.heatConductance, wb.heatConductance));
-                Check(ws.Kind == BodyKind.MobileEater && !ws.anchored, $"the worm eats and moves: {ws.Summary()}");
-                Check(ws.Viable, $"the worm pays for itself (balance {ws.Balance:0.00})");
+                Check(ws.canEat && ws.Mobile, $"the worm eats and moves: {ws.Summary()}");
+                Note($"the old worm (no longer a founder, step 187) balances at {ws.Balance:0.00}");
+                var mv = BodyMeasure.Measure(Founders.Mover());
+                Check(mv.Viable, $"the moving founder pays for itself (balance {mv.Balance:0.00})");
                 var wback = BodyConvert.ToCreature(wg);
                 Check(Near(wback.body.mass, wb.mass) && Near(wback.body.energyUpkeep, wb.energyUpkeep),
                       $"creature -> graph -> creature: mass {Pct(wback.body.mass, wb.mass)}, upkeep {Pct(wback.body.energyUpkeep, wb.energyUpkeep)}");
@@ -112,33 +97,31 @@ namespace Evolution.EditorTools
 
                 // ---- Step 139: growth by section ----
                 var baby = tree.AtStage(0, 0.5f);
-                Check(baby.Buildable && baby.sections.Count < tree.sections.Count, $"a baby tree lacks its twigs ({baby.sections.Count} of {tree.sections.Count} sections)");
+                Check(baby.Buildable, $"a young rooted body is buildable ({baby.sections.Count} of {tree.sections.Count} sections)");
                 Check(BodyMeasure.Measure(baby).mass < ts.mass * 0.2f, "and is much lighter");
 
                 // ---- Step 140: the unified genome ----
                 var tgen = BodyGenome.Of(tree);
                 var tgen2 = BodyGenome.Of(tgen.ToGraph());
-                Check(tgen.genes.Hash() == tgen2.genes.Hash(), $"tree graph -> genes -> graph -> genes is exact ({tgen.genes.Count} genes)");
+                Check(tgen.genes.Hash() == tgen2.genes.Hash(), $"rooted graph -> genes -> graph -> genes is exact ({tgen.genes.Count} genes)");
                 var wgen = BodyGenome.FromCreature(worm);
                 Check(wgen.Brain() != null && wgen.Brain().Count > 10, "a creature's brain genes ride along in its body genome");
                 string seed = wgen.Export("Worm");
                 Check(BodyGenome.TryImport(seed, out var wimp, out var err) && wimp.genes.Hash() == wgen.genes.Hash(),
                       $"EVO-B2 seed string round-trips ({seed.Length} chars) {err}");
-                string tseed = BodyGenome.Base(BodyGenome.TreeBase).Export();
-                Check(tseed.Length < 40, $"the default tree's EVO-B2 string is tiny ({tseed.Length} chars: only differences are stored)");
+                string tseed = BodyGenome.Base(BodyGenome.RootedBase).Export();
+                Check(tseed.Length < 40, $"the rooted founder's EVO-B2 string is tiny ({tseed.Length} chars: only differences are stored)");
 
                 // ---- Step 143: old seed strings still import ----
-                Check(BodyGenome.TryImport(SeedString.Export(dna, "Oak"), out var fromT, out err) && fromT.ToGraph().Buildable, $"an EVO-T2 tree string imports as a body {err}");
+                Check(!BodyGenome.TryImport("EVO-T2:abc", out _, out err), "an EVO-T2 tree string is refused (trees are gone): " + err);
                 Check(BodyGenome.TryImport(SeedString.Export(worm), out var fromC, out err) && fromC.ToGraph().Buildable, $"an EVO-C2 creature string imports as a body {err}");
-                Check(SeedString.TryImport(SeedString.Export(dna), out TreeDNA _, out _), "EVO-T2 strings import as trees");
                 Check(!BodyGenome.TryImport("EVO-B2:garbage!!", out _, out err), "a damaged string is refused: " + err);
                 var save = new PopulationSave();
-                save.bases.Add(new GenomeBaseSave { kind = "tree", id = 0, names = new[] { "Roots", "Bark", "Leaves" } });
                 save.bases.Add(new GenomeBaseSave { kind = "creature", id = 0, names = new[] { "Gut", "Muscle", "Skin" } });
                 save.version = 1;
-                PopulationFile.Upgrade(save);
-                Check(save.version >= 3 && save.bases.TrueForAll(b => !string.IsNullOrEmpty(b.body) && BodyGenome.TryImport(b.body, out _, out _)),
-                      "a version 1 save upgrades to version 3 (every base gets its body)");
+                PopulationFile.AddBodies(save);
+                Check(save.bases.TrueForAll(b => !string.IsNullOrEmpty(b.body) && BodyGenome.TryImport(b.body, out _, out _)),
+                      "a version 1 save's creature bases get their bodies");
 
                 // ---- Step 142: every mutation stays buildable ----
                 var rng = new System.Random(14);
@@ -170,14 +153,15 @@ namespace Evolution.EditorTools
 
                 // ---- Step 142: reachability ----
                 var path = new List<string>();
-                var mobile = Walk(tree, s => s.Mobile, s => (s.jointCount > 0 ? 1f : 0f) + (s.poweredJoints > 0 ? 2f : 0f) + (s.anchored ? 0f : 1f) + 0.5f * (1f - s.anchor), new System.Random(7), path, out var reached);
-                Check(mobile != null, $"tree -> mobile in {path.Count} viable single mutations: {string.Join(" / ", path)}");
+                float soil0 = Mathf.Max(1e-6f, BodyMeasure.Measure(tree).soilUptake);   // credit for lifting soil tissue out of the ground, a bit at a time
+                var mobile = Walk(tree, s => s.Mobile, s => (s.jointCount > 0 ? 1f : 0f) + (s.poweredJoints > 0 ? 2f : 0f) + (s.rooted ? 0.9f * (1f - Mathf.Clamp01(s.soilUptake / soil0)) : 1f), new System.Random(7), path, out var reached, 150);
+                Check(mobile != null, $"rooted founder -> mobile in {path.Count} viable single mutations: {string.Join(" / ", path)}");
                 if (mobile != null)
                 {
                     var ms = BodyMeasure.Measure(mobile);
                     Note($"reached: {ms.Summary()}, balance {ms.Balance:0.00}");
                     var path2 = new List<string>();
-                    var rooted = Walk(mobile, s => s.Kind == BodyKind.RootedProducer, s => s.anchored ? 3f : s.anchor, new System.Random(8), path2, out _);
+                    var rooted = Walk(mobile, s => s.rooted && s.lightCapture > 0f, s => (s.rooted ? 3f : 0f) + (s.soilUptake > 0f ? 1f : 0f), new System.Random(8), path2, out _);
                     Check(rooted != null, $"... and back to a rooted plant in {path2.Count}: {string.Join(" / ", path2)}");
                 }
                 // The long way: tree -> an eating, moving animal (a mouth on a section lined with gut tissue). One path is
@@ -187,14 +171,14 @@ namespace Evolution.EditorTools
                 {
                     tried++;
                     var p3 = new List<string>();
-                    var eater = Walk(tree, s => s.Kind == BodyKind.MobileEater,
-                                     s => (s.jointCount > 0 ? 1f : 0f) + (s.poweredJoints > 0 ? 2f : 0f) + (s.anchored ? 0f : 1f) + 0.5f * (1f - s.anchor)
+                    var eater = Walk(tree, s => s.canEat && s.Mobile,
+                                     s => (s.jointCount > 0 ? 1f : 0f) + (s.poweredJoints > 0 ? 2f : 0f) + (s.rooted ? 0f : 1f)
                                           + (s.mouthOpening > 0f ? 1f : 0f) + (s.gutAnywhere > 0f ? 1f : 0f) + (s.canEat ? 3f : 0f),
                                      new System.Random(sd), p3, out _, 150);
                     if (eater != null) path3 = p3;
                 }
-                Check(path3 != null, path3 != null ? $"tree -> an eating, moving animal in {path3.Count} (search {tried}): {string.Join(" / ", path3)}"
-                                                   : $"tree -> an eating, moving animal: not found in {tried} searches of 150 steps");
+                Check(path3 != null, path3 != null ? $"rooted founder -> an eating, moving body in {path3.Count} (search {tried}): {string.Join(" / ", path3)}"
+                                                   : $"rooted founder -> an eating, moving body: not found in {tried} searches of 150 steps");
             }
             catch (Exception e) { Check(false, "exception: " + e); }
 
@@ -206,7 +190,7 @@ namespace Evolution.EditorTools
         /// A greedy walk: at every step try many random single mutations, keep only buildable and viable ones, and take the
         /// one that gets closest to the goal (ties: the best energy balance). Null if the goal isn't reached.
         /// </summary>
-        static BodyGraph Walk(BodyGraph start, Func<BodyStats, bool> goal, Func<BodyStats, float> progress, System.Random rng, List<string> path,
+        internal static BodyGraph Walk(BodyGraph start, Func<BodyStats, bool> goal, Func<BodyStats, float> progress, System.Random rng, List<string> path,
                               out BodyStats reached, int maxSteps = 40, int samples = 160)
         {
             var g = start;

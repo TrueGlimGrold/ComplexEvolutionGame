@@ -28,15 +28,15 @@ namespace Evolution.BodyEditing
 
         // ---------------- Starting bodies ----------------
 
-        public static readonly string[] Starters = { "One section", "Worm", "Four legs", "Glider", "Default creature", "Default tree" };
+        public static readonly string[] Starters = { "One section", "Worm", "Four legs", "Glider", "Rooted founder", "Moving founder" };
 
         public static BodyEditSession Start(string starter) => new BodyEditSession(starter switch
         {
             "Worm" => Worm(),
             "Four legs" => FourLegs(),
             "Glider" => Glider(),
-            "Default creature" => BodyConvert.DefaultCreature(),
-            "Default tree" => BodyConvert.DefaultTree(),
+            "Rooted founder" => Founders.Rooted(),
+            "Moving founder" => Founders.Mover(),
             _ => OneSection(),
         }, starter);
 
@@ -196,7 +196,7 @@ namespace Evolution.BodyEditing
             if (st == null) return list;
             if (body.JointCount == 0) list.Add("No joints: nothing can bend, so it can't move. Give a section a joint at its base.");
             else if (st.poweredJoints == 0) list.Add("No joint has pulling tissue (muscle, or tissue with contractility) crossing it, so it can't move.");
-            if (st.anchored) list.Add("It is anchored (anchor gene above 0.5 with soil-absorbing tissue in the ground): it can't move.");
+            if (st.rooted) list.Add("It is rooted (soil-taking tissue in the ground): it stays where it is.");
             if (!st.canEat && st.lightCapture <= 0f && st.soilUptake <= 0f) list.Add("It has no way to get energy: add a mouth on a section with gut tissue, or light-catching tissue outside.");
             if (st.gutAnywhere > 0f && !st.canEat) list.Add("It has gut tissue but no mouth on a section with gut: add a Mouth there to eat.");
             if (body.Feature(FeatureKind.Eyes) == null && body.Feature(FeatureKind.Nose) == null) list.Add("No eyes or nose: it can only find things by touch.");
@@ -670,7 +670,7 @@ namespace Evolution.BodyEditing
             var st = Stats;
             if (st == null) return $"{body.sections.Count} sections — can't be built yet: {Problem}";
             return $"{body.sections.Count} sections, {body.JointCount} joints ({st.poweredJoints} with muscle), {body.tissues.Count} tissues, " +
-                   $"{st.mass * 1000f:0} g, {BodyStats.KindName(st.Kind)}";
+                   $"{st.mass * 1000f:0} g, {st.Abilities()}";
         }
     }
 }

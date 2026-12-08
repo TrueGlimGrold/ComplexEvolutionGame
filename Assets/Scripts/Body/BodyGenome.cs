@@ -31,7 +31,6 @@ namespace Evolution.Body
         public static BodyGenome Of(BodyGraph g, Genes brain = null)
         {
             var x = new Genes();
-            x.Put("anchor", g.anchor);
             x.Put("seed", g.seed);
             x.Put("t.n", g.tissues.Count);
             var names = new List<string>();
@@ -76,7 +75,7 @@ namespace Evolution.Body
         public BodyGraph ToGraph()
         {
             var x = genes;
-            var g = new BodyGraph { anchor = x.F("anchor", 0f), seed = x.I("seed", 0) };
+            var g = new BodyGraph { seed = x.I("seed", 0) };   // an old "anchor" gene (before step 184) is ignored
             int nt = x.I("t.n", 0);
             for (int i = 0; i < nt; i++) g.tissues.Add(x.GetTissue("t." + i, i < names.Count ? names[i] : "Tissue " + (i + 1)));
             int ns = x.I("s.n", 0);
@@ -129,14 +128,57 @@ namespace Evolution.Body
 
         // ---------------- Converters (step 143) ----------------
 
-        public static BodyGenome FromTree(TreeDNA d) => Of(BodyConvert.FromTree(d));
         public static BodyGenome FromCreature(CreatureForm f) => Of(BodyConvert.FromCreature(f), CreatureGenome.Flatten(f));
 
         // ---------------- Bases: compact text against a built-in body ----------------
 
-        public const int TreeBase = 0, CreatureBase = 1;
-        static BodyGenome _tree, _creature;
-        public static BodyGenome Base(int id) => id == CreatureBase ? (_creature ??= FromCreature(CreatureForm.CreateDefault())) : (_tree ??= FromTree(new TreeSeedGenome(0, null).ToDNA()));
+        /// <summary>Built-in bodies strings are written against: the old default tree (only read, from strings made before Phase 19),
+        /// the old default creature, and the two founders (step 187).</summary>
+        public const int TreeBase = 0, CreatureBase = 1, RootedBase = 2, MoverBase = 3, EmptyBase = 4;
+        static readonly BodyGenome[] _bases = new BodyGenome[5];
+        public static BodyGenome Base(int id)
+        {
+            if (id < 0 || id >= _bases.Length) return null;
+            return _bases[id] ??= id switch
+            {
+                TreeBase => LegacyTree(),
+                CreatureBase => FromCreature(CreatureForm.CreateDefault()),
+                RootedBase => Of(Founders.Rooted()),
+                EmptyBase => new BodyGenome { genes = new Genes(), names = new List<string>() },   // for a body no other base fits
+                _ => Of(Founders.Mover(), BrainGenes(CreatureGenome.Flatten(CreatureForm.CreateDefault()))),
+            };
+        }
+
+        static Genes BrainGenes(Genes all)
+        {
+            var b = new Genes();
+            foreach (var k in all.Keys) if (k.StartsWith("brain.")) b.Put(k, all[k]);
+            return b;
+        }
+
+        static BodyGenome LegacyTree()
+        {
+            CompactGenes.TryDecode(LegacyBases.TreeGenes, out _, out var d);
+            return new BodyGenome { genes = CompactGenes.Expand(new Genes(), d), names = new List<string>(LegacyBases.TreeNames.Split('|')) };
+        }
+
+        /// <summary>The bases new strings may be written against (the old tree base is only read).</summary>
+        static readonly int[] WriteBases = { RootedBase, MoverBase, CreatureBase };
+
+        /// <summary>The base this body differs least from (fewest genes to write).</summary>
+        int ClosestBase()
+        {
+            int best = EmptyBase, bestN = int.MaxValue;   // nothing fits: every gene is written out
+            foreach (int id in WriteBases)
+            {
+                bool fits = true;   // a base with genes this body lacks can't be used (a string only adds or changes genes)
+                foreach (var k in Base(id).genes.Keys) if (!genes.Has(k)) { fits = false; break; }
+                if (!fits) continue;
+                int n = CompactGenes.Diff(Base(id).genes, genes).Length;
+                if (n < bestN) { bestN = n; best = id; }
+            }
+            return best;
+        }
 
         /// <summary>Short body strings (2026-12-07, <see cref="ShortGenes"/>), rounded to about 2%. The older exact <c>EVO-B1</c> strings are still read.</summary>
         public const string Prefix = "EVO-B2:", OldPrefix = "EVO-B1:";
@@ -145,7 +187,7 @@ namespace Evolution.Body
         /// (<see cref="ShortGenes"/>). The name isn't kept: a body gets a name where it is used.</summary>
         public string Export(string name = null)
         {
-            int baseId = genes.Has("brain.hidden") || genes.F("anchor", 0f) < 0.5f ? CreatureBase : TreeBase;
+            int baseId = ClosestBase();
             var myNames = names;
             return Prefix + ShortGenes.Encode(baseId, Base(baseId).genes, genes, names, Base(baseId).names,
                 g => new BodyGenome { genes = g, names = myNames }.ToGraph().Problem() == null);
@@ -154,7 +196,7 @@ namespace Evolution.Body
         /// <summary>The exact (long) form, <c>EVO-B1</c>: every gene as it is. Saves use it, so a loaded world is exactly the saved one.</summary>
         public string ExportExact(string name = null)
         {
-            int baseId = genes.Has("brain.hidden") || genes.F("anchor", 0f) < 0.5f ? CreatureBase : TreeBase;
+            int baseId = ClosestBase();
             var deltas = CompactGenes.Diff(Base(baseId).genes, genes);
             var parts = new List<string> { Clean(name) };
             foreach (var n in names) parts.Add(Clean(n));
@@ -174,7 +216,7 @@ namespace Evolution.Body
             text = text?.Trim() ?? "";
             if (text.StartsWith(Prefix))
             {
-                if (!ShortGenes.TryDecode(text.Substring(Prefix.Length), id => id == TreeBase || id == CreatureBase ? Base(id).genes : null, id => Base(id).names,
+                if (!ShortGenes.TryDecode(text.Substring(Prefix.Length), id => Base(id)?.genes, id => Base(id).names,
                                           out _, out var sg, out var sn))
                 { error = "The seed string is damaged (it may have been cut short)."; return false; }
                 body = new BodyGenome { genes = sg, names = sn };
@@ -184,8 +226,7 @@ namespace Evolution.Body
             }
             if (text.StartsWith(SeedString.TreePrefix) || text.StartsWith(SeedString.OldTreePrefix))
             {
-                if (!SeedString.TryImport(text, out TreeDNA dna, out error)) return false;
-                body = FromTree(dna); return true;
+                error = "That is a tree seed string from before Phase 19. Trees are gone (every body is one kind of life now), so it can't be read."; return false;
             }
             if (text.StartsWith(SeedString.CreaturePrefix) || text.StartsWith(SeedString.OldCreaturePrefix))
             {
@@ -225,7 +266,7 @@ namespace Evolution.Body
     {
         ResizeSection, AddSection, RemoveSection, SplitJoint, FuseJoint,
         AddLayer, RemoveLayer, ThickenLayer, TraitChange, DuplicateBranch, MirrorRepeat, RadialRepeat,
-        AnchorChange, JointChange, AddFeature, RemoveFeature, NewTissue,
+        JointChange, AddFeature, RemoveFeature, NewTissue,   // (AnchorChange removed, step 184: rooted is where a body's soil tissue is)
         /// <summary>Phase 15: flatten a tube (or round it off again): fins, wings and blades.</summary>
         Flatten,
     }
@@ -238,12 +279,34 @@ namespace Evolution.Body
     {
         public static readonly int Count = Enum.GetValues(typeof(BodyMutation)).Length;
 
+        /// <summary>Step 187: how likely an operator that adds sections is, next to any other operator (1). Bodies stay small
+        /// unless more sections pay.</summary>
+        public static float AddSectionWeight = 0.2f;
+
+        /// <summary>Whether an operator makes the body more sections.</summary>
+        public static bool AddsSections(BodyMutation op) => op == BodyMutation.AddSection || op == BodyMutation.SplitJoint
+            || op == BodyMutation.DuplicateBranch || op == BodyMutation.MirrorRepeat || op == BodyMutation.RadialRepeat;
+
+        /// <summary>A random operator, those adding sections rarer (<see cref="AddSectionWeight"/>).</summary>
+        public static BodyMutation Pick(System.Random rng)
+        {
+            float total = 0f;
+            for (int i = 0; i < Count; i++) total += AddsSections((BodyMutation)i) ? AddSectionWeight : 1f;
+            float x = (float)rng.NextDouble() * total;
+            for (int i = 0; i < Count; i++)
+            {
+                x -= AddsSections((BodyMutation)i) ? AddSectionWeight : 1f;
+                if (x < 0f) return (BodyMutation)i;
+            }
+            return (BodyMutation)(Count - 1);
+        }
+
         /// <summary>One random mutation (up to <paramref name="tries"/> attempts until one gives a buildable body).</summary>
         public static BodyGraph Mutate(BodyGraph g, System.Random rng, out string what, int tries = 12)
         {
             for (int t = 0; t < tries; t++)
             {
-                var op = (BodyMutation)rng.Next(Count);
+                var op = Pick(rng);
                 var m = Apply(g, op, rng, out what);
                 if (m != null) return m;
             }
@@ -436,10 +499,6 @@ namespace Evolution.Body
                     what = $"branch at section {i} repeated {copies + 1}× around its parent";
                     break;
                 }
-                case BodyMutation.AnchorChange:
-                    g.anchor = Mathf.Clamp01(g.anchor + Rand(-0.3f, 0.3f));
-                    what = $"anchoring {g.anchor:0.00}";
-                    break;
                 case BodyMutation.AddFeature:
                 {
                     var k = (FeatureKind)rng.Next(Enum.GetValues(typeof(FeatureKind)).Length);

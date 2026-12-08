@@ -28,8 +28,8 @@ namespace Evolution.Sim
     }
 
     /// <summary>
-    /// What the graphs show (roadmap step 114): every species' population and the average traits of the living creatures
-    /// and trees, recorded at the end of each simulated year. Read-only towards the simulation (it never changes a result)
+    /// What the graphs show (roadmap step 114): every species' population and the average traits of the living bodies,
+    /// recorded at the end of each simulated year. Read-only towards the simulation (it never changes a result)
     /// and saved with the world.
     /// </summary>
     [Serializable]
@@ -37,19 +37,12 @@ namespace Evolution.Sim
     {
         public List<SpeciesSeries> species = new List<SpeciesSeries>();
         public List<TraitSeries> creatureTraits = new List<TraitSeries>();
-        public List<TraitSeries> treeTraits = new List<TraitSeries>();
 
         public static readonly (string name, string unit)[] CreatureTraitNames =
         {
             ("Body mass", "kg"), ("Length", "m"), ("Walking speed", "m/day"), ("Sight range", "m"), ("Hearing range", "m"),
             ("Attack readiness", ""), ("Avoid danger", ""), ("Brain neurons", ""), ("Limb parts", ""), ("Weapons", ""),
             ("Litter size", ""), ("Birth size", "%"), ("Lifespan", "years"), ("Camouflage", "%"), ("Skin toxin", "%"),
-        };
-
-        public static readonly (string name, string unit)[] TreeTraitNames =
-        {
-            ("Adult height", "m"), ("Crown radius", "m"), ("Root reach", "m"), ("Wood density", "kg/m³"), ("Leaf light absorption", ""),
-            ("Seed dispersal", "m"), ("Thorns", "%"), ("Leaf toxin", "%"), ("Adulthood lasts", "years"),
         };
 
         static void Ensure(List<TraitSeries> list, (string name, string unit)[] names)
@@ -61,30 +54,7 @@ namespace Evolution.Sim
         public void Record(EvolutionSim sim)
         {
             int year = Mathf.RoundToInt(sim.Years);
-            RecordTrees(sim, year);
-            if (sim.creatures != null && sim.creatures.arrived) { RecordCreatures(sim, year); RecordSpecies(sim.creatures, year); }
-        }
-
-        void RecordTrees(EvolutionSim sim, int year)
-        {
-            Ensure(treeTraits, TreeTraitNames);
-            var sum = new double[TreeTraitNames.Length];
-            int n = 0;
-            foreach (var v in sim.variants)
-            {
-                if (v.alive <= 0 || v.dna == null) continue;
-                var b = v.Body(LifeStage.Adult);
-                var g = v.dna.genome;
-                float[] x =
-                {
-                    b.height, b.crownRadius, b.rootRadius, v.dna.bark.density, v.stats.leafLightAbsorb,
-                    g.seedDispersal, g.thorns * 100f, g.leafToxin * 100f, v.stats.elderAge / EvolutionSim.DaysPerYear,
-                };
-                for (int k = 0; k < x.Length; k++) sum[k] += x[k] * v.alive;
-                n += v.alive;
-            }
-            if (n == 0) return;
-            for (int k = 0; k < sum.Length; k++) treeTraits[k].Add(year, (float)(sum[k] / n));
+            if (sim.creatures != null) { RecordCreatures(sim, year); RecordSpecies(sim.creatures, year); }
         }
 
         void RecordCreatures(EvolutionSim sim, int year)

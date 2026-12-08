@@ -14,7 +14,7 @@ namespace Evolution.Sim
         static readonly string[] TabNames = { "Overview", "Body", "Trials", "Family", "History" };
 
         /// <summary>The tab row; true if a tab other than the overview was drawn (the caller then stops).</summary>
-        bool InspectorTabs(Creature c, SimTree t, EvolutionSim sim)
+        bool InspectorTabs(Creature c, EvolutionSim sim)
         {
             GUILayout.BeginHorizontal();
             for (int i = 0; i < TabNames.Length; i++)
@@ -26,30 +26,15 @@ namespace Evolution.Sim
                 if (GUILayout.Button("Copy seed string", _button)) { GUIUtility.systemCopyBuffer = SeedString.Export(c.form); _inspectNote = "Seed string copied: paste it in the designer or share it."; }
                 if (GUILayout.Button("Edit in designer", _button)) DesignFrom(c.form);
             }
-            else if (t != null && t.variant.dna != null)
-            {
-                if (GUILayout.Button("Copy seed string", _button)) { GUIUtility.systemCopyBuffer = SeedString.Export(t.variant.dna, t.variant.name); _inspectNote = "Seed string copied: paste it in the designer or share it."; }
-                if (GUILayout.Button("Edit in designer", _button)) DesignFrom(t.variant.dna);
-            }
             if (GUILayout.Button(_run.follow ? "Stop following" : "Follow", _run.follow ? _buttonOn : _button)) _run.follow = !_run.follow;
             GUILayout.EndHorizontal();
             if (c != null && GUILayout.Button("Edit body in the Body Editor (a new branch)…", _button) && !_run.EditAsBranch(c)) _inspectNote = "The Body Editor can't be opened from here.";
             if (!string.IsNullOrEmpty(_inspectNote)) GUILayout.Label("<color=#ffd060>" + _inspectNote + "</color>", _small);
             if (_tab == InspectTab.Overview) return false;
-            if (c != null)
-            {
-                if (_tab == InspectTab.Body) CreatureBodyTab(c, sim);
-                else if (_tab == InspectTab.Trials) CreatureTrialsTab(c, sim);
-                else if (_tab == InspectTab.Family) CreatureFamilyTab(c, sim);
-                else CreatureHistoryTab(c, sim);
-            }
-            else
-            {
-                if (_tab == InspectTab.Body) TreeBodyTab(t, sim);
-                else if (_tab == InspectTab.Trials) TreeTrialsTab(t, sim);
-                else if (_tab == InspectTab.Family) TreeFamilyTab(t, sim);
-                else TreeHistoryTab(t, sim);
-            }
+            if (_tab == InspectTab.Body) CreatureBodyTab(c, sim);
+            else if (_tab == InspectTab.Trials) CreatureTrialsTab(c, sim);
+            else if (_tab == InspectTab.Family) CreatureFamilyTab(c, sim);
+            else CreatureHistoryTab(c, sim);
             return true;
         }
 
@@ -69,7 +54,7 @@ namespace Evolution.Sim
             if (f.Joints > 0)
                 GUILayout.Label($"Joints bend up to {b.jointBend[0] * Mathf.Rad2Deg:0}° (limited by the {b.bendLimitedBy[0]}); muscle torque {b.jointTorque[0]:0} N·m.", _small);
             GUILayout.Label(PartsText(b), _small);
-            GUILayout.Label($"Mouth reaches {b.reach:0.00} m high; bites {b.biteRate:0.#} kg/day; digests {b.digestEfficiency * 100:0}%.", _small);
+            GUILayout.Label($"Mouth reaches {b.reach:0.00} m high; eats {b.biteRate:0.#} kg/day; digests {b.digestEfficiency * 100:0}%.", _small);
             GUILayout.Label(EatenProfile(f), _small);
             var need = f.dailyNeeds;
             int pi = CreatureNutrition.ProteinIndex;
@@ -119,7 +104,7 @@ namespace Evolution.Sim
             if (f.damage != null)
             {
                 var k = f.damage.killDamage;
-                GUILayout.Label($"One hit kills it at {k[0]:0} J bludgeoning, {k[1]:0} J piercing, {k[2]:0} J slashing.", _small);
+                GUILayout.Label($"One hit kills it at {k[0]:0} J bludgeoning, {k[1]:0} J piercing.", _small);
             }
             GUILayout.Space(4);
             GUILayout.Label("<b>Looking trial</b> (how high it lifts its eyes)", _label);
@@ -191,72 +176,6 @@ namespace Evolution.Sim
             if (c.history == null || c.history.Count == 0) { GUILayout.Label("Nothing has happened to it yet (its diary starts when it is born or placed, and after loading a save).", _small); return; }
             GUILayout.Label("<b>Its life</b> (newest first)", _label);
             for (int i = c.history.Count - 1; i >= 0; i--) GUILayout.Label(CreatureHistory.Describe(c.history[i]), _small);
-        }
-
-        // ---------------- Trees ----------------
-
-        void TreeBodyTab(SimTree t, EvolutionSim sim)
-        {
-            var b = t.body;
-            GUILayout.Label($"<b>{t.stage}</b> body: {b.height:0.0} m tall, crown {b.crownRadius:0.0} m, roots {b.rootRadius:0.0} m, trunk {b.stemRadius * 200f:0} cm across.", _small);
-            GUILayout.Label("<b>Layers</b>", _label);
-            GUILayout.Label($"• Roots {b.roots.mass:0} kg ({t.variant.dna?.roots.name})\n• Bark {b.bark.mass:0} kg ({t.variant.dna?.bark.name})\n• Leaves {b.leaves.mass:0} kg ({t.variant.dna?.leaves.name})", _small);
-            GUILayout.Label($"Body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day, water {b.waterUpkeep:0.0}/day.", _small);
-            var g = t.variant.dna?.genome;
-            if (g != null)
-                GUILayout.Label($"Shape genes: height {g.height:0.0} m, trunk {g.trunkRadius:0.00} m, {g.branchCount} branches at {g.branchAngle:0}°, {g.rootCount} roots {g.rootLength:0.0} m long. " +
-                                $"Offspring land up to {g.seedDispersal:0.0} m away, thorns {g.thorns * 100f:0}%, leaf toxin {g.leafToxin * 100f:0}%.", _small);
-        }
-
-        void TreeTrialsTab(SimTree t, EvolutionSim sim)
-        {
-            GUILayout.Label("<b>Trials</b>", _label);
-            GUILayout.Label("Trees have no joints and no muscle: in the gait trials all 10 tree variants stayed exactly where they were (0.00 m in 10 s). " +
-                            "Their 'trials' are the measurements below, made once per variant and life stage.", _small);
-            var v = t.variant;
-            var a = v.Body(LifeStage.Adult);
-            GUILayout.Label($"Adult: {a.height:0.0} m tall; the trunk buckles above {sim.CriticalHeight(t):0.0} m at its current strength. " +
-                            $"Frost resistance {v.stats.frostResist * 100f:0}%, poison resistance {v.stats.toxinResist:0.00}. Adulthood lasts {v.stats.elderAge / EvolutionSim.DaysPerYear:0.0} years.", _small);
-        }
-
-        void TreeFamilyTab(SimTree t, EvolutionSim sim)
-        {
-            var v = t.variant;
-            GUILayout.Label($"Line <b>{v.line.name}</b>: {v.line.alive} alive, {v.line.totalBorn} ever, {v.line.variantCount} variants, generation up to {v.line.maxGeneration}.", _small);
-            if (t.parentId >= 0)
-            {
-                var parent = sim.trees.Find(x => x.id == t.parentId);
-                GUILayout.BeginHorizontal();
-                GUILayout.Label($"Parent tree: #{t.parentId}" + (parent != null ? $" ({parent.variant.name}, {parent.stage})" : " (dead)"), _small);
-                if (parent != null && GUILayout.Button("Select", _button, GUILayout.Width(56))) _run.Selected = parent;
-                GUILayout.EndHorizontal();
-            }
-            else GUILayout.Label("Parent tree: none known (a founder or planted by the player).", _small);
-            var kids = sim.trees.Where(x => x.parentId == t.id).ToList();
-            GUILayout.Label($"<b>Its offspring alive</b>: {kids.Count} ({t.reproductions} times it made offspring)", _label);
-            for (int i = 0; i < kids.Count && i < 6; i++)
-            {
-                GUILayout.BeginHorizontal();
-                GUILayout.Label($"#{kids[i].id} {kids[i].variant.name}, {kids[i].stage}", _small);
-                if (GUILayout.Button("Select", _button, GUILayout.Width(56))) _run.Selected = kids[i];
-                GUILayout.EndHorizontal();
-            }
-            GUILayout.Label("<b>Variant ancestry</b> (newest first)", _label);
-            var a = v;
-            for (int i = 0; i < 8 && a != null; i++, a = a.parent)
-                GUILayout.Label($"<b>{a.name}</b> ({(a.alive > 0 ? $"{a.alive} alive" : "died out")}, {a.totalBorn} ever): {Short(a.mutation, 140)}", _small);
-        }
-
-        void TreeHistoryTab(SimTree t, EvolutionSim sim)
-        {
-            GUILayout.Label("<b>Its life</b>", _label);
-            string[] stages = { "sprouted (baby)", "became an adolescent", "became an adult", "became an elder" };
-            for (int s = 0; s < 4; s++)
-                if (!float.IsNaN(t.stageDays[s])) GUILayout.Label($"Year {t.stageDays[s] / EvolutionSim.DaysPerYear:0.0}: {stages[s]}", _small);
-            GUILayout.Label($"Age {t.age / EvolutionSim.DaysPerYear:0.0} years. Made offspring {t.reproductions} times. Grazers took {t.grazed * 100f:0}% health in all.", _small);
-            var dmg = new List<string>();
-            for (int k = 0; k < t.recentDamage.Length; k++) if (t.recentDamage[k] > 0.001f) dmg.Add($"{(DeathCause)k} {t.recentDamage[k] * 100f:0}%");
-            if (dmg.Count > 0) GUILayout.Label("Recent damage: " + string.Join(", ", dmg), _small);
         }
 
         // ---------------- Skin colour (roadmap step 122) ----------------

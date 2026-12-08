@@ -647,7 +647,7 @@ namespace Evolution.Creatures
                         def = d, side = side, segment = p.SegmentAt(z, jz), pivot = new Vector3(0f, R, z) + radial * rw * 0.9f, direction = dir,
                         length = len, baseRadius = Mathf.Min(rw * 0.6f, len * (0.45f - 0.3f * d.sharpness)), material = hard,
                         hardness = t.hardness, sharpness = d.sharpness,
-                        damage = d.sharpness >= 0.5f ? DamageType.Piercing : DamageType.Bludgeoning,
+                        damage = DamageTypes.ForPoint(d.sharpness),
                     };
                     float v = Mathf.PI * w.baseRadius * w.baseRadius * len / 3f;
                     vol[(int)hard] += v;

@@ -23,7 +23,7 @@ namespace Evolution.EditorTools
             float speedRatio = 0f, costRatio = 0f; int n = 0;
             foreach (int seed in new[] { 1, 2, 3, 4 })
             {
-                var (sim, _) = VisualsTests.World(seed, 0, s => s.exactBodies = false);
+                var (sim, _) = VisualsTests.World(seed, 0);
                 var f = sim.creatures.founder;
                 var card = f.ability;
                 if (f.gait == null || card == null) continue;
@@ -49,10 +49,6 @@ namespace Evolution.EditorTools
                 sb.AppendLine($"  plan classic: L {classic.plan.length:0.00} R {classic.plan.radius:0.000} gut {classic.plan.gutFraction:0.00} muscle {classic.plan.muscleFraction:0.00} joints {classic.plan.joints.Count} limbs {classic.plan.limbs.Count} mouth {classic.plan.mouthOpening:0.00}/{classic.plan.mouthSharpness:0.00} eyes {classic.plan.eyeSize:0.00} nose {classic.plan.noseSize:0.00} heart {classic.plan.heartSize:0.00}");
                 sb.AppendLine($"  plan exact:   L {exact.plan.length:0.00} R {exact.plan.radius:0.000} gut {exact.plan.gutFraction:0.00} muscle {exact.plan.muscleFraction:0.00} joints {exact.plan.joints.Count} limbs {exact.plan.limbs.Count} mouth {exact.plan.mouthOpening:0.00}/{exact.plan.mouthSharpness:0.00} eyes {exact.plan.eyeSize:0.00} nose {exact.plan.noseSize:0.00} heart {exact.plan.heartSize:0.00}");
             }
-            {
-                var (cs, _) = VisualsTests.World(4, 20, s => s.exactBodies = false);
-                sb.AppendLine($"  classic 20 years, seed 4: {cs.creatures.creatures.Count} creatures, {cs.creatures.forms.Count} forms; founder {cs.creatures.founder.SpeedPerDay(cs.settings.crawlSecondsPerDay):0.0} m/day");
-            }
 
             // A designed body keeps its own shape: a four-legged body is not squeezed into the worm model.
             var quad = BodyEditing.BodyEditSession.FourLegs();
@@ -63,13 +59,13 @@ namespace Evolution.EditorTools
 
             // A whole world on exact bodies: moves, breeds, mutates as body graphs, saves and loads.
             {
-                var (sim, _) = VisualsTests.World(4, 20, s => { s.exactBodies = true; s.creatureMutationChance = 0.5f; });
+                var (sim, _) = VisualsTests.World(4, 20, s => { s.creatureMutationChance = 0.5f; s.maxCreatures = TestWorld.MaxBodies; });
                 var pop = sim.creatures;
-                Check(pop.founder.Exact && pop.founder.gait == null && pop.founder.ability != null, "with exact bodies on, the founder runs on its body graph: a trial card and no worm gait");
+                Check(pop.founder.Exact && pop.founder.gait == null && pop.founder.ability != null, "the moving founder runs on its body graph: a trial card and no worm gait");
                 Check(pop.founder.SpeedPerDay(sim.settings.crawlSecondsPerDay) > 0.1f, $"and walks ({pop.founder.SpeedPerDay(sim.settings.crawlSecondsPerDay):0.0} m/day)");
-                var mutants = pop.forms.Where(f => f != pop.founder).ToList();
+                var mutants = pop.forms.Where(f => f != pop.founder && f != pop.rootedFounder).ToList();
                 Check(mutants.Count > 0 && mutants.All(f => f.Exact), $"its offspring forms are exact bodies too ({mutants.Count} forms)");
-                var changed = mutants.FirstOrDefault(f => BodyGenome.Of(f.graph).genes.Hash() != BodyGenome.Of(pop.founder.graph).genes.Hash());
+                var changed = mutants.FirstOrDefault(f => f.parent != null && BodyGenome.Of(f.graph).genes.Hash() != BodyGenome.Of(f.parent.graph).genes.Hash());
                 Check(changed != null, $"and their bodies change by body-graph mutations ({changed?.mutation})");
                 sb.AppendLine($"  20 years, seed 4: {pop.creatures.Count} creatures, {pop.forms.Count} forms, {pop.species.Count} species");
                 string path = PopulationFile.PathFor("exact-body-test");

@@ -14,7 +14,7 @@ namespace Evolution.Body.Trials
     [Serializable]
     public class AttackAbility
     {
-        public string source;            // "bite", "spike on section 12", "tip of section 30", "body slam"
+        public string source;            // "attack (section 2)", "attack (whole body)"
         public int section = -1;
         public float damage, reach, speed, cooldown, energy;
         public float holdMass, holdDamagePerSecond;
@@ -52,7 +52,7 @@ namespace Evolution.Body.Trials
         public bool jumpLandingSafe;
         // Body (151-153)
         public float crushMass, carryMass;
-        public float safeFall;                 // m; float.PositiveInfinity = survives any fall; 0 = untested (anchored)
+        public float safeFall;                 // m; float.PositiveInfinity = survives any fall; 0 = untested (rooted)
         public float safeImpactSpeed;
         public bool rightsItself;
         // Senses, attacks, reach (154-156)
@@ -117,7 +117,7 @@ namespace Evolution.Body.Trials
         public TrialEnv env = new TrialEnv();
         public DriveGenome drive;
         public Quaternion rotation = Quaternion.identity;
-        /// <summary>Extra lift above the ground (the body's lowest point is put at y = 0 first, unless it is anchored).</summary>
+        /// <summary>Extra lift above the ground (the body's lowest point is put at y = 0 first, unless it is rooted).</summary>
         public float height;
         public int trackSection = -1;
         public object tag;
@@ -197,14 +197,14 @@ namespace Evolution.Body.Trials
             var laneRoot = new GameObject("lane " + i) { hideFlags = _flags };
             laneRoot.transform.SetParent(_root.transform, false);
             _laneRoots.Add(laneRoot);
-            // Lift: the lowest point of the (rotated) body sits on the ground; anchored bodies stay planted.
+            // Lift: the lowest point of the (rotated) body sits on the ground; rooted bodies stay planted.
             float low = float.MaxValue;
             foreach (var s in t.graph.sections)
             {
                 float r = s.MaxRadius;
                 low = Mathf.Min(low, (sp.rotation * s.a).y - r, (sp.rotation * s.b).y - r);
             }
-            var lift = t.anchored ? Vector3.up * sp.height : Vector3.up * (-low + 0.003f + sp.height);
+            var lift = t.rooted ? Vector3.up * sp.height : Vector3.up * (-low + 0.003f + sp.height);
             if (sp.env.ground)
             {
                 var g = new GameObject("ground", typeof(BoxCollider)) { hideFlags = _flags };
@@ -570,7 +570,7 @@ namespace Evolution.Body.Trials
             // ---- 146: grip / cling on a bar and a trunk ----
             _stages.Add(new Stage
             {
-                name = "cling", seconds = 3f, skip = () => _t.anchored,
+                name = "cling", seconds = 3f, skip = () => _t.rooted,
                 lanes = () =>
                 {
                     var l = new List<LaneSpec>();
@@ -611,7 +611,7 @@ namespace Evolution.Body.Trials
             // ---- 147: swim ----
             _stages.Add(new Stage
             {
-                name = "swim", seconds = 4f, skip = () => _t.anchored,
+                name = "swim", seconds = 4f, skip = () => _t.rooted,
                 lanes = () =>
                 {
                     var l = new List<LaneSpec>();
@@ -654,7 +654,7 @@ namespace Evolution.Body.Trials
             _stages.Add(new Stage
             {
                 name = "fly", seconds = 5f,
-                skip = () => _t.anchored || MaxLift() < _t.totalMass * 9.81f,
+                skip = () => _t.rooted || MaxLift() < _t.totalMass * 9.81f,
                 lanes = () =>
                 {
                     Card.flyTested = true;
@@ -814,7 +814,7 @@ namespace Evolution.Body.Trials
             // ---- 152: fall ----
             _stages.Add(new Stage
             {
-                name = "fall", seconds = 4f, skip = () => _t.anchored,
+                name = "fall", seconds = 4f, skip = () => _t.rooted,
                 lanes = () =>
                 {
                     var l = new List<LaneSpec>();
@@ -944,16 +944,16 @@ namespace Evolution.Body.Trials
                 var m = g.Feature(FeatureKind.Mouth);
                 sharp = m != null ? m.value : 0.3f;
                 foreach (var l in s.layers) if (g.tissues[l.tissue].type == TissueType.Gut) hardness = Mathf.Max(hardness, g.tissues[l.tissue].hardness);
-                type = sharp > 0.6f ? DamageType.Piercing : sharp > 0.4f ? DamageType.Slashing : DamageType.Bludgeoning;
-                name = "bite";
+                type = DamageTypes.ForPoint(sharp);
+                name = $"attack (section {si})";
             }
             else if (s.shape == SectionShape.Cone)
             {
                 sharp = Mathf.Clamp01(1f - s.r0 / Mathf.Max(1e-4f, s.Length));
-                type = sharp > 0.6f ? DamageType.Piercing : DamageType.Slashing;
-                name = $"{(string.IsNullOrEmpty(s.label) ? "cone" : s.label)} (section {si})";
+                type = DamageTypes.ForPoint(sharp);
+                name = $"attack (section {si})";
             }
-            else { sharp = 0.2f; type = DamageType.Bludgeoning; name = $"whip of section {si}"; }
+            else { sharp = 0.2f; type = DamageType.Bludgeoning; name = $"attack (section {si})"; }
             float damage = energy * hardness / (hardness + 2f) * (0.5f + sharp);
             // Holding: the strongest joint behind the striking part, against the weight at the reach.
             float torque = 0f; int chainJoints = 0; float chainR = 0f;
@@ -1009,7 +1009,7 @@ namespace Evolution.Body.Trials
                 crush = Mathf.Min(crush, force / 9.81f);
             }
             Card.crushMass = crush == float.MaxValue ? 0f : crush;
-            if (_t.anchored) Card.safeFall = 0f;
+            if (_t.rooted) Card.safeFall = 0f;
 
             // 154: senses.
             var eyes = g.Feature(FeatureKind.Eyes);
@@ -1041,7 +1041,7 @@ namespace Evolution.Body.Trials
             {
                 var o = g.Outer(g.sections[0]);
                 float e = 0.5f * _t.totalMass * Card.run * Card.run;
-                Card.attacks.Add(new AttackAbility { source = "body slam", section = 0, damage = e * o.hardness / (o.hardness + 2f) * 0.5f, reach = 0.5f * _t.size, speed = Card.run, cooldown = 1f, energy = e, type = DamageType.Bludgeoning });
+                Card.attacks.Add(new AttackAbility { source = "attack (whole body)", section = 0, damage = e * o.hardness / (o.hardness + 2f) * 0.5f, reach = 0.5f * _t.size, speed = Card.run, cooldown = 1f, energy = e, type = DamageType.Bludgeoning });
             }
             if (Immobile && _t.mouthSection >= 0 && st.canEat)
                 Card.attacks.Add(MakeAttack(_t.mouthSection, 0.3f, 0.5f * g.sections[_t.mouthSection].MaxRadius + 0.05f, 1f));

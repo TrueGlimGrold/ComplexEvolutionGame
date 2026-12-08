@@ -1,5 +1,7 @@
 # Game designer (designer tool 3)
 
+> **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
+
 Designer tool 3 is part of the game itself. It joins the World Editor ([WorldEditor.md](WorldEditor.md)) and the Body Editor ([BodyEditor.md](BodyEditor.md)) to running worlds. It covers five things:
 1. exact bodies;
 2. painted worlds;
