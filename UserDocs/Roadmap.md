@@ -605,17 +605,17 @@ The designer asked for these in the current game, before Phases 19–27:
 
 Abilities come only from tissues, combined with behaviour, as the body and the brain evolve together.
 
-191. [ ] **No organs or extras.** Remove the section features (mouth, eyes, nose, heart, brain, thorns, toxin, camouflage, fruit), their upkeep rules, their mutations and the Body Editor's feature tools. Old saves load with each feature turned into the matching tissue ((steps 192–194)) where there is one, and dropped where there isn't.
-192. [ ] **Tissue that senses; sight only.** A tissue with a sight trait sees. Where it sits on the body and which way it faces decide where the body can see, and its area decides how far. It works like eyes without being an organ.
+191. [x] **No organs or extras.** Remove the section features (mouth, eyes, nose, heart, brain, thorns, toxin, camouflage, fruit), their upkeep rules, their mutations and the Body Editor's feature tools. Old saves load with each feature turned into the matching tissue ((steps 192–194)) where there is one, and dropped where there isn't.
+192. [x] **Tissue that senses; sight only.** A tissue with a sight trait sees. Where it sits on the body and which way it faces decide where the body can see, and its area decides how far. It works like eyes without being an organ.
    - Senses are simplified to sight alone for now. Remove hearing, smell and touch, and their brain inputs.
-193. [ ] **Tissue that takes in.** Eating is tissue plus behaviour. A tissue with an intake trait takes in whatever it touches: water and nutrients when it is in the ground (roots), a bite when the brain drives it against a body (a mouth). Remove mouth types and their food factors. How much a bite takes is measured in the trials (step 209).
-194. [ ] **Pointed, thin and flat tissue.** Weapons are hard tissue in a shape: pointed (a cone's tip), thin (an edge) or flat. Remove spikes, horns and claws as separate parts. What they do is measured by the attack trial (step 207).
-195. [ ] **Colour from properties.** Nothing can be coloured by hand. Remove the colour pickers for cell types and tissues and the skin colour genes.
+193. [x] **Tissue that takes in.** Eating is tissue plus behaviour. A tissue with an intake trait takes in whatever it touches: water and nutrients when it is in the ground (roots), a bite when the brain drives it against a body (a mouth). Remove mouth types and their food factors. How much a bite takes is measured in the trials (step 209).
+194. [x] **Pointed, thin and flat tissue.** Weapons are hard tissue in a shape: pointed (a cone's tip), thin (an edge) or flat. Remove spikes, horns and claws as separate parts. What they do is measured by the attack trial (step 207).
+195. [x] **Colour from properties.** Nothing can be coloured by hand. Remove the colour pickers for cell types and tissues and the skin colour genes.
    - One rule turns properties into colour, for ground cells and tissues alike, so the same properties always give the same colour. For example, harder is darker; other properties each move the colour one fixed way, linked so the result makes sense to look at. The rule is written down with a legend, and the designer approves it.
    - **The rule** *(designer, 2026-12-07)*: **hardness** sets how dark (harder = darker); **nutrient density** tints green; **water content** tints blue; **density** tints red.
    - Colour then only changes when properties do. Camouflage is no longer a gene of its own: a body blends in when its outer tissue's properties look like the ground's.
    - **The outer layer's colour can evolve** *(designer, 2026-12-07)*: the skin, bark or other outer layer is the only part whose colour can change, to blend in with the ground (or stand out). Every inner tissue keeps its colour from properties. This replaces "remove the skin colour genes": they become the outer tissue's colour. (Already true of today's drawing; tree leaves no longer carry their line colour.)
-196. [ ] **Tissue test.** Checks that:
+196. [x] **Tissue test.** Checks that:
    - the World Editor and the Body Editor have no colour controls;
    - two things with the same properties look the same, and harder looks darker;
    - every founder still sees, eats and lives without features.
