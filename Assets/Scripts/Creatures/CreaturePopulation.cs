@@ -671,30 +671,167 @@ namespace Evolution.Creatures
         public Combatant AsCombatant(Creature c)
         {
             if (c.wounds == null || c.wounds.Length != c.form.damage.parts.Length) c.wounds = new float[c.form.damage.parts.Length];
-            return new Combatant(c.form, c.wounds, $"{c.form.name}#{c.id}") { strength = Strength(c), toughness = Toughness(c) };
+            return new Combatant(c.form, c.wounds, $"{c.form.name}#{c.id}") { strength = Strength(c), toughness = Toughness(c) * HealthScale(c) };
         }
 
-        /// <summary>Fights two creatures to the end with the combat resolver; the loser dies (and becomes a carcass), the winner keeps its wounds.</summary>
-        public FightResult Fight(Creature a, Creature b, bool log = false)
+        /// <summary>
+        /// How much more health a body has than its size alone gives it: 1 + <see cref="SimSettings.rootedHealthScale"/> times the share
+        /// of it in the ground (designer, 2026-12-08: rooted bodies naturally get much more health than moving ones, scaled between the
+        /// attributes they have, tuned until they hold their own). Grazing and blows both count against it.
+        /// </summary>
+        public float HealthScale(Creature c) => 1f + _sim.settings.rootedHealthScale * (c.form.stats?.buriedShare ?? 0f);
+
+        /// <summary>What a body does in an encounter, as its own brain decides at each of its moves.</summary>
+        public enum EncounterMove { Attack, Flee, CarryOn }
+
+        /// <summary>How an encounter went.</summary>
+        public struct EncounterResult
         {
+            public float seconds;
+            public int hitsA, hitsB;
+            public bool aFled, bFled;
+            public float gap;
+        }
+
+        /// <summary>Seconds at most one encounter lasts; after that both go on with their day (and may meet again).</summary>
+        public const float EncounterSeconds = 120f;
+        /// <summary>Time step of an encounter (s).</summary>
+        public const float EncounterStep = 0.1f;
+
+        /// <summary>
+        /// <paramref name="a"/> has decided to attack <paramref name="b"/> (designer, 2026-12-08: there is no fight to the death, only
+        /// bodies that decide to attack, to fend another off or to bring it down before eating it). The encounter is played out in
+        /// seconds. Each body moves at its own attack speed (its best attack's hits per second, as its ability card measured it), so a
+        /// fast striker gets several blows in before a slow one; each blow does its attack's measured damage. Only a body within its
+        /// attack's reach can strike; one out of reach closes in at its own speed while the other may already be striking. At each of
+        /// its moves each body's brain chooses, from what it sees now (its health, wounds included), to attack, to run away (a body
+        /// that can't move stays where it is) or to carry on with what it was doing (eating, say). It ends when one dies, one gets
+        /// away, neither wants to attack any more, or after <see cref="EncounterSeconds"/>. Wounds stay on both.
+        /// <paramref name="decide"/> replaces the brains (tests).
+        /// </summary>
+        public EncounterResult Encounter(Creature a, Creature b, List<string> log = null, Func<Creature, Creature, EncounterMove> decide = null)
+        {
+            var r = new EncounterResult();
+            if (a.dead || b.dead || a == b) return r;
+            decide ??= EncounterChoice;
             var ca = AsCombatant(a); var cb = AsCombatant(b);
-            var res = Combat.Resolve(ca, cb, _rng, 30f, log);
-            fights++;
-            fx.Add(FxKind.Fight, a, _sim.Day, res.seconds);
-            fx.Add(FxKind.Fight, b, _sim.Day, res.seconds);
-            foreach (var (c, k) in new[] { (a, ca), (b, cb) })
+            var atkA = ca.Attack; var atkB = cb.Attack;
+            float reachA = atkA != null ? atkA.reach * LengthScale(a) : -1f, reachB = atkB != null ? atkB.reach * LengthScale(b) : -1f;
+            float iA = atkA != null ? 1f / Mathf.Max(0.05f, atkA.hitsPerSecond) : float.PositiveInfinity;
+            float iB = atkB != null ? 1f / Mathf.Max(0.05f, atkB.hitsPerSecond) : float.PositiveInfinity;
+            float vA = SpeedPerSecond(a), vB = SpeedPerSecond(b), flee = _sim.settings.fleeSpeedMultiplier;
+            float gap = Mathf.Max(0f, (b.pos - a.pos).magnitude - 0.5f * (Length(a) + Length(b)));
+            float escape = Mathf.Max(reachA, reachB) + 0.5f * Mathf.Max(Length(a), Length(b));   // out of reach and a body length clear
+            var mA = EncounterMove.Attack;
+            var mB = decide(b, a);
+            float nextA = 0f, nextB = 0f;   // when each may next strike (a body ready to strike strikes as soon as it is in reach)
+            float t = 0f;
+            while (t < EncounterSeconds && !ca.Dead && !cb.Dead)
+            {
+                // Moving: an attacker out of reach closes in; a body running away moves off; one carrying on stays.
+                float d = 0f;
+                if (mA == EncounterMove.Attack && gap > reachA) d -= vA; else if (mA == EncounterMove.Flee) d += vA * flee;
+                if (mB == EncounterMove.Attack && gap > reachB) d -= vB; else if (mB == EncounterMove.Flee) d += vB * flee;
+                gap = Mathf.Max(0f, gap + d * EncounterStep);
+                t += EncounterStep;
+                // Striking, each at its own pace; after each of its moves a body thinks again.
+                if (t >= nextA && mA == EncounterMove.Attack && atkA != null && gap <= reachA)
+                {
+                    string w = Combat.Blow(ca, cb, _rng); r.hitsA++;
+                    if (log != null) log.Add($"{t:0.0} s: {w}");
+                    nextA = t + iA;
+                    if (!ca.Dead && !cb.Dead) { AfterWounds(b); mB = decide(b, a); }
+                    if (!ca.Dead && !cb.Dead) mA = decide(a, b);
+                }
+                if (ca.Dead || cb.Dead) break;
+                if (t >= nextB && mB == EncounterMove.Attack && atkB != null && gap <= reachB)
+                {
+                    string w = Combat.Blow(cb, ca, _rng); r.hitsB++;
+                    if (log != null) log.Add($"{t:0.0} s: {w}");
+                    nextB = t + iB;
+                    if (!ca.Dead && !cb.Dead) { AfterWounds(a); mA = decide(a, b); }
+                    if (!ca.Dead && !cb.Dead) mB = decide(b, a);
+                }
+                bool someoneFled = mA == EncounterMove.Flee || mB == EncounterMove.Flee;
+                if (someoneFled && gap > escape) break;   // it got away
+                if (mA != EncounterMove.Attack && mB != EncounterMove.Attack) break;   // neither wants to fight on
+            }
+            r.seconds = t; r.gap = gap; r.aFled = mA == EncounterMove.Flee; r.bFled = mB == EncounterMove.Flee;
+            if (log != null) log.Add($"{t:0.0} s: ends: {a.form.name} {(ca.Dead ? "dead" : mA.ToString())}, {b.form.name} {(cb.Dead ? "dead" : mB.ToString())}, {gap:0.0} m apart");
+
+            // Back in the world: where they ended up, what they go on doing, wounds, deaths, memories.
+            Vector2 dir = b.pos - a.pos; dir = dir.sqrMagnitude > 1e-8f ? dir.normalized : Dir(a.heading);
+            float apart = gap + 0.5f * (Length(a) + Length(b));
+            var w0 = _sim.world;
+            if (r.bFled && CanMove(b)) { var p = a.pos + dir * apart; if (w0.InBounds(p) && CanLiveAt(b.form, w0.CellOf(p))) b.pos = p; }
+            else if (r.aFled && CanMove(a)) { var p = b.pos - dir * apart; if (w0.InBounds(p) && CanLiveAt(a.form, w0.CellOf(p))) a.pos = p; }
+            if (r.hitsA + r.hitsB > 0)
+            {
+                fights++;
+                fx.Add(FxKind.Fight, a, _sim.Day, t);
+                fx.Add(FxKind.Fight, b, _sim.Day, t);
+            }
+            foreach (var (c, k, o) in new[] { (a, ca, b), (b, cb, a) })
             {
                 AfterWounds(c);
-                if (k.Dead && !c.dead) { c.dead = true; c.deathCause = $"Killed ({k.deathCause})"; c.killedBy = c == a ? b : a; }
+                if (k.Dead && !c.dead) { c.dead = true; c.deathCause = $"Killed ({k.deathCause})"; c.killedBy = o; }
             }
-            // Each remembers the other's line (2026-12-07); a kill is seen by the victim's relatives nearby.
-            Remember(a, b.form, MemoryPerHurt); Remember(b, a.form, MemoryPerHurt);
+            if (r.hitsA > 0) Remember(b, a.form, MemoryPerHurt);
+            if (r.hitsB > 0) Remember(a, b.form, MemoryPerHurt);
             if (a.dead && !b.dead) WitnessKill(a, b);
             if (b.dead && !a.dead) WitnessKill(b, a);
-            CreatureHistory.Add(a, !a.dead && b.dead ? LifeEvent.WonFight : LifeEvent.Fought, _sim.Day, b);
-            CreatureHistory.Add(b, !b.dead && a.dead ? LifeEvent.WonFight : LifeEvent.Fought, _sim.Day, a);
-            return res;
+            if (a.dead || b.dead)
+            {
+                CreatureHistory.Add(a, !a.dead ? LifeEvent.WonFight : LifeEvent.Fought, _sim.Day, b);
+                CreatureHistory.Add(b, !b.dead ? LifeEvent.WonFight : LifeEvent.Fought, _sim.Day, a);
+            }
+            foreach (var (c, m, o) in new[] { (a, mA, b), (b, mB, a) })
+            {
+                if (c.dead) continue;
+                if (m == EncounterMove.Flee && CanMove(c))
+                {
+                    c.activity = CreatureActivity.Avoid; c.aim = Target.Of(o); c.state = CreatureState.Moving; c.stateTimer = _sim.settings.behaviourDays;
+                    flights++; CreatureHistory.Add(c, LifeEvent.Fled, _sim.Day, o);
+                }
+                else if (c == a || m == EncounterMove.Attack) { c.state = CreatureState.Idle; c.decisionTimer = 0f; }   // thinks again
+            }
+            return r;
         }
+
+        /// <summary>
+        /// A body's choice in an encounter, from its own brain: it scores attacking the other and running from it, with what it sees
+        /// now (its health counts its wounds), against carrying on with what it was doing.
+        /// </summary>
+        EncounterMove EncounterChoice(Creature self, Creature other)
+        {
+            var x = self.brainInputs;
+            FillSelf(self, x, false);
+            x[CreatureBrain.Health] = Mathf.Min(x[CreatureBrain.Health], WoundHealth(self));
+            DescribeCreature(self, other, x);
+            self.form.brain.Think(x, _think);
+            bool canStrike = self.form.attacks?.Best != null;
+            float attack = canStrike ? _think[(int)CreatureActivity.Attack] : float.NegativeInfinity;
+            float run = _think[(int)CreatureActivity.Avoid];
+            bool attacking = self.activity == CreatureActivity.Attack && self.aim.body == other;
+            float carry = attacking ? attack + Stickiness : self.state == CreatureState.Idle ? float.NegativeInfinity : self.aimScore + Stickiness;
+            if (attacking) return run > carry ? EncounterMove.Flee : EncounterMove.Attack;
+            if (attack >= run && attack > carry) return EncounterMove.Attack;
+            if (run > attack && run > carry) return EncounterMove.Flee;
+            return EncounterMove.CarryOn;
+        }
+
+        /// <summary>0..1: the share of its body's hit points its wounds leave it.</summary>
+        static float WoundHealth(Creature c)
+        {
+            if (c.wounds == null || c.form.damage?.parts == null) return 1f;
+            float hp = 0f, hurt = 0f;
+            for (int i = 0; i < c.form.damage.parts.Length && i < c.wounds.Length; i++) { hp += c.form.damage.parts[i].hp; hurt += c.wounds[i]; }
+            return hp > 0f ? Mathf.Clamp01(1f - hurt / hp) : 1f;
+        }
+
+        /// <summary>Metres a second it moves when it hurries (its ability card or gait race; wounds slow it).</summary>
+        float SpeedPerSecond(Creature c) =>
+            c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) / Mathf.Max(1e-3f, _sim.settings.crawlSecondsPerDay) * c.fx.speed * SpeedScale(c);
 
         /// <summary>Applies one hit to a creature (e.g. from a hazard or a test). Returns what happened.</summary>
         public string Hurt(Creature c, float damage, DamageType type)

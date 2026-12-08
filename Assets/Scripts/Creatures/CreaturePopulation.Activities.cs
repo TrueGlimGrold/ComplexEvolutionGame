@@ -425,7 +425,7 @@ namespace Evolution.Creatures
             bool kin = Related(o.form, c.form);
             x[CreatureBrain.SameSpecies] = SpeciesOf(o.form) == SpeciesOf(c.form) ? 1f : 0f;
             x[CreatureBrain.Kin] = kin ? 1f : 0f;
-            x[CreatureBrain.Food] = BodyFood(c, o.form, o.form.body.mass * o.growth, o.form.skin.hardness);
+            x[CreatureBrain.Food] = BodyFood(c, o.form, o.form.body.mass * o.growth * (1f - (o.form.stats?.buriedShare ?? 0f)), o.form.skin.hardness);   // only what is above the ground can be eaten
             // Danger: its chance of beating me (own kind doesn't count, unless it is coming for me).
             bool comingForMe = o.aim.body == c && (o.activity == CreatureActivity.Attack || o.activity == CreatureActivity.Eat);
             float theirOdds = Odds(o, c);
@@ -567,7 +567,7 @@ namespace Evolution.Creatures
 
                 case CreatureActivity.Attack:
                     if (c.aim.None) { c.state = CreatureState.Idle; break; }
-                    if (GoTo(c, days, speed, true)) Strike(c);
+                    if (GoTo(c, days, speed, true)) Strike(c, days);
                     break;
 
                 case CreatureActivity.Rest:
@@ -587,6 +587,10 @@ namespace Evolution.Creatures
             if (c.aim.water && (NearWater(c.pos) || Wetness(c.pos) >= 0.75f)) return true;
             Vector2 to = c.aim.Pos - c.pos;
             float dist = to.magnitude - Contact(c, c.aim);
+            // Attacking: the encounter starts once they are within the longer of their two attacks' reaches (measured in the trials,
+            // scaled with size), so a body with a long reach can strike while the other is still closing in.
+            if (c.activity == CreatureActivity.Attack && c.aim.body != null)
+                dist -= Mathf.Max((c.form.attacks?.Best?.reach ?? 0f) * LengthScale(c), (c.aim.body.form.attacks?.Best?.reach ?? 0f) * LengthScale(c.aim.body));
             if (to.sqrMagnitude > 1e-6f) c.heading = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
             if (dist <= 0.02f) return true;
             if (!CanMove(c)) { c.state = CreatureState.Idle; return false; }   // out of reach of a body that can't move
@@ -754,22 +758,22 @@ namespace Evolution.Creatures
 
         /// <summary>
         /// Bites a living creature: the bite takes flesh (food) and costs the victim health in proportion to the share of its body
-        /// lost. The victim gets to react. If it dies, what's left is a carcass the biter goes on eating.
+        /// eaten, divided by its <see cref="HealthScale"/> (designer, 2026-12-08: rooted bodies naturally have much more health). Only
+        /// what is above the ground can be reached, and at most <see cref="SimSettings.livingBitePerDay"/> of that per eater per day.
+        /// The victim gets to react (it may strike back while it is being eaten). If it dies, what is left is a carcass.
         /// </summary>
-        /// <summary>The most of a living body's mass one eater can take in a day (step 190): a body survives being grazed and heals
-        /// between meals, so a boom of eaters can't eat every body it finds at once. A carcass is eaten freely.</summary>
-        public const float LivingBitePerDay = 0.1f;
 
         void BiteBody(Creature c, float days, float vigor)
         {
             var o = c.aim.body;
             float mass = Mathf.Max(1e-3f, o.form.body.mass * o.growth);
-            float kg = Mathf.Min(mass * LivingBitePerDay * days, c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
+            float above = 1f - (o.form.stats?.buriedShare ?? 0f);   // an eater above the ground can't reach the rest
+            float kg = Mathf.Min(mass * above * _sim.settings.livingBitePerDay * days, c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, o.form, kg);
             killedKgEaten += kg;
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
-            o.health -= kg / mass;   // Phase 20: health in proportion to the share lost (it was twice that; with true attacks a rooted body no longer scares eaters off)
+            o.health -= kg / mass / HealthScale(o);
             if (o.decisionTimer > -1f) o.decisionTimer = -1f;
             Remember(o, c.form, MemoryPerHurt);   // bitten: it remembers the biter's line (2026-12-07)
             if (o.health <= 0f && !o.dead)
@@ -782,15 +786,16 @@ namespace Evolution.Creatures
             if (c.eatTimer >= _sim.settings.creatureForageDays && !o.dead) FinishMeal(c, null);
         }
 
-        /// <summary>Uses its best attack on the body it reached: a fight to the end (a body that can't fight back just takes it).</summary>
-        void Strike(Creature c)
+        /// <summary>
+        /// Close enough to the body it decided to attack: the encounter is played out (<see cref="Encounter"/>: blows at each one's
+        /// attack speed, reach, running away). Afterwards it thinks again, and may attack again.
+        /// </summary>
+        void Strike(Creature c, float days)
         {
             var s = _sim.settings;
-            if (c.aim.body != null)
-            {
-                if (s.creatureAttacks) Fight(c, c.aim.body);
-            }
+            var t = c.aim.body;
             huntsEnded++;
+            if (t != null && !t.dead && s.creatureAttacks) { Encounter(c, t); return; }
             c.aim = default;
             c.state = CreatureState.Idle;
             c.decisionTimer = 0f;

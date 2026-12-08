@@ -50,6 +50,17 @@ namespace Evolution.EditorTools
                 if (!Evolution.World.BiomeLibrary.Exists(biome)) { Debug.LogError($"[LongRun] VERDICT {tag}: FAIL no biome called {biome}"); return r; }
                 settings.biome = biome;
             }
+            // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
+            if (Arg("-set") is string sets)
+                foreach (var kv in sets.Split(','))
+                {
+                    var p = kv.Split('='); var fi = typeof(SimSettings).GetField(p[0].Trim());
+                    if (fi == null || p.Length != 2) { sb.AppendLine($"  unknown setting {kv}"); continue; }
+                    if (fi.FieldType == typeof(float)) fi.SetValue(settings, float.Parse(p[1], CultureInfo.InvariantCulture));
+                    else if (fi.FieldType == typeof(int)) fi.SetValue(settings, int.Parse(p[1], CultureInfo.InvariantCulture));
+                    else if (fi.FieldType == typeof(bool)) fi.SetValue(settings, p[1] == "on" || p[1] == "true");
+                    sb.AppendLine($"  setting {p[0]} = {p[1]}");
+                }
             if (Arg("-colour") == "off") settings.skinColour = false;
             if (Arg("-temp") == "off") settings.temperatureEffects = false;
             if (Arg("-creatures") == "off") settings.creatureArrivalYear = 100000f;

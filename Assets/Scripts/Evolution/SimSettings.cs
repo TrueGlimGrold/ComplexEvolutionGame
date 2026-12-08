@@ -46,6 +46,10 @@ namespace Evolution.Sim
         [Range(-25f, 25f)] public float temperatureOffset = 0f;
         [Tooltip("Multiplies the water the ground gets (rain): below 1 a drier world, above 1 a wetter one.")]
         [Range(0.1f, 3f)] public float rainfallFactor = 1f;
+        [Tooltip("The most of a living body's mass one eater can take in a day (step 190): a body survives being grazed and heals between meals.")]
+        [Range(0.005f, 0.5f)] public float livingBitePerDay = 0.1f;
+        [Tooltip("Extra health from being rooted: a body's health against grazing and blows is multiplied by 1 + this times the share of it in the ground (designer, 2026-12-08: rooted bodies naturally get much more health; tuned for balance).")]
+        [Range(0f, 500f)] public float rootedHealthScale = 20f;
         [Tooltip("Multiplies the sunlight everywhere (cloudier or clearer skies).")]
         [Range(0.3f, 2f)] public float sunlightFactor = 1f;
 

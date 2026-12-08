@@ -21,6 +21,8 @@ namespace Evolution.Body
         public float lifespanDays, regen;
 
         // ---- Energy sources (step 138) ----
+        /// <summary>0..1: share of the body's volume that is in the ground. An eater above the ground can't bite it (Phase 20).</summary>
+        public float buriedShare;
         /// <summary>m² × light absorption of every outer surface above the ground that absorbs sunlight (not inside a gut).</summary>
         public float lightCapture;
         /// <summary>m² × water absorption of every outer surface below the ground with tissue that takes things in (intake: roots).</summary>
@@ -140,7 +142,7 @@ namespace Evolution.Body
         {
             int nt = g.tissues.Count, ns = g.sections.Count;
             var st = new BodyStats { volume = new float[nt], area = new float[nt], jointBend = new float[ns], jointTorque = new float[ns], bendLimitedBy = new string[ns] };
-            float gripSum = 0f, slickSum = 0f, outerArea = 0f, waterVolumeMass = 0f, totalVolume = 0f;
+            float gripSum = 0f, slickSum = 0f, outerArea = 0f, waterVolumeMass = 0f, totalVolume = 0f, buriedVolume = 0f;
             st.lowest = float.MaxValue; st.height = 0f;
             var crown = new List<(Vector2 c, float r, float w)>();
             _bestTake = 0f; _bestSee = 0f;
@@ -162,6 +164,7 @@ namespace Evolution.Body
                     st.volume[l.tissue] += v;
                     st.area[l.tissue] += a;
                     totalVolume += v;
+                    buriedVolume += v * buried;
                     waterVolumeMass += v * t.EffectiveDensity;
                     bool outer = k == s.layers.Count - 1;
                     // The surface that touches the world: the outer layer, or a porous layer the air gets into (leaves).
@@ -238,6 +241,7 @@ namespace Evolution.Body
             st.grip = outerArea > 0f ? gripSum / outerArea : 0f;
             st.slickness = outerArea > 0f ? slickSum / outerArea : 0f;
             st.densityInWater = totalVolume > 0f ? waterVolumeMass / totalVolume : 0f;
+            st.buriedShare = totalVolume > 0f ? Mathf.Clamp01(buriedVolume / totalVolume) : 0f;
 
             Joints(g, st);
             Heat(g, st);

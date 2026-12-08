@@ -351,6 +351,32 @@ namespace Evolution.Creatures
     /// </summary>
     public static class Combat
     {
+        /// <summary>
+        /// One blow (designer, 2026-12-08): the attacker lands one hit of its best attack, as its ability card measured it (damage per
+        /// hit at its measured impact speed and type; a wounded attacker hits weaker), and the struck body's hard points hit back.
+        /// How often blows come (the attack's hits per second), who is in reach and who runs is the encounter's business
+        /// (<see cref="CreaturePopulation.Encounter"/>). Returns what happened.
+        /// </summary>
+        public static string Blow(Combatant att, Combatant def, System.Random rng)
+        {
+            var atk = att.Attack;
+            if (atk == null || att.Dead || def.Dead) return null;
+            var fx = Wounds.Of(att.form.body, att.form.damage, att.damage);
+            float dmg = atk.damagePerHit * att.strength * (atk.source == AttackSource.Intake ? fx.bite : 0.4f + 0.6f * fx.speed);
+            string what = Hit(def, dmg, atk.type, rng);
+            att.hitsLanded++;
+            if (!att.Dead && !def.Dead)
+            {
+                float spikes = PointRetaliation(def.form) * def.strength;
+                if (spikes > 0f) what += $"; its points hit back ({spikes:0.0} J): " + Hit(att, spikes, DamageType.Piercing, rng);
+            }
+            return $"{att.name} {atk.name} ({atk.type.ToString().ToLower()}, {dmg:0.0} J): {what}";
+        }
+
+        /// <summary>
+        /// Two bodies striking each other until one dies (or the time runs out). Not how bodies meet in the world (there each one
+        /// attacks for as long as it decides to: <see cref="CreaturePopulation.Encounter"/>); used to measure how long a body takes to bring another down.
+        /// </summary>
         public static FightResult Resolve(Combatant a, Combatant b, System.Random rng, float maxSeconds = 30f, bool log = false)
         {
             var res = new FightResult { a = a, b = b };

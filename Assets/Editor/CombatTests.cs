@@ -180,13 +180,54 @@ namespace Evolution.EditorTools
                 }
                 int carcasses = sim.carcasses.Count, killedBefore = pop.killed;
                 // Phase 19: the founders are small (8 kg) and hit softly, so one starts badly wounded or the fight outlasts its time limit.
-                c2.wounds = c2.form.damage.parts.Select(p => p.hp * 0.9f).ToArray();
+                c2.wounds = c2.form.damage.parts.Select(p => p.hp * 0.6f).ToArray(); c2.pos = c1.pos + new Vector2(0.3f, 0f);
                 c2.fx = Wounds.Of(c2.form.body, c2.form.damage, c2.wounds);
-                var fight = pop.Fight(c1, c2, true);
+                // Designer, 2026-12-08: no fight to the death; each attacks for as long as its brain decides to. Here both are made to keep attacking.
+                int rounds = 0, h1 = 0, h2 = 0;
+                var flog = new System.Collections.Generic.List<string>(); for (; rounds < 400 && !c1.dead && !c2.dead; rounds++) { var er = pop.Encounter(c1, c2, flog, (me, them) => CreaturePopulation.EncounterMove.Attack); h1 += er.hitsA; h2 += er.hitsB; }
                 Check(c1.dead != c2.dead && (c1.dead ? c1 : c2).deathCause.StartsWith("Killed"),
-                      $"a fight to the death: {fight.Winner?.name} won after {fight.seconds:0.0} s, {fight.a.hitsLanded}+{fight.b.hitsLanded} hits; the loser died of '{(c1.dead ? c1 : c2).deathCause}'");
+                      $"two bodies that keep attacking each other: one dies of its wounds after {rounds} encounters, {h1}+{h2} blows; it died of '{(c1.dead ? c1 : c2).deathCause}' [{string.Join(" | ", flog.Take(4))}]");
                 sim.Advance(0.1f);
                 Check(pop.killed == killedBefore + 1 && sim.carcasses.Count > carcasses, "the dead fighter is counted as killed and leaves a carcass");
+            }
+
+            // ---- Encounters (designer, 2026-12-08): no fight to the death; blows at each one's attack speed, reach, running away ----
+            if (pop.founder.attacks?.Best != null && pop.rootedFounder != null)
+            {
+                var land = System.Array.FindIndex(sim.world.blocked, x => !x);
+                var spot = sim.world.CellCenter(land);
+                Attack Copy(Attack a) => (Attack)typeof(object).GetMethod("MemberwiseClone", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(a, null);
+                CreaturePopulation.EncounterMove Fights(Creature me, Creature them) => CreaturePopulation.EncounterMove.Attack;
+                // A fast striker gets more blows in than a slow one: the slow one's attack is the same, a third as often.
+                var fast = pop.Introduce(pop.founder, spot, 1f);
+                var slowForm = pop.founder.CloneDNA();
+                var slow = pop.Introduce(slowForm, spot + new Vector2(0.05f, 0f), 1f);
+                var sp = new AttackProfile(); var sb3 = Copy(pop.founder.attacks.Best); sb3.hitsPerSecond /= 3f; sp.attacks.Add(sb3); slow.form.attacks = sp;
+                fast.form.attacks = pop.founder.attacks;
+                var e1 = pop.Encounter(fast, slow, null, Fights);
+                Check(e1.hitsB > 0 ? e1.hitsA >= 2 * e1.hitsB : e1.hitsA > 0,
+                      $"in an encounter each strikes at its own attack speed: the fast one landed {e1.hitsA} blows to the slow one's {e1.hitsB} in {e1.seconds:0.0} s");
+                // Out of reach: the attacker closes in first.
+                var x1 = pop.Introduce(pop.founder, spot + new Vector2(0f, 6f), 1f);
+                var x2 = pop.Introduce(pop.founder, spot + new Vector2(0f, 10f), 1f);
+                var elog = new System.Collections.Generic.List<string>();
+                var e2 = pop.Encounter(x1, x2, elog, (me, them) => me == x1 ? CreaturePopulation.EncounterMove.Attack : CreaturePopulation.EncounterMove.CarryOn);
+                float firstBlow = elog.Count > 0 && float.TryParse(elog[0].Split(' ')[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float fb) ? fb : -1f;
+                Check(e2.hitsA > 0 && firstBlow > 0.5f && e2.hitsB == 0, $"a body out of reach closes in before it can strike (first blow after {firstBlow:0.0} s; the other, carrying on, struck back {e2.hitsB} times)");
+                // Running away: a body that runs gets away (out of reach), alive.
+                var y1 = pop.Introduce(pop.founder, spot + new Vector2(0f, -6f), 1f);
+                var y2 = pop.Introduce(pop.founder, spot + new Vector2(0f, -6.3f), 1f);
+                float gap0 = Mathf.Max(0f, (y2.pos - y1.pos).magnitude - 0.5f * (CreaturePopulation.Length(y1) + CreaturePopulation.Length(y2)));
+                var e3 = pop.Encounter(y1, y2, null, (me, them) => me == y1 ? CreaturePopulation.EncounterMove.Attack : CreaturePopulation.EncounterMove.Flee);
+                Check(e3.bFled && e3.gap > gap0 + 0.05f, $"a body that runs away moves off at its own speed ({gap0:0.0} -> {e3.gap:0.0} m apart in {e3.seconds:0.0} s, {e3.hitsA} blows taken{(y2.dead ? "; as slow as its attacker, it was caught" : "")})");
+                // A body that can't move stays where it is when it would run.
+                var tree = pop.Introduce(pop.rootedFounder, spot + new Vector2(3f, 0f), 1f);
+                var z1 = pop.Introduce(pop.founder, spot + new Vector2(3f, 0.6f), 1f);
+                var at = tree.pos;
+                var e4 = pop.Encounter(z1, tree, null, (me, them) => me == z1 ? CreaturePopulation.EncounterMove.Attack : CreaturePopulation.EncounterMove.Flee);
+                Check(tree.pos == at && (tree.dead || e4.hitsA > 0), $"a body that can't move stays put when it would run ({e4.hitsA} blows taken{(tree.dead ? ", and died" : "")})");
+                foreach (var c in new[] { fast, slow, x1, x2, y1, y2, tree, z1 }) c.dead = true;
+                pop.RemoveDead();
             }
 
             // Random plans: valid damage profiles.

@@ -109,7 +109,7 @@ namespace Evolution.EditorTools
             var kinB = pop.Introduce(Child(lineB), spot + new Vector2(1f, 3.5f), 2f);
             Check(!pop.Related(lineA, lineB) && pop.Related(lineA, kinA.form), "two separate lines, each with a relative close by");
             int formed = pop.memoriesFormed;
-            for (int k = 0; k < 40 && !a.dead && !b.dead; k++) pop.Fight(a, b);   // fight on until one dies (wounds add up)
+            for (int k = 0; k < 400 && !a.dead && !b.dead; k++) pop.Encounter(a, b, null, (me, them) => CreaturePopulation.EncounterMove.Attack);   // both made to keep attacking until one dies (wounds add up)
             var winner = a.dead ? b : a; var loser = a.dead ? a : b;
             var loserKin = loser == a ? kinA : kinB;
             Check(loser.dead && !winner.dead && pop.Remembered(winner, loser.form) > 0f,
