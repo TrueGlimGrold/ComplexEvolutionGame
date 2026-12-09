@@ -1,5 +1,7 @@
 # Visuals (Phase 12)
 
+> **Phase 21 note (2026-12-07):** **rain** falls (grey streaks around the camera) where and when it is raining, and the sun and sky darken; dry days are clear. The ground shows the colour its properties give: no grass is painted on it (green comes only from the bodies that are there). Snow, salt and hill shading stay.
+
 > **Phase 20 note (2026-12-07): colour from properties.** One rule colours ground cells and tissues alike, so the same properties always look the same: **hardness** sets how dark (harder = darker); **nutrient density** tints green; **water content** tints blue (for ground: the water it holds, pore space × how well it keeps it; water and ice are all water); **density** tints red. Each tint lifts its own channel from grey, then the brightest channel is scaled to the brightness hardness gives. Nothing is coloured by hand. Only a body's **outer** tissue has a colour that can evolve (hue and shade); a body blends in when that colour matches the ground.
 
 The world looks like a landscape instead of a data map. It changes with the seasons and with day and night, and creatures wear evolved colours and move with their trial clips.

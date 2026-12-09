@@ -1,5 +1,7 @@
 # World Editor (designer tool)
 
+> **Phase 21 note (2026-12-07):** the starter biomes are biome files shipped with the game (Assets/Resources/StarterBiomes), the same files the World Editor saves and opens; there are no biome rules in code. A biome is ground, water, temperature, rain and sunlight.
+
 > **Phase 20 note (2026-12-07):** cell types have no colour picker. A cell's colour comes from its properties: harder is darker, more nutrients greener, more water bluer, denser redder (the legend is shown under the type's values).
 
 The World Editor is for the designer, not the player. It is its own scene, `Assets/Scenes/WorldEditorScene.unity`, and it is not part of the game's build.

@@ -1,5 +1,7 @@
 # The 3D world (Phase 17)
 
+> **Phase 21 note (2026-12-07):** shores have beaches, rocky shores and tide pools; reefs are gone (they named a kind of life).
+
 > **Phase 19 note (2026-12-07):** there are no trees any more. Every living thing is a body in one population, run by one engine; a body that stays put and lives on light and soil is just a body whose tissues do that. Where this page talks about trees, read "rooted bodies"; the tree engine, its genomes and its drawing are gone.
 
 Up to Phase 16 the world was one flat-shaded grid of 1 m cells, each with a single height. Phase 17 gives it vertical structure: chunks, surfaces that face any way, cliffs, caves, deep water, layered air, oxygen, and a way for bodies to find a route through all of it.
@@ -16,7 +18,7 @@ Test: **Run 3D World Test** (headless only, with `-executeMethod`; removed from 
   - its trees, carcasses and surface patches;
   - its cave volume and its share of the navigation graph.
 - **Saves (version 4)** write a record per chunk: its trees, carcasses and soil. `EvolutionSim.SaveChunk` / `LoadChunk` save or replace one chunk on its own. Versions 1 and 3 still load.
-- Generation is still one pass over the whole map. Endless streaming comes with the block scheduler (step 239, Phase 28).
+- Generation is still one pass over the whole map. Endless streaming comes with the block scheduler (the biome tiles, Phase 22).
 
 ## 165. Surfaces, not just ground
 
@@ -171,7 +173,7 @@ Oxygen is the **11th nutrient** (`Nutrient.Oxygen` = 17; 12 still means the old 
 - Caves are meshed with surface nets (smooth but blobby). Creatures in caves are drawn on the cave floor, under the ground mesh.
 - The navigation graph has no air layer: flying is costed on any link instead.
 - Water oxygen is one value per column at mid-depth; there are no dead zones from decay yet.
-- The cave film is the only food that grows inside a cave. It is a simple field, ahead of the micro-life fields (step 241).
+- The cave film is the only food that grows inside a cave. It is a simple field, ahead of the micro-life fields (step 253).
 
 ## Fixed along the way
 

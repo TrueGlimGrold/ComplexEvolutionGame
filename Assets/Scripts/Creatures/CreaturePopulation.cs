@@ -1067,12 +1067,20 @@ namespace Evolution.Creatures
             cold = heat = 0f;
             int cell = w.CellOf(c.pos);
             float air = InCave(c) ? w.TemperatureAt(Pos3(c), _sim.Day) : cell >= 0 ? w.Temperature(cell, _sim.Day) : s.flatWorldTemperature;   // a cave keeps its year-round mean
+            // Phase 21 (step 197): a swimming body is in the water: steady through the day, and drifting to 4 C the deeper it swims.
+            bool inWater = !InCave(c) && cell >= 0 && w.openWater[cell] && c.moveMode == MoveMode.Swimming;
+            if (inWater)
+            {
+                var card = f.ability;
+                float depth = card != null && card.swimSubmerged > card.swimSurface ? 0.5f * w.WaterDepth(cell) : 0f;
+                air = w.WaterTemperature(cell, depth, _sim.Day);
+            }
             float warmth = f.Warmth(s);
             float body = air + warmth;
             // The day swings around its mean (hotter by day, colder by night; a cave keeps its steady air). The cost grows
             // faster than the gap, so the day is costed at four points of its cycle: the hottest, the coldest and twice the mean.
             // That is the same however long the step is.
-            float swing = InCave(c) ? 0f : s.dailyTemperatureSwing;
+            float swing = InCave(c) || inWater ? 0f : s.dailyTemperatureSwing;
             float coldCost = 0f, heatCost = 0f;
             foreach (float phase in DayPhases)
             {

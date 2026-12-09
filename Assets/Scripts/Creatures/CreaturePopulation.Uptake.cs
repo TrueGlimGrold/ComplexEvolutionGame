@@ -75,6 +75,27 @@ namespace Evolution.Creatures
         int[] _entries = new int[0];
         float[] _claim = new float[0];
         float[] _absorb = new float[0], _gotLight = new float[0], _aArea = new float[0];
+        /// <summary>Phase 21 (step 199): heights (m) of the shade layers kept per cell.</summary>
+        public static readonly float[] ShadeLayers = { 0f, 0.5f, 2f, 8f };
+        // Per cell and layer: the share of the open sunlight that gets down to that height (1 where nothing stands above it).
+        float[] _shade = new float[0];
+
+        /// <summary>
+        /// Share of the open sunlight (0..1) that reaches a height in a cell: the light minus what every body taller than that
+        /// height, whose spread covers the cell, blocks with its light-catching tissue. Kept as a few height layers per cell
+        /// (<see cref="ShadeLayers"/>), updated each day as bodies grow and die.
+        /// </summary>
+        public float ShadeAt(int cell, float height)
+        {
+            int L = ShadeLayers.Length;
+            if (cell < 0 || _shade.Length < (cell + 1) * L) return 1f;
+            int k = 0;
+            while (k + 1 < L && ShadeLayers[k + 1] <= height) k++;
+            return _shade[cell * L + k];
+        }
+
+        /// <summary>Sunlight at a height in a cell right now (0 at night): the cell's light times what the bodies above let through.</summary>
+        public float LightAt(int cell, float height) => cell < 0 ? 0f : _sim.world.LightNow(cell, _sim.Day) * ShadeAt(cell, height);
 
         /// <summary>Light and soil for the day, before any body acts (so the order of the list never decides who gets it).</summary>
         void TakeIn(float days)
@@ -87,7 +108,7 @@ namespace Evolution.Creatures
                 if (c.form.lightCapture > 0f && !InCave(c)) _catchers.Add(c); else { c.lightGained = 0f; c.lightShare = 0f; }
                 if (c.form.rooted && c.form.soilUptake > 0f) _rooted.Add(c);
             }
-            if (_catchers.Count > 0) Light(days);
+            if (_catchers.Count > 0) Light(days); else if (_shade.Length > 0) System.Array.Fill(_shade, 1f);
             if (_rooted.Count > 0) SoilUptake(days);
             SimProfiler.Stop(SimProfiler.Section.Metabolism, t0);
         }
@@ -100,6 +121,9 @@ namespace Evolution.Creatures
             var w = _sim.world;
             int n = w.CellCount;
             if (_cellCount.Length != n) { _cellStart = new int[n]; _cellCount = new int[n]; _cellFill = new int[n]; _claim = new float[n]; }
+            int L = ShadeLayers.Length;
+            if (_shade.Length != n * L) _shade = new float[n * L];
+            System.Array.Fill(_shade, 1f);
             System.Array.Clear(_cellCount, 0, n);
             int m = _catchers.Count;
             if (_absorb.Length < m) { _absorb = new float[m * 2]; _gotLight = new float[m * 2]; _aArea = new float[m * 2]; }
@@ -142,13 +166,20 @@ namespace Evolution.Creatures
                     _entries[j + 1] = key;
                 }
                 float light = w.DailyLight(cell, day);
+                float through = 1f;
+                int layer = L - 1;
                 for (int a = s; a < s + cnt; a++)
                 {
                     int b = _entries[a];
+                    // Shade layers: every layer above this body's height gets the light that was left before it.
+                    float hb = HeightNow(_catchers[b]);
+                    while (layer >= 0 && ShadeLayers[layer] >= hb) { _shade[cell * L + layer] = through; layer--; }
+                    through *= 1f - _absorb[b];
                     _gotLight[b] += light * _absorb[b] * area;
                     _aArea[b] += _absorb[b] * area;
                     light *= 1f - _absorb[b];
                 }
+                while (layer >= 0) { _shade[cell * L + layer] = through; layer--; }   // below every body here
             }
             var st = _sim.settings;
             for (int b = 0; b < m; b++)

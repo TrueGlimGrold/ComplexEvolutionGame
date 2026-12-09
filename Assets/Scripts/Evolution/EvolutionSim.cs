@@ -78,10 +78,16 @@ namespace Evolution.Sim
         readonly List<int> _spotCells = new List<int>();
 
         /// <summary>
-        /// How warm a cell is for a body, 0..1: 1 when its yearly mean is at least the bodies' cold limit (step 190: so most of
-        /// the year costs nothing to keep warm), falling to 0 eight degrees below it.
+        /// How livable a cell's temperature is for a body all year, 0..1: 1 when its winter mean is at least the
+        /// bodies' cold limit and its summer mean is under their heat limit, falling to 0 over eight degrees past either (Phase 21: a
+        /// cell with a mild yearly mean can still have winters that kill founders; life starts where it can best live).
         /// </summary>
-        float WarmEnough(int c) => settings.temperatureEffects ? Mathf.Clamp01((world.temperature[c] - (settings.creatureColdLimit - 8f)) / 8f) : 1f;
+        float WarmEnough(int c)
+        {
+            if (!settings.temperatureEffects) return 1f;
+            float winter = world.temperature[c] - settings.seasonTemperatureSwing, summer = world.temperature[c] + settings.seasonTemperatureSwing;
+            return Mathf.Clamp01((winter - (settings.creatureColdLimit - 8f)) / 8f) * Mathf.Clamp01((settings.creatureHeatLimit + 8f - summer) / 8f);
+        }
 
         /// <summary>How good one cell is for a founder: warm enough (<see cref="WarmEnough"/>) times soil enough (<see cref="SoilEnough"/>).</summary>
         public float FounderCellScore(int c) => Land(c) ? WarmEnough(c) * SoilEnough(c) : 0f;
@@ -140,6 +146,7 @@ namespace Evolution.Sim
             long tc = SimProfiler.Start();
             creatures?.Update(days);
             SimProfiler.Stop(SimProfiler.Section.CreatureUpdate, tc);
+            world.StepRain(Day);   // Phase 21: rain per day
             _tickClock += days;
             if (_tickClock >= settings.dt)
             {

@@ -241,7 +241,7 @@ namespace Evolution.Sim
         }
 
         /// <summary>Light reaching a cell over a day (1 = flat ground at the equinox): slope times season.</summary>
-        public float DailyLight(int cell, float day) => (_s.slopeLight ? lightFactor[cell] : 1f) * SeasonLight(day);
+        public float DailyLight(int cell, float day) => (_s.slopeLight ? lightFactor[cell] : 1f) * SeasonLight(day) * CloudLight(cell, day);
 
         /// <summary>Light on a cell right now, at this time of day (0 at night). Averages to <see cref="DailyLight"/> over a day.</summary>
         public float LightNow(int cell, float day)
@@ -251,7 +251,7 @@ namespace Evolution.Sim
             if (_equinoxDaily < 0f) _equinoxDaily = DailySun(0f);
             float k = 48f / Mathf.Max(1e-3f, _equinoxDaily);   // turns instant light into "fraction of an equinox day's mean"
             Vector3 n = _s.slopeLight ? _normal[cell] : Vector3.up;
-            return Mathf.Max(0f, Vector3.Dot(n, sun)) * k;
+            return Mathf.Max(0f, Vector3.Dot(n, sun)) * k * CloudLight(cell, day);
         }
 
         /// <summary>Mean air temperature of the cell on this day (yearly mean plus the season).</summary>
@@ -299,11 +299,8 @@ namespace Evolution.Sim
         /// <summary>Rescales the ground water to the current <see cref="RainFactor"/> (cheap when nothing changed).</summary>
         public void ApplyRain()
         {
-            float f = RainFactor;
-            if (f == _appliedRain) return;
-            if (_baseWater == null) _baseWater = (float[])water.Clone();
-            for (int i = 0; i < water.Length; i++) water[i] = _baseWater[i] * f;
-            _appliedRain = f;
+            if (RainFactor == _appliedRain) return;
+            RefreshWater();   // Phase 21: times how wet each cell is now (Rain.cs)
         }
 
         /// <summary>Air temperature right now (adds the day/night swing, warmest mid-afternoon).</summary>

@@ -50,6 +50,13 @@ namespace Evolution.EditorTools
                 if (!Evolution.World.BiomeLibrary.Exists(biome)) { Debug.LogError($"[LongRun] VERDICT {tag}: FAIL no biome called {biome}"); return r; }
                 settings.biome = biome;
             }
+            // Phase 21 (step 202): -painted runs a painted world of all the starter biomes.
+            if (Arg("-painted") != null || Environment.GetCommandLineArgs().Contains("-painted"))
+            {
+                Evolution.World.BiomeLibrary.List();
+                settings.regions = PaintedWorld();
+                sb.AppendLine("  painted world: " + string.Join(", ", settings.regions.biomes));
+            }
             // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
             if (Arg("-set") is string sets)
                 foreach (var kv in sets.Split(','))
@@ -170,6 +177,17 @@ namespace Evolution.EditorTools
                           (r.crashed ? " crashed" : "") + (r.forestDied ? " light-catchers-died" : "") + (r.cascade ? " extinction-cascade" : "") +
                           (r.memoryGrew ? " memory-grew" : "") + (r.slowedDown ? " slowed-down" : "") + (r.saveFailed ? " save-failed" : ""));
             if (r.Passed) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
+            return r;
+        }
+
+        /// <summary>A painted world of four starter biomes, one per quarter (step 202).</summary>
+        public static Evolution.World.RegionMap PaintedWorld()
+        {
+            // All seven starter biomes on a 3 x 3 map (designer, 2026-12-09: harsh biomes may be beyond the founders; life starts where
+            // it can live and has to evolve to spread into the rest).
+            var r = new Evolution.World.RegionMap(3, "Temperate Coast");
+            r.Paint(1, 0, "Arid Basin"); r.Paint(2, 0, "Barren Waste"); r.Paint(0, 1, "Frozen Highlands"); r.Paint(1, 1, "Tropical Delta");
+            r.Paint(2, 1, "Phosphate Plateau"); r.Paint(0, 2, "Volcanic Island"); r.Paint(2, 2, "Frozen Highlands");
             return r;
         }
 

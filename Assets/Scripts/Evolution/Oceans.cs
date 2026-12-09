@@ -11,13 +11,13 @@ namespace Evolution.Sim
     public enum WaterFloor : byte { None, Sand, Mud, Rock }
 
     /// <summary>What kind of shore a cell is, if any.</summary>
-    public enum ShoreKind : byte { None, Beach, RockyShore, TidePool, Reef }
+    public enum ShoreKind : byte { None, Beach, RockyShore, TidePool }
 
     /// <summary>
     /// Water as a body with depth (roadmap steps 168 and 169): the sea, lakes and rivers. Each water column has a depth; light
     /// fades with it (bright shallows, a dim twilight zone, a dark deep), the temperature drifts with depth towards a steady
     /// 4 °C, salt comes from the water's sodium, and slow currents carry drifting bodies and nutrients. The sea has tides; its
-    /// shores have beaches, rocky shores, tide pools and reefs.
+    /// shores have beaches, rocky shores and tide pools.
     /// </summary>
     public partial class SimWorld
     {
@@ -273,10 +273,6 @@ namespace Evolution.Sim
                     }
                     if (hollow) _shore[c] = ShoreKind.TidePool;
                 }
-                // Reefs: warm, clear, shallow sea over a hard bottom, away from muddy river mouths.
-                if (sea && map.waterDepth[c] > 0.3f && map.waterDepth[c] < LightDepth && temperature[c] > 20f && FloorOf(c) != WaterFloor.Mud
-                    && map.flow[c] < 3f)
-                    _shore[c] = ShoreKind.Reef;
             }
         }
     }

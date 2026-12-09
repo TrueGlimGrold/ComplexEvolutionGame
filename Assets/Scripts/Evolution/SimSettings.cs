@@ -50,6 +50,8 @@ namespace Evolution.Sim
         [Range(0.005f, 0.5f)] public float livingBitePerDay = 0.1f;
         [Tooltip("Extra health from being rooted: a body's health against grazing and blows is multiplied by 1 + this times the share of it in the ground (designer, 2026-12-08: rooted bodies naturally get much more health; tuned for balance).")]
         [Range(0f, 500f)] public float rootedHealthScale = 20f;
+        [Tooltip("How much the rain moves with the seasons: 0.3 = 30% more in midwinter and 30% less in midsummer (the yearly total stays the same).")]
+        [Range(0f, 1f)] public float rainSeasonSwing = 0.3f;
         [Tooltip("Multiplies the sunlight everywhere (cloudier or clearer skies).")]
         [Range(0.3f, 2f)] public float sunlightFactor = 1f;
 

@@ -69,6 +69,48 @@ namespace Evolution.EditorTools
                   $"body heat: big insulated {big.Warmth(s):0.0} C > default {normal.Warmth(s):0.0} C > small thin-skinned {small.Warmth(s):0.0} C above the air");
             Check(big.skin.energyUpkeepPerKg > normal.skin.energyUpkeepPerKg, "insulating skin costs upkeep");
 
+            // ---- Phase 21 (steps 197-201): temperature, rain and sunlight are the only weather values ----
+            {
+                // 197: deep water keeps a steady temperature through the year.
+                int deep = -1; float deepest = 0f;
+                for (int c = 0; c < w.CellCount; c++) if (w.WaterDepth(c) > deepest) { deepest = w.WaterDepth(c); deep = c; }
+                if (deep >= 0 && deepest > 5f)
+                {
+                    float top = Mathf.Abs(w.WaterTemperature(deep, 0f, 180f) - w.WaterTemperature(deep, 0f, 0f));
+                    float low = Mathf.Abs(w.WaterTemperature(deep, deepest, 180f) - w.WaterTemperature(deep, deepest, 0f));
+                    Check(low < top, $"deep water changes less through the year than the surface ({low:0.0} vs {top:0.0} C at {deepest:0} m)");
+                }
+                // 198: rain per day.
+                var landCells = Enumerable.Range(0, w.CellCount).Where(c => !w.blocked[c] && !w.openWater[c]).ToList();
+                int wettest = landCells.OrderByDescending(w.YearlyRain).First(), driest = landCells.OrderBy(w.YearlyRain).First();
+                int RainyDays(int c) { int n = 0; for (int d = 0; d < 360; d++) if (w.Raining(c, 3600f + d)) n++; return n; }
+                int rw = RainyDays(wettest), rd = RainyDays(driest);
+                Check(rw > 0 && rw < 360 && rw >= rd, $"it rains on some days and not others, more often where the year is wetter ({rw} rainy days at {w.YearlyRain(wettest):0} mm/year, {rd} at {w.YearlyRain(driest):0})");
+                float total = 0f; for (int d = 0; d < 3600; d++) total += w.RainToday(wettest, d);
+                Check(Mathf.Abs(total / 10f / w.YearlyRain(wettest) - 1f) < 0.25f, $"the days add up to the yearly rainfall ({total / 10f:0} mm a year vs {w.YearlyRain(wettest):0})");
+                float wMin = 9f, wMax = 0f, wSum = 0f; int days = 0;
+                float day0 = Mathf.Floor(sim.Day);
+                for (int d = 1; d <= 720; d++) { w.StepRain(day0 + d); float x = w.SoilWetness(wettest); wMin = Mathf.Min(wMin, x); wMax = Mathf.Max(wMax, x); wSum += x; days++; }
+                Check(wMax > 1.15f && wMin < 0.85f && Mathf.Abs(wSum / days - 1f) < 0.3f, $"rain fills the soil and it drains between rains, around its usual water (wetness {wMin:0.00} .. {wMax:0.00}, mean {wSum / days:0.00})");
+                // 199: rainy days are darker; tall bodies shade the ground under them.
+                int rainyDay = Enumerable.Range(0, 360).First(d => w.Raining(wettest, d)), dryDay = Enumerable.Range(0, 360).First(d => !w.Raining(wettest, d));
+                Check(w.CloudLight(wettest, rainyDay) < w.CloudLight(wettest, dryDay), "less sunlight gets through on a rainy day");
+                var catcher = sim.creatures.creatures.FirstOrDefault(c => !c.dead && c.form.lightCapture > 0f);
+                if (catcher != null)
+                {
+                    int cc = w.CellOf(catcher.pos);
+                    Check(sim.creatures.ShadeAt(cc, 0f) < 1f && sim.creatures.ShadeAt(cc, 0f) <= sim.creatures.ShadeAt(cc, 50f),
+                           $"a body that catches light shades the ground under it (light reaching the ground {sim.creatures.ShadeAt(cc, 0f):0.00} of open sun)");
+                }
+                // 200: no weather events.
+                bool events = typeof(SimWorld).Assembly.GetTypes().Any(t => t.Name.Contains("Storm") || t.Name.Contains("Drought") || t.Name.Contains("Blizzard"))
+                              || typeof(SimSettings).GetFields().Any(f => f.Name.ToLower().Contains("storm") || f.Name.ToLower().Contains("drought"));
+                Check(!events, "there are no weather events (no storms, droughts or blizzards): dry and hot spells come from rain and temperature");
+                // 201: starter biomes are files made in the World Editor; no biome rules name a kind of life.
+                var starters = Evolution.World.BiomeLibrary.Presets();
+                Check(starters.Count >= 5 && starters[0].name == Evolution.World.BiomeLibrary.StarterFirst, $"the starter biomes are shipped biome files ({string.Join(", ", starters.Select(b => b.name))})");
+            }
+
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
             if (failures == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
         }

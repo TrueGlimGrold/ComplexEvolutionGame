@@ -277,8 +277,8 @@ namespace Evolution.EditorTools
                 float tLow = Enumerable.Range(0, 100).Select(i => i * 0.01f).OrderBy(ow.Tide).First();
                 Check(tidal > 0 && ow.Submerged(tidal, tHigh) && !ow.Submerged(tidal, tLow), "a shore cell between the tides is under the sea at high tide and dry at low tide");
                 var shores = Enumerable.Range(0, ow.CellCount).GroupBy(ow.Shore).ToDictionary(g => g.Key, g => g.Count());
-                Check(shores.ContainsKey(ShoreKind.Beach) && shores.ContainsKey(ShoreKind.Reef),
-                      $"shores have beaches, rocky shores, tide pools and reefs ({string.Join(", ", shores.Where(kv => kv.Key != ShoreKind.None).Select(kv => $"{kv.Key} {kv.Value}"))})");
+                Check(shores.ContainsKey(ShoreKind.Beach) && !System.Enum.GetNames(typeof(ShoreKind)).Contains("Reef"),
+                      $"shores have beaches, rocky shores and tide pools, and nothing named after a kind of life ({string.Join(", ", shores.Where(kv => kv.Key != ShoreKind.None).Select(kv => $"{kv.Key} {kv.Value}"))})");
             }
 
             // ---- 169: lakes and rivers have depth ----

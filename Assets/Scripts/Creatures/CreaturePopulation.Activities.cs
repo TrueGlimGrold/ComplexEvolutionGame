@@ -395,7 +395,7 @@ namespace Evolution.Creatures
             x[CreatureBrain.Distance] = Far(c, (p - c.pos).magnitude);
             Surroundings(c, p, x);
             int cell = _sim.world.CellOf(p);
-            x[CreatureBrain.Light] = cell >= 0 ? Mathf.Clamp01(_sim.world.LightNow(cell, _sim.Day) * 0.5f) : 0f;
+            x[CreatureBrain.Light] = cell >= 0 ? Mathf.Clamp01(LightAt(cell, HeightNow(c)) * 0.5f) : 0f;   // Phase 21: at its own height, under whatever shades it
             x[CreatureBrain.Shelter] = Shelter(p);
             if (t.underground)
             {

@@ -48,7 +48,7 @@ namespace Evolution.Sim
 
         void ClearLook()
         {
-            _groundViews?.Clear(); _groundViews = null;
+            _groundViews?.Clear(); _groundViews = null; _rain?.Dispose(); _rain = null;
         }
 
         /// <summary>Recolours the ground now (e.g. after a god tool changed the rain).</summary>
@@ -106,7 +106,24 @@ namespace Evolution.Sim
             float daysPerSecond = paused ? 0f : yearsPerSecond * EvolutionSim.DaysPerYear;
             UpdateSun(daysPerSecond);
             var cam = Camera.main;
+            UpdateRain(cam);
             UpdateCaveLight(cam);
+        }
+
+        RainView _rain;
+        float _rainLook;   // 0..1, eases in and out so the sky doesn't flicker when the camera crosses a patch edge
+
+        /// <summary>Phase 21 (step 198): rain falls where and when it is raining, and the sky darkens; dry days are clear.</summary>
+        void UpdateRain(Camera cam)
+        {
+            if (cam == null || Sim?.world == null) return;
+            var p = new Vector2(cam.transform.position.x, cam.transform.position.z);
+            int cell = Sim.world.CellOf(p);
+            bool raining = cell >= 0 && Sim.world.Raining(cell, Sim.Day) && !Sim.world.InCave(cam.transform.position);
+            _rainLook = Mathf.MoveTowards(_rainLook, raining ? 1f : 0f, Time.unscaledDeltaTime * 0.8f);
+            if (!raining && _rainLook <= 0f) return;
+            _rain ??= new RainView();
+            _rain.Draw(Sim.world, p, Sim.Day, Time.unscaledTime);
         }
 
         void UpdateSun(float daysPerSecond)
@@ -127,7 +144,7 @@ namespace Evolution.Sim
             if (up > 0.02f)
             {
                 sun.transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
-                sun.intensity = _sunIntensity * Daylight;
+                sun.intensity = _sunIntensity * Daylight * Mathf.Lerp(1f, 0.45f, _rainLook);
             }
             else sun.intensity = 0f;   // night
             if (!dayNightLighting) { RestoreAmbient(); if (_moon != null) _moon.enabled = false; return; }
@@ -166,6 +183,9 @@ namespace Evolution.Sim
             Color equator = Color.Lerp(new Color(0.03f, 0.04f, 0.08f), new Color(0.46f, 0.46f, 0.43f), d);
             Color ground = Color.Lerp(new Color(0.02f, 0.02f, 0.03f), new Color(0.26f, 0.23f, 0.19f), d);
             equator = Color.Lerp(equator, new Color(0.75f, 0.45f, 0.30f), dusk * 0.5f);
+            // Rain: a grey, darker sky.
+            sky = Color.Lerp(sky, new Color(0.32f, 0.34f, 0.37f) * Mathf.Max(0.2f, d), _rainLook * 0.8f);
+            equator = Color.Lerp(equator, new Color(0.28f, 0.29f, 0.30f) * Mathf.Max(0.2f, d), _rainLook * 0.8f);
             RenderSettings.ambientSkyColor = sky;
             RenderSettings.ambientEquatorColor = equator;
             RenderSettings.ambientGroundColor = ground;
