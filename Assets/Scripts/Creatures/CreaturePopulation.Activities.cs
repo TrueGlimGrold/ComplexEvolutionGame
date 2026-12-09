@@ -425,7 +425,7 @@ namespace Evolution.Creatures
             bool kin = Related(o.form, c.form);
             x[CreatureBrain.SameSpecies] = SpeciesOf(o.form) == SpeciesOf(c.form) ? 1f : 0f;
             x[CreatureBrain.Kin] = kin ? 1f : 0f;
-            x[CreatureBrain.Food] = BodyFood(c, o.form, o.form.body.mass * o.growth * (1f - (o.form.stats?.buriedShare ?? 0f)), o.form.skin.hardness);   // only what is above the ground can be eaten
+            x[CreatureBrain.Food] = BodyFood(c, o.form, o.form.body.mass * Mathf.Max(0f, o.growth - (o.form.stats?.buriedShare ?? 0f)), o.form.skin.hardness);   // only what is above the ground can be eaten
             // Danger: its chance of beating me (own kind doesn't count, unless it is coming for me).
             bool comingForMe = o.aim.body == c && (o.activity == CreatureActivity.Attack || o.activity == CreatureActivity.Eat);
             float theirOdds = Odds(o, c);
@@ -757,26 +757,30 @@ namespace Evolution.Creatures
         }
 
         /// <summary>
-        /// Bites a living creature: the bite takes flesh (food) and costs the victim health in proportion to the share of its body
-        /// eaten, divided by its <see cref="HealthScale"/> (designer, 2026-12-08: rooted bodies naturally have much more health). Only
-        /// what is above the ground can be reached, and at most <see cref="SimSettings.livingBitePerDay"/> of that per eater per day.
-        /// The victim gets to react (it may strike back while it is being eaten). If it dies, what is left is a carcass.
+        /// Bites a living creature: the bite takes part of its body (food), and the body is that much smaller; it grows it back from
+        /// its own income (a grazed body that took nothing would feed its eaters whatever it caught). Only what is above the ground can
+        /// be reached, and at most <see cref="SimSettings.livingBitePerDay"/> of it per eater per day. The victim gets to react (it may
+        /// strike back while it is being eaten). A body with nothing in the ground eaten below <see cref="MinGrazedSize"/> of its full
+        /// size dies.
         /// </summary>
+
+        public const float MinGrazedSize = 0.1f;
 
         void BiteBody(Creature c, float days, float vigor)
         {
             var o = c.aim.body;
             float mass = Mathf.Max(1e-3f, o.form.body.mass * o.growth);
-            float above = 1f - (o.form.stats?.buriedShare ?? 0f);   // an eater above the ground can't reach the rest
-            float kg = Mathf.Min(mass * above * _sim.settings.livingBitePerDay * days, c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
+            float buried = o.form.stats?.buriedShare ?? 0f;
+            float reachable = Mathf.Max(0f, o.growth - buried) * o.form.body.mass;   // an eater above the ground can't reach the rest
+            float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, o.form, kg);
             killedKgEaten += kg;
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
-            o.health -= kg / mass / HealthScale(o);
+            o.growth = Mathf.Max(buried, o.growth - kg / Mathf.Max(1e-3f, o.form.body.mass));
             if (o.decisionTimer > -1f) o.decisionTimer = -1f;
             Remember(o, c.form, MemoryPerHurt);   // bitten: it remembers the biter's line (2026-12-07)
-            if (o.health <= 0f && !o.dead)
+            if (buried <= 0f && o.growth < MinGrazedSize && !o.dead)
             {
                 o.health = 0f; o.dead = true; o.deathCause = "Killed (eaten)"; o.killedBy = c;
                 WitnessKill(o, c);

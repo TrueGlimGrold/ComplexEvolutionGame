@@ -355,6 +355,12 @@ namespace Evolution.Body.Trials
         public bool broken, frozen;
         /// <summary>Stops this body (its stage is over): it no longer costs physics time.</summary>
         public void Freeze() { if (frozen) return; frozen = true; for (int p = 0; p < parts.Length; p++) { parts[p].isKinematic = true; _kin[p] = true; } }
+        /// <summary>Frees this body's friction materials (the physics engine holds only so many).</summary>
+        public void ReleaseMaterials()
+        {
+            if (_slideMat != null) UnityEngine.Object.DestroyImmediate(_slideMat);
+            if (_gripMat != null) foreach (var m in _gripMat) if (m != null) UnityEngine.Object.DestroyImmediate(m);
+        }
         public string note;
         public float work, time;
         public Vector3 startCom;

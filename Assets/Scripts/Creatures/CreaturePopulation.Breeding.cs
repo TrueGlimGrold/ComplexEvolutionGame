@@ -16,10 +16,14 @@ namespace Evolution.Creatures
         /// <summary>Days a form takes to grow from birth to full size.</summary>
         public float MaturityDays(CreatureForm f) => Mathf.Max(1f, f.body.lifespanDays * _sim.settings.maturityFraction);
 
+        /// <summary>Grown up: it has reached full size, or is old enough to have (a grazed adult is smaller until it grows back, but
+        /// it is still grown up and can still reproduce).</summary>
+        public bool Grown(Creature c) => c.growth >= 0.999f || c.age >= MaturityDays(c.form);
+
         public CreatureStage Stage(Creature c)
         {
-            if (c.growth < 0.5f) return CreatureStage.Baby;
-            if (c.growth < 0.999f) return CreatureStage.Juvenile;
+            if (!Grown(c) && c.growth < 0.5f) return CreatureStage.Baby;
+            if (!Grown(c)) return CreatureStage.Juvenile;
             return c.age >= c.form.body.lifespanDays * _sim.settings.elderFraction ? CreatureStage.Elder : CreatureStage.Adult;
         }
 
@@ -82,12 +86,13 @@ namespace Evolution.Creatures
         {
             if (c.growth >= 1f) return;
             float birth = Mathf.Min(c.form.plan.birthSize, 1f);
-            float target = Mathf.Min(1f, birth + (1f - birth) * c.age / MaturityDays(c.form));
+            float target = Grown(c) ? 1f : Mathf.Min(1f, birth + (1f - birth) * c.age / MaturityDays(c.form));
             float want = target - c.growth;
             if (want <= 0f) return;
             float cost = Mathf.Max(1e-3f, c.form.body.cost);
-            // Only from energy above a safety reserve (half its current body's cost), so growing never starves it.
-            float spare = c.energy - 0.5f * c.growth * cost;
+            // Only from energy above a safety reserve (half its current body's cost), so growing never starves it. A grown body that was
+            // grazed regrows only from what it has beyond what reproducing needs, so being eaten doesn't stop it reproducing.
+            float spare = c.energy - (Grown(c) ? BreedingNeed(c, 1f) : 0.5f * c.growth * cost);
             if (spare <= 0f) return;
             float g = Mathf.Min(want, spare * 0.5f / cost);
             if (g <= 0f) return;
@@ -110,11 +115,15 @@ namespace Evolution.Creatures
         /// nutrient), stores at least partly full, and room in the world. This is the brain's "ready to reproduce" input; the
         /// Reproduce activity is masked out until it is true.
         /// </summary>
+        /// <summary>Energy it must have to reproduce: its offspring's cost plus half the body it has now in reserve (more if it is
+        /// short of some nutrient).</summary>
+        float BreedingNeed(Creature c, float diet) => c.form.body.cost * (0.5f * Mathf.Min(1f, c.growth) + LitterCost(c.form, 1)) * (1f + 0.5f * (1f - diet));
+
         public bool ReadyToBreed(Creature c, float diet)
         {
             var s = _sim.settings;
-            if (c.growth < 0.999f || (s.birthWaitingList <= 0 && creatures.Count >= s.maxCreatures)) return false;
-            float need = c.form.body.cost * (0.5f + LitterCost(c.form, 1)) * (1f + 0.5f * (1f - diet));
+            if (!Grown(c) || (s.birthWaitingList <= 0 && creatures.Count >= s.maxCreatures)) return false;
+            float need = BreedingNeed(c, diet);
             return c.energy >= need && (!s.creatureNutrition || StoresAtLeast(c, s.breedingStoreFraction));
         }
 

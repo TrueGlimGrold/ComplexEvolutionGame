@@ -244,7 +244,7 @@ namespace Evolution.Body.Trials
             {
                 long td = System.Diagnostics.Stopwatch.GetTimestamp();
                 int k = _retired.Dequeue();
-                if (_laneRoots[k] != null) { UnityEngine.Object.DestroyImmediate(_laneRoots[k]); _laneRoots[k] = null; }
+                if (_laneRoots[k] != null) { UnityEngine.Object.DestroyImmediate(_laneRoots[k]); _laneRoots[k] = null; lanes[k].ReleaseMaterials(); }
                 DisposeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - td;
             }
             foreach (var l in lanes) l.PreStep(Dt);
@@ -271,6 +271,8 @@ namespace Evolution.Body.Trials
         {
             long td = System.Diagnostics.Stopwatch.GetTimestamp();
             if (_root != null) UnityEngine.Object.DestroyImmediate(_root);
+            foreach (var l in lanes) l.ReleaseMaterials();
+            if (_ground != null) UnityEngine.Object.DestroyImmediate(_ground);
             DisposeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - td;
             TrialPhysicsPool.Give(_physics);
         }
