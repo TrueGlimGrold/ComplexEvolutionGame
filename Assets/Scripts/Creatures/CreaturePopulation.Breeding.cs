@@ -190,7 +190,7 @@ namespace Evolution.Creatures
                 if (day - waiting[i].day > s.birthWaitDays) { waiting.RemoveAt(i); birthsLost++; }
             while (waiting.Count > 0 && creatures.Count < s.maxCreatures)
             {
-                int k = _rng.Next(waiting.Count);
+                int k = PickWaiting();   // step 213a: a birth unlike the bodies around its spot gets in first
                 var b = waiting[k];
                 waiting[k] = waiting[waiting.Count - 1]; waiting.RemoveAt(waiting.Count - 1);
                 var w = _sim.world;

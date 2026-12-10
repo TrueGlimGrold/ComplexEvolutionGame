@@ -642,16 +642,16 @@ Abilities come only from tissues, combined with behaviour, as the body and the b
 
 These are the only three weather values.
 
-197. [ ] **Temperature** per cell, through the day and the year. It comes from the biome, plus altitude and depth. Caves and deep water stay steady.
-198. [ ] **Rain per day.** Each cell gets an amount of rain each day. It comes from its biome's yearly rainfall and season, falling on some days and not on others.
+197. [x] **Temperature** per cell, through the day and the year. It comes from the biome, plus altitude and depth. Caves and deep water stay steady.
+198. [x] **Rain per day.** Each cell gets an amount of rain each day. It comes from its biome's yearly rainfall and season, falling on some days and not on others.
    - Rain fills the water in the soil (the soil water of step 176), and the soil drains at a rate set by its material. Rivers and lakes fill from the rain.
    - **Rain animation:** rain falls where and when it is raining, and the sky darkens. Dry days are clear.
-199. [ ] **Sunlight per cell and height.** Light comes from the sun's angle (time of day, season, latitude) and is weaker on rainy days.
+199. [x] **Sunlight per cell and height.** Light comes from the sun's angle (time of day, season, latitude) and is weaker on rainy days.
    - Every body casts shade with its light-blocking tissue, at its height. The light at any height in a cell is the sunlight minus what everything above it in that cell blocks, so a tall body shades the short ones under it.
    - It is kept as a few height layers per cell, updated as bodies grow and die.
-200. [ ] **No weather events.** There are no storms, blizzards or droughts as events. Dry and hot spells come from the rain and temperature values alone.
-201. [ ] **Biomes come from the World Editor.** A biome is ground, water, temperature, rain and sunlight. Ship a small set of starter biomes made in the World Editor; painted worlds (D3) mix them. Remove the built-in biome rules that name kinds of life (rainforest, kelp forest, reef).
-202. [ ] **Per-biome runs.** A painted world of all the starter biomes keeps life going for 300 years from the small founders, which start where they can best live. Each starter biome is also run on its own, but a harsh one may be beyond the founders: life is meant to evolve its way into it *(designer, 2026-12-09: biomes are there to be different; never soften one so the founders survive it)*. This extends `LongRunTests`.
+200. [x] **No weather events.** There are no storms, blizzards or droughts as events. Dry and hot spells come from the rain and temperature values alone.
+201. [x] **Biomes come from the World Editor.** A biome is ground, water, temperature, rain and sunlight. Ship a small set of starter biomes made in the World Editor; painted worlds (D3) mix them. Remove the built-in biome rules that name kinds of life (rainforest, kelp forest, reef).
+202. [x] **Per-biome runs.** A painted world of all the starter biomes keeps life going through the phase check (150 years, within the hour; it was 300 years before the test rule) from the small founders, which start where they can best live. Each starter biome is also run on its own, but a harsh one may be beyond the founders: life is meant to evolve its way into it *(designer, 2026-12-09: biomes are there to be different; never soften one so the founders survive it)*. This extends `LongRunTests`.
 
 **Phase 21 notes (2026-12-08).**
 - **197:** temperature already came from the biome (latitude edges), altitude, the season and the day; caves keep their yearly mean; water drifts to a steady 4 °C with depth. New: a swimming body feels the water's temperature (deeper if it swims under the surface), with no day/night swing.
@@ -660,6 +660,10 @@ These are the only three weather values.
 - **200:** there were no weather events left to remove (wind and storms went in Phase 18); a test checks none come back.
 - **201:** the starter biomes are biome files in Assets/Resources/StarterBiomes, the World Editor's own format (`BiomeLibrary.Presets` reads them; the code that built them is gone). Reefs (`ShoreKind.Reef`) are gone. The ground view no longer paints grass (it named a kind of life and overrode the colour rule); green comes only from the bodies there. The built-in default landscape (biome "") is unchanged.
 - **202:** `LongRunTests -biome <name>` and `-painted` (all seven starter biomes on a 3 × 3 map). Alone, six of the seven starter biomes kept life going for 300 years (seed 1); Frozen Highlands killed the founders in the first winter, which is allowed (its warmest edge is 14 °C).
+- **Test rule (designer, 2026-12-09): no test runs over an hour.** `LongRunTests -check quick` is 60 years within 15 minutes, the usual check; `-check phase` is 150 years within 60 minutes, run before a push. A run that reaches its limit stops and fails as *timed-out*. At most four runs at once. The 300-year runs are gone from the routine (with seven at once they took 2½ hours each).
+- **Brought forward to make the tests fit:** brains think on events (step 207d): deciding fell from 78 to 9 ms a day, and a 60-year run that timed out at year 30 now takes 6 minutes. Being different pays (step 213a): still bodies filling every place left young movers no room (painted seed 3 and default seed 4 lost them); with it, movers keep going on every seed.
+- **Encounters made cheaper (same rules):** a blow no longer writes its description unless a log is reading it, and in an encounter a body thinks again when its wounds have cost it a tenth of its health or every 10 seconds, not after every blow. Strikes went from 12 to 1.5 ms a day; outcomes stayed the same.
+- **Results (2026-12-09):** quick checks (60 years) on the default world and the painted world of all seven biomes, seeds 1–4: all eight pass, movers alive throughout on every one. Phase checks (150 years), default and painted, seeds 1–2: all four pass in 20–31 minutes, movers never died out (50 to 247 bodies that eat on average), and each 150-year world saves and loads. Each starter biome alone (quick check, seed 1): Arid Basin, Barren Waste, Tropical Delta and Volcanic Island pass; Frozen Highlands kills the founders in year 4 (allowed, it is meant to be harsh); in Phosphate Plateau and Temperate Coast alone the still bodies last but the movers die out again and again (a weakness to watch: they keep going in the painted world). Test suites: all pass except the three that have never given a verdict (Gait, CreatureNutrition, Perf); a mutation that could change a joint to the kind it already was (changing nothing) now always picks another kind.
 
 ## Phase 22 — Biome tiles
 
@@ -670,7 +674,14 @@ These are the only three weather values.
 205. [ ] **Lineages.** A biome that covers many squares of the world has 2–4 tiles, each evolving on its own; the world's squares of that biome are shared out between them, and a body moves between them only rarely. Far-apart deserts can then become different species.
 206. [ ] **Immigrants and visitors.** Each day any tile may receive bodies from the tiles of the other biomes, at a quarter of the share they make up there, so life keeps trying harsh biomes. A body may also visit another biome's tile for a few days and come back (one that eats in one biome and breeds in another).
 207. [ ] **The whole world on screen.** Each painted square of the world shows the bodies of its biome's tile: turned, mirrored and shuffled from square to square so the repeats don't show, and placed on matching ground (a land body on land, a swimmer in water). A body the player places or edits splits that square off as its own lineage.
-208. [ ] **Tiles test.** The same seeds run on tiles and on the whole world give close numbers of species, the same most complex body and close populations over time; the 4-seed balance run and the painted world of all biomes pass on tiles; and a 300-year run is measured to be faster.
+207a. [ ] **Lazy trials.** *(Designer, 2026-12-09.)* A new form is not followed until one of its bodies has had young: until then it uses its parent's ability card, scaled to its changes, and runs no trials of its own. Most new forms die within weeks, so most trials are never run.
+207b. [ ] **Slower bodies tick less.** How often a body is updated depends on how fast it moves: the slower it is, the less often it ticks (catching up in one go), and a body that can't move ticks least of all. There is no separate rule for rooted bodies; a body that doesn't move is just the slowest kind.
+207c. [ ] **Lifespan grows with mass.** A body's lifespan rises in proportion to its mass.
+207d. [x] **Brains think on events.** *(Done in Phase 21, so the tests fit the hour: `eventBrains`; a body thinks again when its energy drops by a fifth, its health by a tenth, its warmth changes, it gets thirsty, it becomes ready to breed or not, or its plan ends, and at least every 10 days.)* A body decides again only when something changes for it (hungry, thirsty, hurt, cold, something new in view, its plan done), not on a timer. Bodies the player is watching keep thinking on a timer, so they look alive on screen.
+207e. [ ] **Crowds sleep as counts.** Many bodies of the same stable form are kept as a count with their birth and death rates, not one by one. They become single bodies again when something interacts with them, a new form appears among them, or the player looks at them.
+207f. [ ] **Tiles in parallel.** Each tile runs its day on its own processor core.
+207g. [ ] **Fast-forward stable tiles.** A tile that has been steady for years skips ahead, rolling only for new forms and arrivals.
+208. [ ] **Tiles test.** The same seeds run on tiles and on the whole world give close numbers of species, the same most complex body and close populations over time; the 4-seed balance run and the painted world of all biomes pass on tiles; and a 300-year run is measured to be faster, with each of steps 207a–207g turned on and off to see what it saves.
 
 ## Phase 23 — Evolving biomes
 
@@ -678,24 +689,27 @@ These are the only three weather values.
 
 209. [ ] **Eight biomes.** Each starts as a paradise for life. Six harden, each in all of its own conditions:
    - **Heat:** hotter, rockier (bare rock, thinner soil).
-   - **Cold:** colder, darker, longer winter nights.
-   - **Barren:** fewer nutrients, less rain.
+   - **Cold:** colder, darker, longer winter nights, windier.
+   - **Barren:** fewer nutrients, less rain, windier.
    - **Depths:** deeper water, more flooding, more rain.
-   - **Crags:** steeper, more caves, fewer nutrients, colder.
-   - **Salt:** more sodium, fewer of every other nutrient, less rain, hotter (salt feeds only sensing tissue, so it is a starvation biome; no new rule).
+   - **Crags:** steeper, more caves, fewer nutrients, colder, windier.
+   - **Salt:** more sodium, fewer of every other nutrient, less rain, hotter, windier (salt feeds only sensing tissue, so it is a starvation biome; no new rule).
    - Two never change: **Paradise (water)**, with sea, lakes and rivers, and **Paradise (dry)**, with no open water.
    The World Editor's starter biomes (Phase 21) stay for worlds the designer paints.
 210. [ ] **Harder when life is steady.** When a hardening biome's population has stayed steady for 20 years, one of its conditions gets 10% harsher and its level goes up by one ("Heat 12").
 211. [ ] **No caps.** No condition has a limit and levels never stop. A rising value (heat, salt, depth, steepness) climbs by a step each level; a value that falls toward zero (light, rain, nutrients) loses a share of what is left each level, so it never quite reaches zero.
 212. [ ] **Every level is kept.** Each level is saved as the biome's seed and the bodies living on it, and can be opened again: to look at what lived at Cold 40, or to start a world from it.
 213. [ ] **The world of biomes.** A world is painted from the eight biomes, each square at its biome's current level. Life starts in the two Paradises and spreads into the others as immigrants and visitors (Phase 22).
-214. [ ] **Evolving biomes test.** Over a long run the hardening biomes go up in level and the Paradises never change; a saved level opens with the same ground and bodies; a biome many levels past any value it started near still runs (no limits, no broken numbers).
+213a. [x] **Being different pays.** *(Done in Phase 21: `differencePays`. Upkeep × (0.5 + 0.05 × the bodies like it within 4 m, a half-alike one counting half), at most × 3; likeness from size, sections, height, and whether it moves, catches light and eats. The upkeep alone changed little, because the 300 places, not energy, were what held still bodies back: so when a place frees up, a waiting birth unlike the bodies around its spot gets it first (weighted 1 / crowding³). With both, all eight quick checks keep their movers.)* *(Designer, 2026-12-09.)* A body's upkeep rises with how similar it is to the bodies around it: a body among many like it pays more, and one unlike everything near it pays less (one small mover living among many tall still bodies gets a large boost). Similarity is measured from the body (its sections, tissues and size), with no named kinds.
+213b. [ ] **Dormancy.** A brain can choose to go dormant: it uses far less energy and does almost nothing until it wakes (for a night, a winter or a dry spell), and wakes on its own or when something happens to it.
+213c. [ ] **A ninth biome that changes itself (Shifting; name to be chosen).** *(Designer, 2026-12-09.)* Instead of hardening, it makes a random change to its own conditions (any of temperature, light, rain, water, ground, nutrients, wind, by any amount, with no caps). After the change has had its time, its life is compared: the new version **stays** if it is the most biologically unique, against each of the other eight biomes and against its own last version; otherwise it **dies**, going back to its last version, and tries another change. Unique means as many different forms living in it as possible, each as unlike the forms of the other biomes as possible (likeness measured from the bodies, as in step 213a). Every version that stays is saved like the other levels (seed plus bodies).
+214. [ ] **Evolving biomes test.** Over a long run the hardening biomes go up in level and the Paradises never change; a saved level opens with the same ground and bodies; a biome many levels past any value it started near still runs (no limits, no broken numbers). Being different (213a) raises the number of species and kinds of body on the same seeds.
 
 ## Phase 24 — Exact bodies only
 
 Everything step 186 needs. Today an exact body is turned into the old worm-shaped creature (`BodyConvert.ToCreature`) when it joins the world, and that copy still supplies its hit points, its size, its look, its gait animation and a second genome. Trials stay as they are: each new body design is measured once (walking, running, climbing, swimming, attacking, eating, senses), and the world uses those results and plays back the motion recorded in them; nothing here runs physics in the world.
 
-215. [ ] **Hit points from the sections.** A body takes blows on its own sections and their tissue layers (a hard cone, a soft stalk, a muscle limb each by its own tissue), not on the copy's segments. Wounds and their effects (slower, weaker, blind) follow the section hit.
+215. [ ] **Health from the body itself.** A body's health is one number, worked out from its own sections and their tissues (a hard cone, a soft stalk, a muscle limb each by its own tissue), not from the copy's segments, heart and brain. No part of a body is targeted: a blow takes from that one number *(designer, 2026-12-09)*. The tolerance trials (steps 228–229) replace the worked-out number with measured blunt and sharp tolerance, and being 50% of the way to dead brings the wounded card (steps 229b–229c).
 216. [ ] **Size from the graph.** Length, radius, reach, contact distance and size comparisons come from the body's measured sections (`BodyStats`), not from the copy.
 217. [ ] **Drawn from the graph.** A body is drawn from its sections (its mesh and rig built from the graph), and the motion recorded in its trials is played back on that rig.
 218. [ ] **One genome.** Only the body genome remains; `CreatureGenome` goes. New seed strings are body strings; old creature and tree strings are converted once when read.
@@ -724,6 +738,14 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
    Each hit scores both a blunt and a sharp damage number. The attack's type is whichever is higher.
 226. [ ] **Attacks are animations.** The best hit is saved as an attack clip with its **duration**, **reach**, **damage type** and **damage**. A body may keep a few clips, one per part that hits well. The simulation plays these clips and uses their numbers. Nothing else decides attack damage.
 227. [ ] **The bite trial.** The same suspended object, made of a tissue: the body drives its intake tissue against it, and what it removes per bite and per second is measured. This sets how fast it eats, in place of mouth types.
+227a. [ ] **The grip trial.** *(Designer, 2026-12-09.)* The body's gripping tissue holds onto a test object and is pulled, harder each time, until it lets go. Two numbers come out, once per design: its **anchor** (how hard it is to pull out of the ground, from gripping tissue in the ground) and its **hold** (how hard it can hold another body, from gripping tissue on parts that close around or press on it). In the game:
+   - a body pulled harder than its anchor comes out of the ground, and its buried part (and any store there, step 234a) can then be reached; otherwise an eater above the ground gets only what is above it;
+   - a body that is held can't get away in an encounter unless it pulls harder than the hold;
+   - climbing (step 233) stays on only while the hold beats the climber's own weight there.
+227b. [ ] **Wind.** *(Designer, 2026-12-09; brings back wind, removed in Phase 18, as one number per biome.)* Each biome has one wind strength: Cold, Barren, Crags and Salt start with strong wind that gets stronger as they harden (step 209), Heat and Depths have light wind, and the Paradises are calm. The first time a form meets a biome (arriving, visiting, or born there as a new form), its wind force is worked out once and remembered: its area facing the wind (its side above the ground, from its sections) times the biome's wind pressure, against its grip (step 227a). No physics runs in the world:
+   - a body that doesn't move whose wind force beats its anchor is knocked over and can't stay in that biome (its arrival or seedling fails there);
+   - a body whose wind force (with its weight on a slope) beats its hold can't climb in that biome;
+   - a moving body is slowed by the share of its strength the wind takes (the more surface and the less grip, the slower it goes there).
 228. [ ] **Blunt tolerance.** In the trial physics, drop heavy objects on the body, one after another (each with the same mass and drop height), until it is dead (step 229a). The number of drops is its blunt tolerance. A drop can crush a joint until it no longer works.
 229. [ ] **Sharp tolerance.** A sharp object stabs or slices into the body's tissues, a little deeper each time, until it is dead (step 229a). The number of hits is its sharp tolerance. A cut can go right through a section and sever it.
 229a. [ ] **Dead in the health trials: half the body cut off.** *(Designer, 2026-12-07.)* A body counts as dead when 50% or more of it (by mass) is no longer joined to its main part, either because joints were crushed until they stop working or because sections were cut off. The main part is the largest piece still joined together. This replaces "can no longer function".
@@ -742,6 +764,10 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 
    The climb trial gives the speed and cost at each angle. No kind of surface or body is off limits by type: only slickness, slope and weight decide.
 234. [ ] **Standing on others.** A body that climbs or lands on a lighter one, beyond the lighter one's crush mass, crushes it: it is damaged and may die. Paths through low life get trampled.
+234a. [ ] **Storage tissue.** *(Designer, 2026-12-09.)* A tissue with a storage trait holds the body's nutrient stores; how much of it the body has sets how much it can store (in place of the fixed reserve), and so how much of its nutrients are hidden there. An eater gets only the ordinary tissue of a body, unless it can get at the store:
+   - **High enough:** the store's height above the ground is within the eater's reach plus how high it can get (standing, or climbing the other body, step 233);
+   - **Through the cover:** the eater has done enough damage to the tissue around the store to break through it. The damage that takes is measured once per design, from the tissue covering the store, against the eater's attack damage (Phase 26).
+   Nothing is tracked about where a bite lands: these are two measured numbers per design, checked when a body eats. A store underground counts as out of reach for an eater above the ground, as the buried part of a body is now.
 235. [ ] **No flinging.** Find and fix why bodies sometimes fly off in one direction at an absurd speed. The rules:
    - in the trials, a try in which the body gains more energy of motion than its joint motors put in is thrown out, and the cause is logged;
    - joint forces are limited by the muscle area that drives them;

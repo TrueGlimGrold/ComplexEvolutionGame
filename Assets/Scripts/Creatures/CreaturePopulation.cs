@@ -88,6 +88,11 @@ namespace Evolution.Creatures
         public float lightGained, lightShare;
         public float shortageDays;      // how long the current shortage has lasted
         public float decisionTimer;
+        /// <summary>Step 213a: its upkeep factor from the bodies around it, and the day it was worked out (-1: not yet).</summary>
+        public float crowding = 1f, crowdingDay = -1f;
+        /// <summary>Step 207d: how it was when it last decided (energy, health, warmth, thirst inputs; ready to breed). -1: never.</summary>
+        public float thoughtEnergy = -1f, thoughtHealth, thoughtWarmth, thoughtThirst;
+        public bool thoughtReady;
         /// <summary>Body temperature, C (air plus its own body heat, plus any shivering).</summary>
         public float bodyTemperature = 20f;
         /// <summary>Eaten offspring on their way through its gut (only those that resist digestion).</summary>
@@ -713,7 +718,16 @@ namespace Evolution.Creatures
         {
             var r = new EncounterResult();
             if (a.dead || b.dead || a == b) return r;
+            bool gate = decide == null && _sim.settings.eventBrains;
             decide ??= EncounterChoice;
+            bool wasQuiet = Combat.quiet;
+            Combat.quiet = log == null;   // no blow-by-blow text unless someone reads it
+            try { return EncounterInner(a, b, log, decide, r, gate); }
+            finally { Combat.quiet = wasQuiet; }
+        }
+
+        EncounterResult EncounterInner(Creature a, Creature b, List<string> log, Func<Creature, Creature, EncounterMove> decide, EncounterResult r, bool gate)
+        {
             var ca = AsCombatant(a); var cb = AsCombatant(b);
             var atkA = ca.Attack; var atkB = cb.Attack;
             float reachA = atkA != null ? atkA.reach * LengthScale(a) : -1f, reachB = atkB != null ? atkB.reach * LengthScale(b) : -1f;
@@ -725,7 +739,17 @@ namespace Evolution.Creatures
             var mA = EncounterMove.Attack;
             var mB = decide(b, a);
             float nextA = 0f, nextB = 0f;   // when each may next strike (a body ready to strike strikes as soon as it is in reach)
+            // Step 207d in an encounter: a body thinks again when its own wounds have taken a tenth of its health since it last
+            // thought, or every 10 s (not after every blow). Tests that pass their own choice still choose at every move.
             float t = 0f;
+            float thinkA = 0f, thinkB = 0f, hpA = WoundHealth(a), hpB = WoundHealth(b);
+            bool Rethink(Creature c, ref float lastT, ref float lastHp)
+            {
+                if (!gate) return true;
+                float h = WoundHealth(c);
+                if (t - lastT < 10f && h > lastHp - 0.1f) return false;
+                lastT = t; lastHp = h; return true;
+            }
             while (t < EncounterSeconds && !ca.Dead && !cb.Dead)
             {
                 // Moving: an attacker out of reach closes in; a body running away moves off; one carrying on stays.
@@ -740,8 +764,8 @@ namespace Evolution.Creatures
                     string w = Combat.Blow(ca, cb, _rng); r.hitsA++;
                     if (log != null) log.Add($"{t:0.0} s: {w}");
                     nextA = t + iA;
-                    if (!ca.Dead && !cb.Dead) { AfterWounds(b); mB = decide(b, a); }
-                    if (!ca.Dead && !cb.Dead) mA = decide(a, b);
+                    if (!ca.Dead && !cb.Dead) { AfterWounds(b); if (Rethink(b, ref thinkB, ref hpB)) mB = decide(b, a); }
+                    if (!ca.Dead && !cb.Dead && Rethink(a, ref thinkA, ref hpA)) mA = decide(a, b);
                 }
                 if (ca.Dead || cb.Dead) break;
                 if (t >= nextB && mB == EncounterMove.Attack && atkB != null && gap <= reachB)
@@ -749,8 +773,8 @@ namespace Evolution.Creatures
                     string w = Combat.Blow(cb, ca, _rng); r.hitsB++;
                     if (log != null) log.Add($"{t:0.0} s: {w}");
                     nextB = t + iB;
-                    if (!ca.Dead && !cb.Dead) { AfterWounds(a); mA = decide(a, b); }
-                    if (!ca.Dead && !cb.Dead) mB = decide(b, a);
+                    if (!ca.Dead && !cb.Dead) { AfterWounds(a); if (Rethink(a, ref thinkA, ref hpA)) mA = decide(a, b); }
+                    if (!ca.Dead && !cb.Dead && Rethink(b, ref thinkB, ref hpB)) mB = decide(b, a);
                 }
                 bool someoneFled = mA == EncounterMove.Flee || mB == EncounterMove.Flee;
                 if (someoneFled && gap > escape) break;   // it got away

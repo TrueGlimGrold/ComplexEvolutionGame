@@ -404,7 +404,7 @@ namespace Evolution.Body
                     for (int i = 0; i < n; i++) if (g.sections[i].joint.IsJoint) joints.Add(i);
                     if (joints.Count == 0) return null;
                     var jt = g.sections[joints[rng.Next(joints.Count)]].joint;
-                    if (rng.Next(3) == 0) { jt.kind = (JointKind)(1 + rng.Next(3)); what = $"joint became {jt.kind}"; }
+                    if (rng.Next(3) == 0) { int k0 = Mathf.Clamp((int)jt.kind, 1, 3) - 1; jt.kind = (JointKind)(1 + (k0 + 1 + rng.Next(2)) % 3); what = $"joint became {jt.kind}"; }   // always another kind (it could pick the same one, a mutation that changed nothing)
                     else { jt.maxBend = Mathf.Clamp(jt.maxBend * Rand(0.8f, 1.25f), 5f, 170f); what = $"joint bends up to {jt.maxBend:0}°"; }
                     break;
                 }

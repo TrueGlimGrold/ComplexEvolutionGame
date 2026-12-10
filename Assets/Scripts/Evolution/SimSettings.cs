@@ -187,11 +187,26 @@ namespace Evolution.Sim
         [Tooltip("kg of nitrogen per hit point healed (new cells are built from it; 2026-12-07, was protein).")]
         [Range(0f, 0.01f)] public float healNitrogenPerHp = 0.00024f;
 
+        [Header("Being different pays (step 213a)")]
+        [Tooltip("A body's upkeep rises with how many bodies like it are near it, and falls when it is unlike everything around it.")]
+        public bool differencePays = true;
+        [Tooltip("How far around a body its neighbours count (m).")]
+        [Range(1f, 20f)] public float similarRadius = 4f;
+        [Tooltip("Upkeep factor of a body with nothing like it nearby.")]
+        [Range(0.1f, 1f)] public float upkeepAlone = 0.5f;
+        [Tooltip("Upkeep factor added by each body like it nearby (a half-alike body adds half).")]
+        [Range(0f, 1f)] public float upkeepPerSimilar = 0.05f;
+        [Range(1f, 10f)] public float upkeepCrowdedMax = 3f;
+        [Range(1f, 30f)] public float crowdingRecheckDays = 5f;
+
         [Header("Creature brains")]
         [Tooltip("Creatures choose what to do (wander, seek leaves, seek bark, drink) with an evolvable neural network.")]
         public bool creatureBrains = true;
         [Tooltip("Days between a creature's decisions.")]
         [Range(0.1f, 10f)] public float brainDecisionDays = 1f;
+        [Tooltip("Step 207d: a body decides again only when something changes for it (energy, health, warmth, thirst, ready to breed, its plan done), or after brainEventMaxDays. Bodies the player watches keep the timer.")]
+        public bool eventBrains = true;
+        [Range(1f, 60f)] public float brainEventMaxDays = 10f;
         [Tooltip("Energy per day for each neuron (hidden and output) of the brain.")]
         [Range(0f, 1f)] public float brainEnergyPerNeuron = 0.04f;
         [Tooltip("Energy per day for each connection of the brain.")]

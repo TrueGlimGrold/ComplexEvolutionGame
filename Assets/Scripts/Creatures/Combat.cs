@@ -357,6 +357,9 @@ namespace Evolution.Creatures
         /// How often blows come (the attack's hits per second), who is in reach and who runs is the encounter's business
         /// (<see cref="CreaturePopulation.Encounter"/>). Returns what happened.
         /// </summary>
+        /// <summary>No descriptions: the world's encounters log nothing, and building the text was most of a blow's cost.</summary>
+        [ThreadStatic] public static bool quiet;
+
         public static string Blow(Combatant att, Combatant def, System.Random rng)
         {
             var atk = att.Attack;
@@ -368,8 +371,9 @@ namespace Evolution.Creatures
             if (!att.Dead && !def.Dead)
             {
                 float spikes = PointRetaliation(def.form) * def.strength;
-                if (spikes > 0f) what += $"; its points hit back ({spikes:0.0} J): " + Hit(att, spikes, DamageType.Piercing, rng);
+                if (spikes > 0f) { string back = Hit(att, spikes, DamageType.Piercing, rng); if (!quiet) what += $"; its points hit back ({spikes:0.0} J): " + back; }
             }
+            if (quiet) return null;
             return $"{att.name} {atk.name} ({atk.type.ToString().ToLower()}, {dmg:0.0} J): {what}";
         }
 
@@ -448,8 +452,8 @@ namespace Evolution.Creatures
             bool wasOk = target.damage[part] < hp.hp;
             float d1 = Durability.Pass(damage, hp.layers, type) / Mathf.Max(0.05f, target.toughness);
             target.damage[part] += d1;
-            string what = d1 <= 0f ? $"stopped by the {hp.name}'s {(hp.layers.Length > 0 ? hp.layers[0].kind.ToString().ToLower() : "surface")}" : $"{hp.name} -{d1:0.0}";
-            if (wasOk && target.damage[part] >= hp.hp) { target.partsDisabled++; what += $" ({hp.name} disabled)"; }
+            string what = quiet ? null : d1 <= 0f ? $"stopped by the {hp.name}'s {(hp.layers.Length > 0 ? hp.layers[0].kind.ToString().ToLower() : "surface")}" : $"{hp.name} -{d1:0.0}";
+            if (wasOk && target.damage[part] >= hp.hp) { target.partsDisabled++; if (!quiet) what += $" ({hp.name} disabled)"; }
             // Deeper: organs inside this segment.
             if (hp.kind == HitPartKind.Segment && d1 > 0f)
                 for (int i = 0; i < p.parts.Length; i++)
@@ -460,11 +464,11 @@ namespace Evolution.Creatures
                     if (d2 <= 0f) continue;
                     bool ok = target.damage[i] < o.hp;
                     target.damage[i] += d2;
-                    what += $", {o.name} -{d2:0.0}";
-                    if (ok && target.damage[i] >= o.hp) { target.partsDisabled++; what += $" ({o.name} disabled)"; }
+                    if (!quiet) what += $", {o.name} -{d2:0.0}";
+                    if (ok && target.damage[i] >= o.hp) { target.partsDisabled++; if (!quiet) what += $" ({o.name} disabled)"; }
                 }
             target.deathCause = Wounds.Fatal(p, target.damage);
-            if (target.Dead) what += $" - {target.name} is killed ({target.deathCause})";
+            if (target.Dead && !quiet) what += $" - {target.name} is killed ({target.deathCause})";
             return what;
         }
     }

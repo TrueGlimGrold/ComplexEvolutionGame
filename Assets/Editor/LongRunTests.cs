@@ -23,21 +23,25 @@ namespace Evolution.EditorTools
 
         public static void Run()
         {
-            int years = int.TryParse(Arg("-years"), out int y) ? y : 1000;
+            // Test tiers (designer, 2026-12-09): no test runs over an hour. -check quick: 60 years within 15 minutes (the usual check);
+            // -check phase: 150 years within 60 minutes (before a push). A run that reaches its time limit stops and fails as timed-out.
+            string check = Arg("-check");
+            int years = int.TryParse(Arg("-years"), out int y) ? y : check == "phase" ? 150 : 60;
+            double minutes = double.TryParse(Arg("-minutes"), NumberStyles.Float, CultureInfo.InvariantCulture, out double m) ? m : check == "quick" ? 15 : 60;
             int seed = int.TryParse(Arg("-seed"), out int s) ? s : 1;
-            RunYears(years, seed, Arg("-biome"), Arg("-tag") ?? $"s{seed}");
+            RunYears(years, seed, Arg("-biome"), Arg("-tag") ?? $"s{seed}", Math.Min(60.0, minutes));
         }
 
         public class Result
         {
-            public bool crashed, forestDied, cascade, memoryGrew, slowedDown, saveFailed;
+            public bool crashed, forestDied, cascade, memoryGrew, slowedDown, saveFailed, timedOut;
             public int years, minTrees = int.MaxValue, maxTrees, dieOuts, yearsWithout, arrivalYear = -1;
             public float meanCreatures, meanTrees;
             public string error;
-            public bool Passed => !crashed && !forestDied && !cascade && !memoryGrew && !slowedDown && !saveFailed;
+            public bool Passed => !timedOut && !crashed && !forestDied && !cascade && !memoryGrew && !slowedDown && !saveFailed;
         }
 
-        public static Result RunYears(int years, int seed, string biome, string tag)
+        public static Result RunYears(int years, int seed, string biome, string tag, double minutes = 60.0)
         {
             var inv = CultureInfo.InvariantCulture;
             var r = new Result();
@@ -88,8 +92,10 @@ namespace Evolution.EditorTools
                 {
                     for (int k = 0; k < (int)EvolutionSim.DaysPerYear; k++) sim.Advance(1f);
                     r.years = year;
+                    if (sw.Elapsed.TotalMinutes > minutes) { r.timedOut = true; sb.AppendLine($"[LongRun] {tag}: TIMED OUT after {minutes:0} minutes in year {year} (the limit for this check)"); break; }
                     var pop = sim.creatures;
-                    int trees = pop.creatures.Count(c => c.form.lightCapture > 0f), cr = pop.creatures.Count(c => c.form.body.biteRate > 0f);   // "trees": bodies that catch light; "creatures": bodies that eat
+                    var bodies = pop.creatures;
+                    int trees = bodies.Count(c => c.form.lightCapture > 0f), cr = bodies.Count(c => c.form.body.biteRate > 0f);   // "trees": bodies that catch light; "creatures": bodies that eat
                     treeSum += trees; creatureSum += cr;
                     if (year > 20) { r.minTrees = Math.Min(r.minTrees, trees); r.maxTrees = Math.Max(r.maxTrees, trees); }
                     if (pop.arrived && r.arrivalYear < 0) r.arrivalYear = year;
@@ -107,6 +113,7 @@ namespace Evolution.EditorTools
                                       $"; deaths: {deaths}");
                         break;
                     }
+                    if (year % 10 == 0) Debug.Log($"[LongRun] {tag} progress y{year}: catch light {trees}, eat {cr}, {sw.Elapsed.TotalMinutes:0.0} min");   // shows in the log while it runs
                     if (year % 25 == 0)
                     {
                         double ms = block.Elapsed.TotalMilliseconds; block.Restart();
@@ -131,7 +138,7 @@ namespace Evolution.EditorTools
             r.meanCreatures = r.years > 0 ? creatureSum / (float)r.years : 0f;
             int afterArrival = r.arrivalYear >= 0 ? r.years - r.arrivalYear + 1 : 0;
             // A cascade: creatures absent for more than half the time since they arrived, or dying out again and again.
-            r.cascade = afterArrival > 50 && (r.yearsWithout > afterArrival / 2 || r.dieOuts > Math.Max(3, afterArrival / 150));
+            r.cascade = afterArrival > 20 && (r.yearsWithout > afterArrival / 2 || r.dieOuts > Math.Max(3, afterArrival / 150));
             // Memory: the managed heap at the end compared to after the first century (some growth is expected: the family
             // tree and graphs keep every form and year).
             if (memory.Count >= 6)
@@ -174,7 +181,7 @@ namespace Evolution.EditorTools
             sb.AppendLine($"[LongRun] {tag}: mean bodies catching light {r.meanTrees.ToString("0", inv)} (min {(r.minTrees == int.MaxValue ? 0 : r.minTrees)}, max {r.maxTrees} after year 20), mean bodies that eat {r.meanCreatures.ToString("0.0", inv)}, " +
                           $"movers arrived year {r.arrivalYear}, died out {r.dieOuts} times, absent {r.yearsWithout} of {afterArrival} years; {(sw.ElapsedMilliseconds / 60000.0).ToString("0.0", inv)} min");
             sb.AppendLine($"[LongRun] VERDICT {tag}: {(r.Passed ? "PASS" : "FAIL")}" +
-                          (r.crashed ? " crashed" : "") + (r.forestDied ? " light-catchers-died" : "") + (r.cascade ? " extinction-cascade" : "") +
+                          (r.timedOut ? " timed-out" : "") + (r.crashed ? " crashed" : "") + (r.forestDied ? " light-catchers-died" : "") + (r.cascade ? " extinction-cascade" : "") +
                           (r.memoryGrew ? " memory-grew" : "") + (r.slowedDown ? " slowed-down" : "") + (r.saveFailed ? " save-failed" : ""));
             if (r.Passed) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
             return r;

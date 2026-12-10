@@ -35,7 +35,7 @@ namespace Evolution.Creatures
             var body = c.form.body;
             c.age += days;
             // A young creature's smaller body costs less to keep (upkeep scales with its mass); resting costs least.
-            float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : 1f);
+            float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : 1f) * Crowding(c);   // step 213a: being different pays
             c.energy -= (upkeep + c.form.BrainEnergyPerDay(s)) * days * c.growth;
             if (c.growth < 1f) Grow(c);
             CheckAim(c);
@@ -56,6 +56,7 @@ namespace Evolution.Creatures
             bool eating = c.state == CreatureState.Acting && c.activity == CreatureActivity.Eat && !c.aim.water;
             bool parched = eating && Need(c, Nutrient.Water) > 0.6f;
             bool alarmed = c.decisionTimer < -0.5f;
+            if (!OnTimer(c) && c.thoughtEnergy >= 0f && c.decisionTimer > 0f && SomethingChanged(c, diet)) c.decisionTimer = 0f;   // step 207d
             if (c.state == CreatureState.Idle || alarmed || (c.decisionTimer <= 0f && (!eating || parched || ReadyToBreed(c, diet))))
                 Decide(c);
 
@@ -131,6 +132,27 @@ namespace Evolution.Creatures
             c.decisionTimer = 0f;
         }
 
+        /// <summary>Step 207d: the bodies the player is watching (null in play mode: all of them). They think on the timer, so they look alive.</summary>
+        public System.Predicate<Creature> watched;
+
+        /// <summary>Thinks on the timer (every brainDecisionDays) rather than on events.</summary>
+        bool OnTimer(Creature c) => !_sim.settings.eventBrains || (Application.isPlaying && (watched == null || watched(c)));
+
+        /// <summary>
+        /// Step 207d: something changed enough since it last decided to think again: it got hungrier, was hurt, got colder or
+        /// warmer, got thirsty, or became ready (or stopped being ready) to reproduce.
+        /// </summary>
+        bool SomethingChanged(Creature c, float diet)
+        {
+            var s = _sim.settings;
+            float e = Mathf.Clamp01(c.energy / Mathf.Max(1f, c.form.body.cost * 2f));
+            if (e < c.thoughtEnergy - 0.2f || c.health < c.thoughtHealth - 0.1f) return true;
+            float warmth = Mathf.Clamp((c.bodyTemperature - s.creatureColdLimit) / Mathf.Max(1f, s.creatureHeatLimit - s.creatureColdLimit), -1f, 2f);
+            if (Mathf.Abs(warmth - c.thoughtWarmth) > 0.15f) return true;
+            if (s.creatureNutrition && c.thoughtThirst <= 0.6f && Need(c, Nutrient.Water) > 0.6f) return true;
+            return ReadyToBreed(c, diet) != c.thoughtReady;
+        }
+
         public bool CanMove(Creature c) => c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) > 1e-4f;
         static bool CanEat(Creature c) => c.form.body.biteRate > 0f;
         static bool CanStrike(Creature c) => c.form.attacks?.Best != null;
@@ -158,11 +180,13 @@ namespace Evolution.Creatures
             float diet = s.creatureNutrition ? CreatureNutrition.DietFactor(c, s.dietComfortFill) : 1f;
             bool ready = ReadyToBreed(c, diet);
             FillSelf(c, x, ready);
+            c.thoughtEnergy = x[CreatureBrain.Energy]; c.thoughtHealth = c.health; c.thoughtWarmth = x[CreatureBrain.Warmth]; c.thoughtReady = ready;
+            c.thoughtThirst = s.creatureNutrition ? Need(c, Nutrient.Water) : 0f;
             for (int o = 0; o < c.brainOutputs.Length; o++) c.brainOutputs[o] = float.NegativeInfinity;
             _bestScore = float.NegativeInfinity;
             _bestAct = CreatureActivity.Rest;
             _bestAim = Target.Place(c.pos);
-            c.decisionTimer = s.brainDecisionDays;
+            c.decisionTimer = OnTimer(c) ? s.brainDecisionDays : s.brainEventMaxDays;
             bool move = CanMove(c), eat = CanEat(c), strike = CanStrike(c);
             const int A = 1 << (int)CreatureActivity.Approach, V = 1 << (int)CreatureActivity.Avoid, E = 1 << (int)CreatureActivity.Eat,
                       K = 1 << (int)CreatureActivity.Attack, P = 1 << (int)CreatureActivity.Reproduce, R = 1 << (int)CreatureActivity.Rest,
