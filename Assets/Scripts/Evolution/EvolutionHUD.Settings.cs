@@ -160,7 +160,7 @@ namespace Evolution.Sim
             "Each cell of the world has a rock and soil type with its own nutrients, a temperature, rainfall and slope. Seasons change the light and temperature; " +
             "winters can bring snow and freeze the ponds. Dead things return their nutrients to the soil.\n\n" +
             "<b>Biomes</b>\n" +
-            "The setup screen offers different biomes (deserts, frozen highlands, volcanic islands…) and climate sliders. Harsh worlds are hard for life: that is the point.",
+            "The setup screen offers the evolving biomes (two Paradises that never change, and biomes that harden as life fills them) and climate sliders. Harsh worlds are hard for life: that is the point.",
 
             "<b>Keys</b>\n" +
             "• Space: pause.  1-5: Watch, 1×, 10×, 100×, 1000×.  F: Max (fast-forward, nothing drawn).\n" +

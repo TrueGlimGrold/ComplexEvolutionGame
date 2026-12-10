@@ -85,7 +85,7 @@ namespace Evolution.EditorTools
             Check(lb != null && lb.settings.oceanFraction == 0.61f && lb.settings.maxVolcanoes == 17 && lb.settings.coldEdgeTemperature == -55f
                   && lb.description == "temporary", "a biome saves and loads with its values");
             Check(!BiomeLibrary.Exists(tb.name), "a biome can be deleted");
-            foreach (var preset in BiomeLibrary.Presets())
+            foreach (var preset in System.Linq.Enumerable.Select(EvolvingBiomes.All, BiomeLibrary.Starting))
             {
                 var w = WorldGenerator.Generate(preset.settings, 3);
                 sb.AppendLine($"  preset {preset.name}: " + Summarize(w).Split('\n')[1]);

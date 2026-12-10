@@ -14,7 +14,7 @@ namespace Evolution.EditorTools
     /// Long-run stability (roadmap step 128) and the climate balance pass (step 129). Runs one world for many years and
     /// checks that nothing crashes, the forest never dies, creatures don't collapse into repeated die-outs, memory and
     /// running time stay flat, and the 1,000-year world still saves and loads.
-    /// Command line: -executeMethod Evolution.EditorTools.LongRunTests.Run -years 1000 -seed 1 [-biome "Arid Basin"] [-tag name]
+    /// Command line: -executeMethod Evolution.EditorTools.LongRunTests.Run -years 1000 -seed 1 [-biome "Paradise (dry)"] [-tag name]
     /// Prints "[LongRun] VERDICT ..." lines at the end.
     /// </summary>
     public static class LongRunTests
@@ -292,16 +292,8 @@ namespace Evolution.EditorTools
             return r;
         }
 
-        /// <summary>A painted world of four starter biomes, one per quarter (step 202).</summary>
-        public static Evolution.World.RegionMap PaintedWorld()
-        {
-            // All seven starter biomes on a 3 x 3 map (designer, 2026-12-09: harsh biomes may be beyond the founders; life starts where
-            // it can live and has to evolve to spread into the rest).
-            var r = new Evolution.World.RegionMap(3, "Temperate Coast");
-            r.Paint(1, 0, "Arid Basin"); r.Paint(2, 0, "Barren Waste"); r.Paint(0, 1, "Frozen Highlands"); r.Paint(1, 1, "Tropical Delta");
-            r.Paint(2, 1, "Phosphate Plateau"); r.Paint(0, 2, "Volcanic Island"); r.Paint(2, 2, "Frozen Highlands");
-            return r;
-        }
+        /// <summary>The painted world of all the biomes (2026-12-10: the evolving biomes, the only ones there are).</summary>
+        public static Evolution.World.RegionMap PaintedWorld() => TiledWorld.BiomesWorld();
 
         static string Arg(string name)
         {

@@ -106,9 +106,9 @@ namespace Evolution.EditorTools
                 bool events = typeof(SimWorld).Assembly.GetTypes().Any(t => t.Name.Contains("Storm") || t.Name.Contains("Drought") || t.Name.Contains("Blizzard"))
                               || typeof(SimSettings).GetFields().Any(f => f.Name.ToLower().Contains("storm") || f.Name.ToLower().Contains("drought"));
                 Check(!events, "there are no weather events (no storms, droughts or blizzards): dry and hot spells come from rain and temperature");
-                // 201: starter biomes are files made in the World Editor; no biome rules name a kind of life.
-                var starters = Evolution.World.BiomeLibrary.Presets();
-                Check(starters.Count >= 5 && starters[0].name == Evolution.World.BiomeLibrary.StarterFirst, $"the starter biomes are shipped biome files ({string.Join(", ", starters.Select(b => b.name))})");
+                // 2026-12-10: the biomes on offer are the evolving biomes only (the two Paradises first among them).
+                var offered = Evolution.World.BiomeLibrary.List();
+                Check(offered.SequenceEqual(Evolution.World.EvolvingBiomes.All) && offered.Contains(Evolution.World.BiomeLibrary.StarterFirst), $"only the evolving biomes are offered ({string.Join(", ", offered)})");
             }
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");

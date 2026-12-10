@@ -106,5 +106,46 @@ namespace Evolution.Sim
         }
 
         public void Clear() { foreach (var c in _copies) c.view.Clear(); _copies.Clear(); }
+
+        int _picked = -1;   // the copy the selected body was clicked in (it is followed there)
+
+        /// <summary>The tile body under a click (a generous sphere round each drawn copy), nearer than <paramref name="bestT"/>.</summary>
+        public Creature Pick(Ray ray, ref float bestT)
+        {
+            Creature best = null;
+            for (int i = 0; i < _copies.Count; i++)
+            {
+                var c = _copies[i];
+                foreach (var b in c.tile.Pop.creatures)
+                {
+                    if (b.dead) continue;
+                    var at = Place(c, b.pos);
+                    if (!Inside(c, at) || !SameGround(c, b.pos, at)) continue;
+                    var p = _world.At(at, Mathf.Max(b.form.Radius, 0.5f * CreaturePopulation.HeightNow(b)));
+                    if (EvolutionSimulation.RaySphere(ray, p, Mathf.Max(0.6f, CreaturePopulation.Reach(b) * 0.6f), out float t) && t < bestT)
+                    { bestT = t; best = b; _picked = i; }
+                }
+            }
+            return best;
+        }
+
+        /// <summary>Where a point <paramref name="p"/> of tile body <paramref name="b"/>'s tile is drawn, in the copy it is followed in
+        /// (the one it was clicked in while it stays there, else another that shows it); null if no copy shows it.</summary>
+        public Vector2? DrawnAt(Creature b, Vector2 p)
+        {
+            bool Shows(Copy c) => c.tile.Pop.creatures.Contains(b) && Inside(c, Place(c, b.pos));
+            if (_picked >= 0 && _picked < _copies.Count && Shows(_copies[_picked])) return Place(_copies[_picked], p);
+            for (int i = 0; i < _copies.Count; i++)
+                if (Shows(_copies[i])) { _picked = i; return Place(_copies[i], p); }
+            return null;
+        }
+
+        /// <summary>The tile simulation a body lives in (null if none of the tiles holds it).</summary>
+        public static EvolutionSim SimOf(TiledWorld tiles, Creature b)
+        {
+            if (tiles == null || b == null) return null;
+            foreach (var t in tiles.tiles) if (t.Pop != null && t.Pop.creatures.Contains(b)) return t.sim;
+            return null;
+        }
     }
 }

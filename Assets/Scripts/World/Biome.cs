@@ -39,7 +39,7 @@ namespace Evolution.World
     /// <summary>
     /// Saves and loads biomes as JSON files, one per biome, named after the biome.
     /// In the editor they live in the project folder "Biomes/" (next to Assets); in a built game, in the player's
-    /// persistent data folder. A few starter presets are written the first time the folder is empty.
+    /// persistent data folder. The evolving biomes are written the first time they are listed.
     /// </summary>
     public static class BiomeLibrary
     {
@@ -56,20 +56,21 @@ namespace Evolution.World
             return name.Trim();
         }
 
-        /// <summary>Names of all saved biomes, alphabetical. Creates the starter presets if there are none.</summary>
+        /// <summary>
+        /// The biomes on offer (designer, 2026-12-10): only the evolving biomes, the two Paradises among them. Their files are
+        /// written as they start the first time; a file of another name in the folder is not offered.
+        /// </summary>
         public static List<string> List()
         {
             Directory.CreateDirectory(Folder);
-            if (Directory.GetFiles(Folder, "*.json").Length == 0)
-                foreach (var b in Presets()) Save(b);
-            // Phase 23: the evolving biomes, as they start (each a paradise; a world run as tiles moves them on from there).
             foreach (var e in EvolvingBiomes.All)
-                if (!Exists(e)) Save(new Biome { name = e, description = EvolvingBiomes.Blurb(e), settings = EvolvingBiomes.SettingsAt(new BiomeLevel { biome = e }, new EvolvingBiomes.Climate()) });
-            var names = new List<string>();
-            foreach (var f in Directory.GetFiles(Folder, "*.json")) names.Add(Path.GetFileNameWithoutExtension(f));
-            names.Sort(StringComparer.OrdinalIgnoreCase);
-            return names;
+                if (!Exists(e)) Save(Starting(e));
+            return new List<string>(EvolvingBiomes.All);
         }
+
+        /// <summary>An evolving biome as it starts (each a paradise; a world run as tiles moves them on from there).</summary>
+        public static Biome Starting(string e) =>
+            new Biome { name = e, description = EvolvingBiomes.Blurb(e), settings = EvolvingBiomes.SettingsAt(new BiomeLevel { biome = e }, new EvolvingBiomes.Climate()) };
 
         public static bool Exists(string name) => File.Exists(PathFor(name));
 
@@ -103,29 +104,7 @@ namespace Evolution.World
             return true;
         }
 
-        /// <summary>
-        /// The starter biomes (Phase 21, step 201): biome files made in the World Editor and shipped with the game
-        /// (Assets/Resources/StarterBiomes). One is ordinary, the rest are pushed toward different extremes of ground, water,
-        /// temperature, rain and sunlight. There are no biome rules in code.
-        /// </summary>
-        public static List<Biome> Presets()
-        {
-            var list = new List<Biome>();
-            var files = new List<TextAsset>(Resources.LoadAll<TextAsset>("StarterBiomes"));
-            files.Sort((a, b) => a.name == StarterFirst ? -1 : b.name == StarterFirst ? 1 : string.CompareOrdinal(a.name, b.name));
-            foreach (var f in files)
-            {
-                var b = new Biome();
-                JsonUtility.FromJsonOverwrite(f.text, b);
-                if (b.settings == null) b.settings = new WorldSettings();
-                if (string.IsNullOrEmpty(b.name)) b.name = f.name;
-                b.Attach();
-                list.Add(b);
-            }
-            return list;
-        }
-
-        /// <summary>The ordinary starter biome, listed first.</summary>
-        public const string StarterFirst = "Temperate Coast";
+        /// <summary>The biome listed first and opened first: the Paradise with water.</summary>
+        public const string StarterFirst = EvolvingBiomes.ParadiseWater;
     }
 }

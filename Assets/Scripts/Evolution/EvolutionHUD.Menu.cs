@@ -93,8 +93,7 @@ namespace Evolution.Sim
                 GUILayout.Label("Biome", _small);
                 GUILayout.BeginHorizontal();
                 int col = 0;
-                if (GUILayout.Button("Temperate (default)", BiomeOn(s, "") ? _buttonOn : _button)) PickBiome(s, "");
-                col++;
+                if (!Painting(s) && System.Array.IndexOf(EvolvingBiomes.All, s.biome) < 0) PickBiome(s, BiomeLibrary.StarterFirst);   // only the evolving biomes are offered (2026-12-10)
                 foreach (var b in _biomes)
                 {
                     if (col % 3 == 0) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }

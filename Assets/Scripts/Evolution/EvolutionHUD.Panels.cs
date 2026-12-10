@@ -35,7 +35,8 @@ namespace Evolution.Sim
             if (panel == Panel.None) return;
             if (panel == Panel.Phylo)
             {
-                if (sim.creatures != null && sim.creatures.arrived) PhyloPanel(sim);
+                var life = _run.LifeSim ?? sim;   // (a world of biome tiles: the shown biome's tree)
+                if (life.creatures != null && (life.creatures.arrived || life.creatures.creatures.Count > 0)) PhyloPanel(life);
                 else { _center = CenterRect(420f, 60f); GUI.Box(_center, GUIContent.none, _box); GUI.Label(new Rect(_center.x + 10, _center.y + 8, _center.width - 20, 40), "No creatures yet, so no species tree.", _small); }
                 return;
             }
@@ -46,7 +47,7 @@ namespace Evolution.Sim
             if (GUILayout.Button("×", _button, GUILayout.Width(24))) panel = Panel.None;
             GUILayout.EndHorizontal();
             _centerScroll = GUILayout.BeginScrollView(_centerScroll);
-            if (panel == Panel.Graphs) GraphsPanel(sim);
+            if (panel == Panel.Graphs) GraphsPanel(_run.LifeSim ?? sim);
             else if (panel == Panel.Designer) DesignerPanel(sim);
             else if (panel == Panel.World) WorldSliders(sim);
             else if (panel == Panel.Settings) SettingsGUI();

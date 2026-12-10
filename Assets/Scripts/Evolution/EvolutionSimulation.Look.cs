@@ -10,12 +10,7 @@ namespace Evolution.Sim
     /// </summary>
     public partial class EvolutionSimulation
     {
-        /// <summary>What the ground shows. Natural: soil, grass, sand, snow as they would look; the rest are data views.</summary>
-        public enum GroundView { Natural, Soil, Temperature, Nitrogen, Phosphorus, Potassium, Calcium, LightNow, Iron, Sodium, Sulfur, Rain, Species }   // (step 246: the last five)
-
         [Header("Ground and sun")]
-        [Tooltip("What the ground colours show: the natural look (soil type, grass, dry ground, snow), the soil's water (wet/dry/poisoned), today's temperature, a soil nutrient, or the light right now.")]
-        public GroundView groundView = GroundView.Natural;
         [Tooltip("The scene's sun. It follows the simulated time of day and season when the simulation runs slowly enough to see it.")]
         public Light sun;
         [Tooltip("Show day and night (the sun moves) while the simulation runs at most this many days per second. Faster, it stays at midday.")]
@@ -43,7 +38,7 @@ namespace Evolution.Sim
         {
             ClearLook();
             _groundViews = new GroundViews(groundParent != null ? groundParent : transform, Sim);
-            _groundViews.Paint(groundView, settings);
+            _groundViews.Paint(settings);
         }
 
         void ClearLook()
@@ -52,7 +47,7 @@ namespace Evolution.Sim
         }
 
         /// <summary>Recolours the ground now (e.g. after a god tool changed the rain).</summary>
-        public void PaintGround() => _groundViews?.Paint(groundView, settings);
+        public void PaintGround() => _groundViews?.Paint(settings);
 
         static readonly int CaveDaylightId = Shader.PropertyToID("_CaveDaylight"), LampPosId = Shader.PropertyToID("_LampPos"),
                             LampRangeId = Shader.PropertyToID("_LampRange"), LampOnId = Shader.PropertyToID("_LampOn");
@@ -102,7 +97,7 @@ namespace Evolution.Sim
             var orbitCam = Camera.main != null ? Camera.main.GetComponent<OrbitCamera>() : null;
             if (orbitCam != null && (orbitCam.KeyMoved || orbitCam.flying)) follow = false;   // the player is steering
             if (orbitCam != null) orbitCam.maxDistance = Mathf.Max(180f, Sim.world.extent * 1.3f);   // room to see a whole painted world
-            _groundViews?.Refresh(groundView, settings);
+            _groundViews?.Refresh(settings);
             float daysPerSecond = paused ? 0f : yearsPerSecond * EvolutionSim.DaysPerYear;
             UpdateSun(daysPerSecond);
             var cam = Camera.main;

@@ -114,6 +114,7 @@ namespace Evolution.Sim
             WorldSettings ws = useOverride ? s.worldOverride?.Clone() : null;
             if (ws == null && !string.IsNullOrEmpty(biome) && s.embeddedBiomes != null && s.embeddedBiomes.TryGetValue(biome, out var kept) && kept != null) ws = kept.Clone();
             if (ws == null && !string.IsNullOrEmpty(biome) && BiomeLibrary.Exists(biome)) ws = BiomeLibrary.Load(biome)?.settings?.Clone();
+            if (ws == null && System.Array.IndexOf(EvolvingBiomes.All, biome) >= 0) ws = BiomeLibrary.Starting(biome).settings;   // (no file yet)
             if (ws == null)
             {
                 // A small temperate landscape: mostly land, a few ponds and streams, a mild cold-to-warm gradient.
@@ -202,9 +203,12 @@ namespace Evolution.Sim
         }
 
         /// <summary>Direction towards the sun at a time of day (0..1, noon = .5) in a season (-1..1). +x east, +y up, +z towards the warm (equator) edge.</summary>
-        public Vector3 SunDirection(float timeOfDay, float season)
+        public Vector3 SunDirection(float timeOfDay, float season) => SunDirectionAt(_s.latitude, timeOfDay, season);
+
+        /// <summary>The same, at any latitude (degrees).</summary>
+        public static Vector3 SunDirectionAt(float latitudeDeg, float timeOfDay, float season)
         {
-            float lat = _s.latitude * Mathf.Deg2Rad;
+            float lat = latitudeDeg * Mathf.Deg2Rad;
             float decl = 23.4f * Mathf.Deg2Rad * season;
             float h = 2f * Mathf.PI * (timeOfDay - 0.5f);
             float east = -Mathf.Cos(decl) * Mathf.Sin(h);

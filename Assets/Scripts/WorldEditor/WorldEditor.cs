@@ -20,7 +20,7 @@ namespace Evolution.WorldEditing
         public Material cellMaterial;
         [Tooltip("Size of the design opened at start (cells a side, a multiple of 32).")]
         public int startSize = 64;
-        public string startBiome = "Temperate Coast";
+        public string startBiome = BiomeLibrary.StarterFirst;
 
         WorldEditSession _s;
         WorldEditorView _view;
@@ -69,7 +69,8 @@ namespace Evolution.WorldEditing
             _brushLine.widthMultiplier = 0.08f;
             _brushLine.loop = true;
             _brushLine.positionCount = 0;
-            var biome = BiomeLibrary.Exists(startBiome) ? BiomeLibrary.Load(startBiome) : BiomeLibrary.Presets()[0];
+            BiomeLibrary.List();
+            var biome = BiomeLibrary.Exists(startBiome) ? BiomeLibrary.Load(startBiome) : BiomeLibrary.Starting(BiomeLibrary.StarterFirst);
             Use(WorldEditSession.FromBiome(biome, 1, startSize));
         }
 

@@ -41,7 +41,7 @@ namespace Evolution.EditorTools
         static void Body(System.Action<bool, string> Check)
         {
             // ---- starting a design ----
-            var biome = BiomeLibrary.Presets()[0];   // Temperate Coast
+            var biome = BiomeLibrary.Starting(BiomeLibrary.StarterFirst); biome.settings.caves = 0.9f;   // Paradise (water), with plenty of caves
             var s = WorldEditSession.FromBiome(biome, 3, 64);
             var m = s.map;
             Check(m.size == 64 && s.caves != null && s.caves.OpenCount() > 0,
@@ -203,7 +203,7 @@ namespace Evolution.EditorTools
             s.map.settings.caveLikelihood = keepLike;
             Check(noCaves.OpenCount() == 0 && few > 0 && many > few * 1.3f,
                   $"the cave chance slider decides how much cave a world gets (0: {noCaves.OpenCount()} m³; over ten copies 0.2: {few}; 0.9: {many})");
-            var plain = WorldGenerator.Generate(BiomeLibrary.Presets()[0].settings, 11);
+            var plain = WorldGenerator.Generate(BiomeLibrary.Starting(BiomeLibrary.StarterFirst).settings, 11);
             Check(plain.settings.makeup == null && plain.airOxygen.All(v => v == 1f), "ordinary biomes are made as before (no makeup, ordinary air)");
 
             // ---- the simulation feels the biome's sky and air ----

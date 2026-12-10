@@ -240,8 +240,8 @@ namespace Evolution.Sim
                 GUILayout.BeginVertical();
                 if (UiKit.Fold(ref _foldWorld, "<b>World</b>", _label)) Header(sim);
                 if (UiKit.Fold(ref _foldControls, "<b>Controls</b>", _label)) Controls();
-                if (UiKit.Fold(ref _foldChart, "<b>Population chart</b>", _label)) Chart(sim);
-                if (UiKit.Fold(ref _foldLines, "<b>Species</b>", _label)) Lines(sim);
+                if (UiKit.Fold(ref _foldChart, "<b>Population chart</b>", _label)) Chart(_run.LifeSim ?? sim);
+                if (UiKit.Fold(ref _foldLines, "<b>Species</b>", _label)) Lines(_run.LifeSim ?? sim);
                 GUILayout.EndVertical();
                 if (Event.current.type == EventType.Repaint) _leftContent = GUILayoutUtility.GetLastRect().yMax + 26f;
                 GUILayout.EndScrollView();
@@ -263,8 +263,8 @@ namespace Evolution.Sim
                 GUILayout.EndHorizontal();
                 _rightScroll = GUILayout.BeginScrollView(_rightScroll);
             if (_showHelp) Help();
-            else if (_run.SelectedCreature != null && !_run.SelectedCreature.dead) CreatureInspector(_run.SelectedCreature, sim);
-            else TopVariants(sim);
+            else if (_run.SelectedCreature != null && !_run.SelectedCreature.dead) CreatureInspector(_run.SelectedCreature, _run.SimOf(_run.SelectedCreature));
+            else TopVariants(_run.LifeSim ?? sim);
                 GUILayout.EndScrollView();
                 GUILayout.EndVertical();
                 GUILayout.EndArea();
@@ -296,22 +296,28 @@ namespace Evolution.Sim
             GUILayout.Label("Evolution", _title);
             var cp = sim.creatures;
             if (cp == null) return;
-            int alive = 0, light = 0, eat = 0, move = 0;
-            foreach (var c in cp.creatures)
+            // Every body, wherever it lives (in a world of biome tiles they live in the tiles, not the world's own population).
+            int alive = 0, light = 0, eat = 0, move = 0, born = 0, starved = 0, malnourished = 0, oldAge = 0, suffocated = 0, killed = 0;
+            foreach (var p in _run.Populations)
             {
-                if (c.dead) continue;
-                alive++;
-                if (c.form.lightCapture > 0f) light++;
-                if (c.form.body.biteRate > 0f) eat++;
-                if (cp.CanMove(c)) move++;
+                born += p.born; starved += p.starved; malnourished += p.malnourished; oldAge += p.oldAge; suffocated += p.suffocated; killed += p.killed;
+                foreach (var c in p.creatures)
+                {
+                    if (c.dead) continue;
+                    alive++;
+                    if (c.form.lightCapture > 0f) light++;
+                    if (c.form.body.biteRate > 0f) eat++;
+                    if (p.CanMove(c)) move++;
+                }
             }
+            var life = _run.LifeSim?.creatures ?? cp;
             GUILayout.Label($"Year <b>{sim.Years:0.0}</b>   Bodies <b>{alive}</b>   " +
                             $"<color=#b8f08a>{light} catch light</color> · <color=#ffb070>{eat} eat</color> · <color=#9fd8ff>{move} move</color>", _label);
-            GUILayout.Label($"Born {cp.born}   starved {cp.starved}, malnourished {cp.malnourished}{MainShortage(cp)}, old age {cp.oldAge}{(cp.suffocated > 0 ? $", suffocated {cp.suffocated}" : "")}, killed {cp.killed}. " +
-                            $"Body forms alive {cp.FormsAlive} / {cp.forms.Count}" +
-                            (cp.arrived ? "" : $"   <color=#b9b6ff>Moving bodies arrive in year {sim.settings.creatureArrivalYear:0}</color>"), _small);
+            GUILayout.Label($"Born {born}   starved {starved}, malnourished {malnourished}{MainShortage(life)}, old age {oldAge}{(suffocated > 0 ? $", suffocated {suffocated}" : "")}, killed {killed}. " +
+                            $"Body forms alive {life.FormsAlive} / {life.forms.Count}" + (_run.Tiles != null ? " (in the biome shown)" : "") +
+                            (life.arrived || alive > 0 ? "" : $"   <color=#b9b6ff>Moving bodies arrive in year {sim.settings.creatureArrivalYear:0}</color>"), _small);
             GUILayout.Label($"Background trials: <b>{cp.trials.Pending + cp.abilityTrials.Pending}</b> queued, {cp.trials.Completed} done, {cp.trials.CacheHits} reused from cache", _small);
-            GUILayout.Label(SpeciesSummary(cp), _small);
+            GUILayout.Label(SpeciesSummary(life), _small);
             var tw = _run.Tiles;   // Phase 23: where each evolving biome stands
             if (tw != null && tw.levels.Count > 0)
                 GUILayout.Label("Biomes: " + string.Join(" · ", tw.levels.Values.Where(lv => lv.level > 0).Select(lv => lv.Name)) + (tw.biomeLog.Count > 0 ? "   <i>" + tw.biomeLog[tw.biomeLog.Count - 1] + "</i>" : ""), _small);
@@ -356,7 +362,6 @@ namespace Evolution.Sim
             // Menus that open a row of choices and close again (2026-12-07), so the panel fits at any interface size.
             GUILayout.BeginHorizontal();
             UiKit.MenuButton(ref _leftMenu, "Panels", _button, _buttonOn);
-            if (_run.Sim != null) UiKit.MenuButton(ref _leftMenu, "Ground", _button, _buttonOn);
             if (_run.Sim != null) UiKit.MenuButton(ref _leftMenu, "View", _button, _buttonOn);
             UiKit.MenuButton(ref _leftMenu, "Game", _button, _buttonOn);
             GUILayout.FlexibleSpace();
@@ -365,12 +370,6 @@ namespace Evolution.Sim
             if (_leftMenu == "Panels")
                 foreach (var (label, p) in new[] { ("Graphs", Panel.Graphs), ("Designer", Panel.Designer), ("Species tree", Panel.Phylo), ("World sliders", Panel.World), ("Settings", Panel.Settings), ("Help", Panel.Help) })
                     items.Add(new UiKit.Item(label, () => panel = panel == p ? Panel.None : p, true, panel == p));
-            else if (_leftMenu == "Ground" && _run.Sim != null)
-                foreach (EvolutionSimulation.GroundView gv in System.Enum.GetValues(typeof(EvolutionSimulation.GroundView)))
-                {
-                    var v = gv;
-                    items.Add(new UiKit.Item(v == EvolutionSimulation.GroundView.LightNow ? "Light now" : v == EvolutionSimulation.GroundView.Soil ? "Water" : v.ToString(), () => _run.groundView = v, true, _run.groundView == v));
-                }
             else if (_leftMenu == "View" && _run.Sim != null)
             {
                 items.Add(new UiKit.Item("Day/night light", () => _run.dayNightLighting = !_run.dayNightLighting, true, _run.dayNightLighting));
@@ -690,7 +689,7 @@ namespace Evolution.Sim
                 "• Graphs: population of every species, and average traits over the years.\n" +
                 "• Designer: build a body, run its trials, then click on the ground to place it. Seed strings (EVO-B2:…) copy one body to share or import.\n" +
                 "• Save and Load keep the whole world (F5 quick save, F9 quick load, and an autosave every few years). Menu goes back to the main menu.\n" +
-                "• Look: the Natural ground shows soil, grass, dry ground and snow; Water, Temperature and the nutrients are data views. Day/night light can be switched off.\n" +
+                "• Look: the ground shows soil, grass, dry ground and snow as they look. Day/night light can be switched off.\n" +
                 "• Colour comes from properties: harder is darker, more nutrients greener, more water bluer, denser redder. A body's outer colour can evolve; it blends in when that colour matches the ground.", _small);
         }
 

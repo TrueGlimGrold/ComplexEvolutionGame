@@ -17,9 +17,13 @@ namespace Evolution.EditorTools
             var sb = new StringBuilder("[RegionWorldTests]\n");
             bool ok = true;
             void Check(bool c, string what) { sb.AppendLine((c ? "  PASS " : "  FAIL ") + what); ok &= c; }
+            // Two test biomes (the shipped ones are the evolving biomes, which all start as paradises): one 25 C colder, one drier.
+            const string Cold = "Test cold region", Dry = "Test dry region";
+            { var c = BiomeLibrary.Starting(BiomeLibrary.StarterFirst); c.name = Cold; c.settings.coldEdgeTemperature -= 25f; c.settings.warmEdgeTemperature -= 25f; BiomeLibrary.Save(c); }
+            { var d = BiomeLibrary.Starting(EvolvingBiomes.ParadiseDry); d.name = Dry; d.settings.warmEdgeTemperature += 8f; BiomeLibrary.Save(d); }
 
             var r = new RegionMap(8, "");
-            for (int z = 0; z < 8; z++) for (int x = 4; x < 8; x++) r.Paint(x, z, "Frozen Highlands");
+            for (int z = 0; z < 8; z++) for (int x = 4; x < 8; x++) r.Paint(x, z, Cold);
             var s = new SimSettings { worldCells = 128, regions = r };
             var w = new SimWorld(s, 7);
             var m = w.map;
@@ -67,10 +71,10 @@ namespace Evolution.EditorTools
             Check(sameBack && back.settings.regions != null && back.settings.regions.Painted, "a saved painted world loads as the same world");
 
             // Whole games (step 5): the biomes are kept in the save, so the world comes back even if a biome file is gone.
-            var (g, _) = VisualsTests.World(3, 2, x => { x.worldCells = 64; x.biome = "Arid Basin"; var rm = new RegionMap(4, "Arid Basin"); rm.Paint(0, 0, "Frozen Highlands"); rm.Paint(1, 0, "Frozen Highlands"); x.regions = rm; });
+            var (g, _) = VisualsTests.World(3, 2, x => { x.worldCells = 64; x.biome = Dry; var rm = new RegionMap(4, Dry); rm.Paint(0, 0, Cold); rm.Paint(1, 0, Cold); x.regions = rm; });
             string gp = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "whole_game_test.json");
             PopulationFile.Save(g, gp, null);
-            string text = System.IO.File.ReadAllText(gp).Replace("Arid Basin", "No Such Biome").Replace("Frozen Highlands", "Gone Too");
+            string text = System.IO.File.ReadAllText(gp).Replace(Dry, "No Such Biome").Replace(Cold, "Gone Too");
             System.IO.File.WriteAllText(gp, text);
             var gb = EvolutionSim.FromSave(PopulationFile.Read(gp), new SimSettings());
             System.IO.File.Delete(gp);
@@ -81,6 +85,7 @@ namespace Evolution.EditorTools
             for (int d = 0; d < 360; d++) { g.Advance(1f); gb.Advance(1f); }
             Check(gb.creatures.creatures.Count > 0, $"and it runs on (a loaded game draws fresh random numbers, so it isn't step-for-step the same): a year later {g.creatures.creatures.Count}/{gb.creatures.creatures.Count} bodies");
 
+            BiomeLibrary.Delete(Cold); BiomeLibrary.Delete(Dry);
             sb.AppendLine(ok ? "  ALL PASSED" : "  SOME FAILED");
             Debug.Log(sb.ToString());
         }

@@ -56,6 +56,35 @@ namespace Evolution.Sim
         /// <summary>Phase 22: the biome tiles when the painted world runs as tiles (<see cref="SimSettings.biomeTiles"/>); null otherwise.
         /// <see cref="Sim"/> is then the world's ground, water and calendar, with no bodies of its own.</summary>
         public TiledWorld Tiles { get; private set; }
+
+        /// <summary>The simulation a body lives in: a biome tile's, or the world's own.</summary>
+        public EvolutionSim SimOf(Creature c) => TileViews.SimOf(Tiles, c) ?? Sim;
+
+        /// <summary>Where the world draws point <paramref name="p"/> of body <paramref name="c"/>'s ground (a tile body: in the square it is followed in).</summary>
+        public Vector2 ShownPos(Creature c, Vector2 p) => Tiles != null && _tileViews != null && TileViews.SimOf(Tiles, c) != null ? (_tileViews.DrawnAt(c, p) ?? p) : p;
+
+        /// <summary>Every population that holds bodies: the world's own and, in a world of biome tiles, each tile's.</summary>
+        public System.Collections.Generic.IEnumerable<CreaturePopulation> Populations
+        {
+            get
+            {
+                if (Sim?.creatures != null) yield return Sim.creatures;
+                if (Tiles != null) foreach (var t in Tiles.tiles) if (t.Pop != null) yield return t.Pop;
+            }
+        }
+
+        /// <summary>The simulation whose species and forms the panels show: the selected body's, else (biome tiles) the tile with the most bodies, else the world's.</summary>
+        public EvolutionSim LifeSim
+        {
+            get
+            {
+                if (SelectedCreature != null && !SelectedCreature.dead) return SimOf(SelectedCreature);
+                if (Tiles == null) return Sim;
+                EvolutionSim best = Sim; int most = Sim?.creatures?.creatures.Count ?? 0;
+                foreach (var t in Tiles.tiles) { int n = t.Pop?.creatures.Count ?? 0; if (n > most) { most = n; best = t.sim; } }
+                return best;
+            }
+        }
         TileViews _tileViews;
         /// <summary>Something is alive to simulate.</summary>
         bool Running => Tiles != null || Sim.Alive;
@@ -566,7 +595,7 @@ namespace Evolution.Sim
             if (orbit == null) return;
             Vector3? goal = null;
             if (SelectedCreature != null && !SelectedCreature.dead)
-                goal = Sim.world.At(SelectedCreature.pos, Mathf.Max(SelectedCreature.form.Radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)));
+                goal = Sim.world.At(ShownPos(SelectedCreature, SelectedCreature.pos), Mathf.Max(SelectedCreature.form.Radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)));
             if (!goal.HasValue) return;
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
             orbit.target = Vector3.Lerp(orbit.target, goal.Value, k);
@@ -627,10 +656,13 @@ namespace Evolution.Sim
                     if (RaySphere(ray, p, Mathf.Max(0.6f, size * 0.6f), out float hit) && hit < bestT)
                     { bestT = hit; bestCreature = c; }
                 }
+            // Phase 22 worlds: the bodies live in the biome tiles, drawn over the painted squares.
+            var tileBody = _tileViews?.Pick(ray, ref bestT);
+            if (tileBody != null) bestCreature = tileBody;
             SelectedCreature = bestCreature;
         }
 
-        static bool RaySphere(Ray r, Vector3 c, float radius, out float t)
+        internal static bool RaySphere(Ray r, Vector3 c, float radius, out float t)
         {
             Vector3 oc = r.origin - c;
             float b = Vector3.Dot(oc, r.direction);
@@ -652,14 +684,14 @@ namespace Evolution.Sim
             if (creatureOn)
             {
                 var c = SelectedCreature;
-                SetCircle(_canopyRing, Sim.world.At(c.pos, 0.05f), Creatures.CreaturePopulation.Reach(c) * 0.7f);
+                SetCircle(_canopyRing, Sim.world.At(ShownPos(c, c.pos), 0.05f), Creatures.CreaturePopulation.Reach(c) * 0.7f);
                 if (!c.aim.None)
                 {
                     // What it is aiming at (any target): a ring around it.
                     _rootRing.enabled = true;
                     var p = c.aim.Pos;
                     float r = c.aim.body != null ? Creatures.CreaturePopulation.Reach(c.aim.body) * 0.7f : 0.5f;
-                    SetCircle(_rootRing, Sim.world.At(p, 0.06f), r);
+                    SetCircle(_rootRing, Sim.world.At(ShownPos(c, p), 0.06f), r);
                 }
             }
         }

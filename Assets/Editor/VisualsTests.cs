@@ -76,16 +76,14 @@ namespace Evolution.EditorTools
             int water = 0; for (int c = 0; c < w.CellCount; c++) if (w.openWater[c]) water++;
             Check(gv.WaterCells == water && gv.Texture.width == w.size, $"the water mesh covers every open-water cell ({water})");
             Check(Shader.Find("Evolution/Ground") != null && Shader.Find("Evolution/Water") != null, "the ground and water shaders are there");
-            gv.Paint(EvolutionSimulation.GroundView.Natural, s);
+            gv.Paint(s);
             Check(gv.FrozenCells == 0 || w.Temperature(0, sim.Day) < 0f, $"in a mild season the water is open ({gv.FrozenCells} frozen cells)");
             s.temperatureOffset = -30f;
-            gv.Paint(EvolutionSimulation.GroundView.Natural, s);
+            gv.Paint(s);
             float snowPx = gv.Texture.GetPixel(land % w.size, land / w.size).a;
             Check(water == 0 || gv.FrozenCells == water, $"30 C colder, every pond and river freezes ({gv.FrozenCells} of {water})");
             Check(snowPx > 0.8f, $"and the snow is in the ground texture's alpha ({snowPx:0.00})");
             s.temperatureOffset = 0f;
-            gv.Paint(EvolutionSimulation.GroundView.Soil, s);
-            Check(gv.Texture.GetPixel(land % w.size, land / w.size).a == 0f, "the data views show no snow");
             gv.Clear();
 
             // ---- 122 / Phase 20: a body's colour comes from its outer tissue's properties (no colour genes) ----

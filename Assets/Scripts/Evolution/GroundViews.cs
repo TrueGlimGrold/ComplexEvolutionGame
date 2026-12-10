@@ -29,7 +29,6 @@ namespace Evolution.Sim
         bool[] _frozen;
         int _frozenCount = -1;
 
-        public EvolutionSimulation.GroundView PaintedView { get; private set; } = (EvolutionSimulation.GroundView)(-1);
         public float PaintedDay { get; private set; } = -999f;
         public int WaterCells { get; private set; }
         public int FrozenCells { get; private set; }
@@ -157,19 +156,17 @@ namespace Evolution.Sim
         public Texture2D Texture => _tex;
         public GameObject GroundObject => _ground;
 
-        /// <summary>Repaints if the view changed or time moved on (the natural view at most twice a second, as the day turns).</summary>
-        public void Refresh(EvolutionSimulation.GroundView view, SimSettings s, bool force = false)
+        /// <summary>Repaints as the day turns (at most twice a second).</summary>
+        public void Refresh(SimSettings s, bool force = false)
         {
             float day = _sim.Day, now = Time.realtimeSinceStartup;
-            bool stale = force || view != PaintedView
-                         || (view == EvolutionSimulation.GroundView.LightNow && Mathf.Abs(day - PaintedDay) > 0.01f)
-                         || (view == EvolutionSimulation.GroundView.Natural && Mathf.Abs(day - PaintedDay) >= 1f && now - _paintedAt > 0.5f)
-                         || (view != EvolutionSimulation.GroundView.Soil && view != EvolutionSimulation.GroundView.Natural && Mathf.Abs(day - PaintedDay) >= 10f)
-                         || ((view == EvolutionSimulation.GroundView.Rain || view == EvolutionSimulation.GroundView.Species) && Mathf.Abs(day - PaintedDay) >= 1f);   // step 246: daily
+            bool stale = force || !_painted || (Mathf.Abs(day - PaintedDay) >= 1f && now - _paintedAt > 0.5f);
             if (!stale) return;
-            Paint(view, s);
+            Paint(s);
             _paintedAt = now;
         }
+
+        bool _painted;
 
         /// <summary>
         /// Step 243: open water in the colour of its own material, paler where it is shallow, exactly as the World Editor draws
@@ -185,98 +182,24 @@ namespace Evolution.Sim
             return c;
         }
 
-        /// <summary>Step 246: the species with most bodies in each cell (-1: none), from where the bodies are now.</summary>
-        int[] SpeciesByCell()
-        {
-            var w = _sim.world;
-            var best = new int[w.CellCount];
-            for (int i = 0; i < best.Length; i++) best[i] = -1;
-            var pop = _sim.creatures;
-            if (pop == null) return best;
-            var counts = new Dictionary<long, int>();
-            var top = new int[best.Length];
-            foreach (var c in pop.creatures)
-            {
-                if (c.dead) continue;
-                int cell = w.CellOf(c.pos);
-                if (cell < 0 || cell >= best.Length) continue;
-                int sp = pop.SpeciesOf(c.form)?.id ?? 0;
-                long key = (long)cell << 32 | (uint)sp;
-                counts.TryGetValue(key, out int n); counts[key] = ++n;
-                if (n > top[cell]) { top[cell] = n; best[cell] = sp; }
-            }
-            return best;
-        }
-
-        /// <summary>A steady, bright colour for a species (the same species, the same colour, every time).</summary>
-        public static Color SpeciesColor(int id)
-        {
-            float h = Mathf.Repeat(id * 0.6180339f, 1f);
-            return Color.HSVToRGB(h, 0.75f, 0.9f);
-        }
-
-        /// <summary>Recolours the ground for a view (and freezes or thaws the water).</summary>
-        public void Paint(EvolutionSimulation.GroundView view, SimSettings s)
+        /// <summary>Colours the ground as it looks (soil, grass, dry ground, snow in the alpha), and freezes or thaws the water.</summary>
+        public void Paint(SimSettings s)
         {
             var w = _sim.world;
             float day = _sim.Day;
-            Color dry = new Color(0.66f, 0.62f, 0.38f), wet = new Color(0.30f, 0.46f, 0.20f), toxic = new Color(0.62f, 0.60f, 0.58f);
-            Color sea = new Color(0.16f, 0.32f, 0.55f), shallow = new Color(0.30f, 0.50f, 0.66f), ice = new Color(0.90f, 0.93f, 0.97f);
-            // Step 246: every ground nutrient has its view (found by name).
-            int nut = System.Array.FindIndex(Creatures.Soil.Nutrients, n => n.ToString() == view.ToString());
-            int[] speciesAt = view == EvolutionSimulation.GroundView.Species ? SpeciesByCell() : null;
-            var soil = view == EvolutionSimulation.GroundView.Natural ? w.SoilColours : null;
+            Color sea = new Color(0.16f, 0.32f, 0.55f), shallow = new Color(0.30f, 0.50f, 0.66f);
+            var soil = w.SoilColours;
             bool water = _waterMesh != null;
             for (int i = 0; i < _px.Length; i++)
             {
-                Color c;
-                if (view == EvolutionSimulation.GroundView.Natural)
-                {
-                    c = GroundLook.Natural(w, s, soil[i], i, day, out float snow);
-                    if (!water && w.openWater[i]) c = WaterColour(w, i, shallow, sea);   // step 243: as the World Editor draws it
-                    c.a = snow;
-                    _px[i] = c;
-                    continue;
-                }
-                if (w.openWater[i]) c = water ? GroundLook.RiverBed : w.wadeable[i] ? shallow : sea;
-                else if (w.blocked[i]) c = ice;
-                else switch (view)
-                {
-                    case EvolutionSimulation.GroundView.Temperature:
-                        c = EvolutionSimulation.TemperatureColor(w.Temperature(i, day));
-                        break;
-                    case EvolutionSimulation.GroundView.Rain:
-                        // Step 246: today's rain: dry ground pale, up to 20 mm a day deep blue.
-                        c = Color.Lerp(new Color(0.85f, 0.82f, 0.72f), new Color(0.10f, 0.25f, 0.75f), Mathf.Clamp01(w.RainToday(i, day) / 20f));
-                        break;
-                    case EvolutionSimulation.GroundView.Species:
-                        // Step 246: the species with most bodies in each cell, each its own colour; grey where none lives.
-                        c = speciesAt[i] < 0 ? new Color(0.35f, 0.35f, 0.35f) : SpeciesColor(speciesAt[i]);
-                        break;
-                    case EvolutionSimulation.GroundView.LightNow:
-                        float l = Mathf.Clamp01(w.LightNow(i, day) / 3f);
-                        c = Color.Lerp(new Color(0.03f, 0.03f, 0.08f), new Color(1f, 0.93f, 0.6f), l);
-                        break;
-                    default:
-                        if (nut >= 0)
-                        {
-                            // 0 = none (pale), 1 = rich soil (deep green), up to 3x (dark).
-                            float f = w.Available(i, Creatures.Soil.Nutrients[nut]) / World.WorldMap.RichSoilLevel(Creatures.Soil.Nutrients[nut]);
-                            c = f < 1f ? Color.Lerp(new Color(0.85f, 0.80f, 0.68f), new Color(0.25f, 0.55f, 0.20f), f)
-                                       : Color.Lerp(new Color(0.25f, 0.55f, 0.20f), new Color(0.05f, 0.25f, 0.10f), Mathf.Clamp01((f - 1f) / 2f));
-                            break;
-                        }
-                        float wetness = Mathf.InverseLerp(s.waterRange.x, s.waterRange.y, w.water[i]);
-                        c = Color.Lerp(Color.Lerp(dry, wet, wetness), toxic, w.toxicity[i] * 0.85f);
-                        c *= Mathf.Lerp(0.75f, 1.2f, Mathf.InverseLerp(0.6f, 1.4f, w.lightFactor[i]));   // hill shading
-                        break;
-                }
-                c.a = 0f;   // no snow in the data views
+                var c = GroundLook.Natural(w, s, soil[i], i, day, out float snow);
+                if (!water && w.openWater[i]) c = WaterColour(w, i, shallow, sea);   // step 243: as the World Editor draws it
+                c.a = snow;
                 _px[i] = c;
             }
             _tex.SetPixels(_px);
             _tex.Apply();
-            PaintedView = view;
+            _painted = true;
             PaintedDay = day;
             UpdateIce(day);
         }
