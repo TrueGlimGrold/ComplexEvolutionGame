@@ -50,6 +50,25 @@ namespace Evolution.Organism
             return h;
         }
 
+        /// <summary>
+        /// Step 250: a hash that is the same for nearly the same genes. Small values (below 0.4) are rounded to steps of 0.02, larger
+        /// ones to steps of <paramref name="step"/> (5%: 1.05 times) of their size, so a mutation smaller than that changes nothing.
+        /// </summary>
+        public ulong NearHash(double step = 0.05)
+        {
+            ulong h = 1469598103934665603UL;
+            void Mix(ulong x) { h ^= x; h *= 1099511628211UL; }
+            double logStep = Math.Log(1.0 + step);
+            foreach (var k in _order)
+            {
+                foreach (char c in k) Mix(c);
+                double v = _values[k];
+                long q = Math.Abs(v) < 0.4 ? (long)Math.Round(v / 0.02) : Math.Sign(v) * (100000L + (long)Math.Round(Math.Log(Math.Abs(v)) / logStep));
+                Mix((ulong)q);
+            }
+            return h;
+        }
+
         // ---------------- Tissues ----------------
 
         /// <summary>All of a tissue's stats under a prefix. Its name is an ID, not a gene, so it isn't included.</summary>

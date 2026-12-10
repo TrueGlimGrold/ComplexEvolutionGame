@@ -30,6 +30,10 @@ namespace Evolution.Creatures.Trials
         /// <summary>Trials waiting, plus the one running.</summary>
         public int Pending => _queue.Count + _low.Count + (_current != null ? 1 : 0);
         public int CacheSize => _cache.Count;
+        /// <summary>Step 250: measured cards by body shape (size taken out, nearly-equal numbers rounded together), with the mass of
+        /// the body that measured each. A near-identical body, or the same shape at another size, takes that card scaled to its mass.</summary>
+        public readonly Dictionary<ulong, (object card, float mass)> nearCards = new Dictionary<ulong, (object, float)>();
+        public int NearHits;
         public ITrial Current => _current;
 
         /// <summary>Trials finished per second of real time, over the last 10 seconds.</summary>

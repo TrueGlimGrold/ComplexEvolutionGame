@@ -275,13 +275,49 @@ namespace Evolution.Creatures
             if (f == null || f.ability != null || (!_sim.settings.abilityCards && !f.Exact)) return;
             Body.BodyGraph g;
             try { g = f.Exact ? f.graph : Body.BodyConvert.FromCreature(f); } catch (System.Exception) { return; }
+            // Step 250: a body nearly identical to one already measured, or the same shape at another size, takes that card
+            // scaled to its mass instead of running the trials again.
+            ulong shape = _sim.settings.nearCardSharing && !now ? ShapeKey(g) : 0UL;
+            float mass = f.body?.mass ?? 0f;
+            if (shape != 0UL && mass > 0f)
+                lock (abilityTrials.nearCards)
+                    if (abilityTrials.nearCards.TryGetValue(shape, out var near) && near.card is Body.Trials.AbilityCard nc && near.mass > 0f)
+                    {
+                        f.ability = nc.ScaledTo(mass / near.mass);
+                        if (f.Exact) f.attacks = AttackProfile.FromCard(f.ability, f.stats?.intakeSection ?? -1);
+                        abilityTrials.NearHits++;
+                        return;
+                    }
             var trial = new Body.Trials.AbilityTrial(g, (card, cached) =>
             {
                 f.ability = card;
                 if (f.Exact && card != null) f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1);   // Phase 20: its attacks are what its card measured
+                if (card != null && shape != 0UL && mass > 0f) lock (abilityTrials.nearCards) abilityTrials.nearCards[shape] = (card, mass);
             });
             trial.StartFrom = f.parent?.ability?.bestDrive;   // step 240: a child goes on learning from what its parent learned
             if (now) abilityTrials.RunNow(trial); else abilityTrials.Enqueue(trial);
+        }
+
+        /// <summary>
+        /// Step 250: the key of a body's shape: its genes with its size taken out (scaled so its longest extent is 1 m) and nearly
+        /// equal numbers rounded together (<see cref="Organism.Genes.NearHash"/>). The brain is not part of it.
+        /// </summary>
+        public static ulong ShapeKey(Body.BodyGraph g)
+        {
+            if (g == null || g.sections.Count == 0) return 0UL;
+            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
+            foreach (var s in g.sections)
+            {
+                float r = s.MaxRadius;
+                lo = Vector3.Min(lo, Vector3.Min(s.a, s.b) - Vector3.one * r);
+                hi = Vector3.Max(hi, Vector3.Max(s.a, s.b) + Vector3.one * r);
+            }
+            Vector3 ext = hi - lo;
+            float size = Mathf.Max(ext.x, Mathf.Max(ext.y, ext.z));
+            if (!(size > 1e-6f)) return 0UL;
+            var unit = g.Clone();
+            unit.ScaleAll(1f / size);
+            return Body.BodyGenome.Of(unit).genes.NearHash();
         }
 
         /// <summary>Queues a new body's gait race (in the background); until it finishes, it walks with the walk it has.</summary>

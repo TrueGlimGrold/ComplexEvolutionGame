@@ -34,11 +34,11 @@ namespace Evolution.EditorTools
 
         public class Result
         {
-            public bool crashed, forestDied, cascade, memoryGrew, slowedDown, saveFailed, timedOut;
+            public bool crashed, forestDied, cascade, memoryGrew, slowedDown, saveFailed, timedOut, climateFailed;
             public int years, minTrees = int.MaxValue, maxTrees, dieOuts, yearsWithout, arrivalYear = -1;
             public float meanCreatures, meanTrees;
             public string error;
-            public bool Passed => !timedOut && !crashed && !forestDied && !cascade && !memoryGrew && !slowedDown && !saveFailed;
+            public bool Passed => !timedOut && !crashed && !forestDied && !cascade && !memoryGrew && !slowedDown && !saveFailed && !climateFailed;
         }
 
         public static Result RunYears(int years, int seed, string biome, string tag, double minutes = 60.0)
@@ -134,7 +134,7 @@ namespace Evolution.EditorTools
                         int formsAlive = pop.forms.Count(f => f.alive > 0), speciesAlive = pop.species.Count(x => x.alive > 0); int mostSections = pop.creatures.Count > 0 ? pop.creatures.Max(c => c.form.graph?.sections.Count ?? 0) : 0;
                         if (tw != null) sb.AppendLine($"[LongRun] {tag} y{year} tiles: " + string.Join(", ", tw.tiles.Select(t => $"{t.Name} {t.Pop.creatures.Count(c => !c.dead)}/{t.sim.settings.maxCreatures} ({t.squaresW}x{t.squaresH} of {t.squares.Count}, movers {t.Pop.creatures.Count(c => !c.dead && !c.form.rooted)}, starved {t.Pop.moverStarved}, lost {t.Pop.moverBirthsLost}{(t.asleep ? ", asleep" : "")}{(t == tw.founderTile ? ", founders" : "")})")) + $"; grown {tw.grown}, immigrants {tw.immigrants}, visits {tw.visits}, asleep {tw.Asleep} (slept {tw.slept}, woken {tw.woken})");
                         sb.AppendLine($"[LongRun] {tag} y{year}: catch light {trees}, eat {cr} ({formsAlive} forms, {speciesAlive} species alive, most sections {mostSections}; " +
-                                      $"{pop.forms.Count} forms and {pop.species.Count} species kept), trial cache {pop.trials.CacheSize}, pending {pop.trials.Pending}, " +
+                                      $"{pop.forms.Count} forms and {pop.species.Count} species kept), trial cache {pop.trials.CacheSize}, cards {pop.abilityTrials.CacheSize} (near-identical shared {pop.abilityTrials.NearHits}, pending {pop.abilityTrials.Pending}), pending {pop.trials.Pending}, " +
                                       $"fx {pop.fx.Count}, history {sim.history.species.Count} species lines, managed {mb.ToString("0", inv)} MB, {(ms / 1000.0).ToString("0.0", inv)} s per 25 years");
                     }
                 }
@@ -239,6 +239,37 @@ namespace Evolution.EditorTools
                 float Comfort(Evolution.Creatures.CreatureForm f) => f.TemperatureOf(sim.settings).comfort;
                 string Mean(IEnumerable<Evolution.Creatures.Creature> cs) { var l = cs.ToList(); return l.Count == 0 ? "-" : l.Average(c => Comfort(c.form)).ToString("0.0"); }
                 sb.AppendLine($"[LongRun] {tag}: comfort temperature: living bodies {Mean(live)} °C (movers {Mean(live.Where(c => !c.form.rooted))}, still {Mean(live.Where(c => c.form.rooted))}); founders {Comfort(sim.creatures.founder):0.0} (mover) / {(sim.creatures.rootedFounder != null ? Comfort(sim.creatures.rootedFounder).ToString("0.0") : "-")} (still); mean land air {(airN > 0 ? airSum / airN : 0):0.0} °C");
+                // Step 224, the climate drift test (-climate): each living body's comfort temperature, against its founder's, measured
+                // from the yearly mean air where it lives. It passes if, on average, life moved its comfort towards the air around it.
+                if (Environment.GetCommandLineArgs().Contains("-climate"))
+                {
+                    double toward = 0, saved = 0, founderCost = 0; int n = 0;
+                    float season = settings.seasonTemperatureSwing, day = settings.dailyTemperatureSwing;
+                    // What the temperature costs it through the year where it lives (the coldest and hottest of the seasons and of the
+                    // day), as a share of its upkeep: the body against its founder in the same place.
+                    float Cost(Evolution.Creatures.CreatureForm f, float air)
+                    {
+                        var tc = f.TemperatureOf(sim.settings); float sum = 0f;
+                        foreach (float ds in new[] { -season, season }) foreach (float dd in new[] { -day, day }) sum += tc.Loss(air + ds + dd);
+                        return sum / 4f / Mathf.Max(1e-6f, f.body.energyUpkeep);
+                    }
+                    foreach (var c in live)
+                    {
+                        var founder = c.form.rooted ? sim.creatures.rootedFounder : sim.creatures.founder;
+                        int cell = wd.CellOf(c.pos);
+                        if (founder == null || cell < 0) continue;
+                        float air = wd.temperature[cell];
+                        toward += Mathf.Abs(Comfort(founder) - air) - Mathf.Abs(Comfort(c.form) - air);
+                        float fc = Cost(founder, air);
+                        founderCost += fc; saved += fc - Cost(c.form, air);
+                        n++;
+                    }
+                    float drift = n > 0 ? (float)(toward / n) : 0f, save = n > 0 ? (float)(saved / n) : 0f, fcost = n > 0 ? (float)(founderCost / n) : 0f;
+                    // Adapted: its comfort moved towards the air, or the temperature costs it less than it cost its founder there.
+                    r.climateFailed = n == 0 || (drift <= 0f && save <= 0f);
+                    sb.AppendLine($"[LongRun] {tag}: CLIMATE cost: the temperature through the year costs the founders {fcost:P1} of their upkeep where life lives now, and the living bodies {fcost - save:P1}");
+                    sb.AppendLine($"[LongRun] {tag}: CLIMATE offset {settings.temperatureOffset:+0;-0;0} °C: over {n} living bodies, comfort moved {drift:+0.00;-0.00} °C towards the air where they live (founders' comfort {Comfort(sim.creatures.founder):0.0} / {(sim.creatures.rootedFounder != null ? Comfort(sim.creatures.rootedFounder).ToString("0.0") : "-")}), living mean {Mean(live)} °C{(r.climateFailed ? " NO DRIFT" : "")}");
+                }
             }
             if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, dormancies {sim.creatures.dormancies}, trampled {sim.creatures.trampled}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");
             // Step 248: how diverse life ended up (the last year recorded) and at best.
@@ -256,7 +287,7 @@ namespace Evolution.EditorTools
                           $"movers arrived year {r.arrivalYear}, died out {r.dieOuts} times, absent {r.yearsWithout} of {afterArrival} years; {(sw.ElapsedMilliseconds / 60000.0).ToString("0.0", inv)} min");
             sb.AppendLine($"[LongRun] VERDICT {tag}: {(r.Passed ? "PASS" : "FAIL")}" +
                           (r.timedOut ? " timed-out" : "") + (r.crashed ? " crashed" : "") + (r.forestDied ? " light-catchers-died" : "") + (r.cascade ? " extinction-cascade" : "") +
-                          (r.memoryGrew ? " memory-grew" : "") + (r.slowedDown ? " slowed-down" : "") + (r.saveFailed ? " save-failed" : ""));
+                          (r.memoryGrew ? " memory-grew" : "") + (r.slowedDown ? " slowed-down" : "") + (r.saveFailed ? " save-failed" : "") + (r.climateFailed ? " no-climate-drift" : ""));
             if (r.Passed) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
             return r;
         }

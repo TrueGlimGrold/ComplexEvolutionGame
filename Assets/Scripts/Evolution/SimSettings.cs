@@ -118,8 +118,6 @@ namespace Evolution.Sim
         public bool windTrials = true;
         [Tooltip("Phase 27 (step 234): a body walking onto a still one heavier than its crush mass crushes it (a blunt blow from the extra weight).")]
         public bool trampling = true;
-        [Tooltip("Phase 27 (step 234a): how many times more a body made all of storage tissue can store (reserve days × (1 + share × this)).")]
-        public float storageReserveGain = 20f;
         [Tooltip("Phase 25: a body's temperature losses stay within this many times the default body's, either way (a body burns or sheds heat only so fast).")]
         [Range(1f, 100f)] public float temperatureLossRange = 4f;
 
@@ -188,6 +186,8 @@ namespace Evolution.Sim
                  "flying, climbing, jumping, falls); without a card (or with this off) a body can only walk and wade. " +
                  "Cards run in their own queue, after the gait races, with what is left of the trial time.")]
         public bool abilityCards = true;
+        [Tooltip("Step 250: a new body nearly identical to one already measured (numbers within about 5%), or the same shape at another size, takes that ability card scaled to its mass instead of running its trials.")]
+        public bool nearCardSharing = true;
 
         [Header("Behaviour towards other creatures")]
         [Tooltip("Creatures notice each other (sight, hearing, smell, touch) and can flee, stand their ground, hunt, rest and herd.")]

@@ -847,22 +847,8 @@ namespace Evolution.Creatures
             return best != null && 10f * best.damage >= st.storeCover * ls * ls;
         }
 
-        /// <summary>Step 234a: the eater takes the same share of the body's stores as of its body.</summary>
-        void TakeStores(Creature c, Creature o, float share)
-        {
-            if (o.stores == null || c.stores == null) return;
-            share = Mathf.Clamp01(share);
-            var cap = c.form.storeCapacity;
-            for (int i = 0; i < o.stores.Length && i < c.stores.Length; i++)
-            {
-                float take = o.stores[i] * share;
-                o.stores[i] -= take;
-                c.stores[i] = cap != null && i < cap.Length ? Mathf.Min(cap[i], c.stores[i] + take) : c.stores[i] + take;
-            }
-            float e = Mathf.Max(0f, o.energy) * share * Mathf.Clamp01(o.form.stats.storeShare * 5f);
-            o.energy -= e; c.energy += e;
-            storesTaken++;
-        }
+        /// <summary>Step 270: the share of a body (by volume) that is storage tissue, out of reach of an eater that can't get at it.</summary>
+        public static float StoredShare(Creature o) => Mathf.Clamp01(o.form.stats?.storeShare ?? 0f);
 
         /// <summary>Step 227a: whether an eater holds harder than a body in the ground is anchored (both from their grip trials).</summary>
         bool PullsOut(Creature eater, Creature o)
@@ -881,8 +867,13 @@ namespace Evolution.Creatures
             float reachable = Mathf.Max(0f, o.growth - buried) * o.form.body.mass;   // an eater above the ground can't reach the rest
             float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
-            GainBody(c, o.form, kg);
-            if ((o.form.stats?.storeShare ?? 0f) > 0f && StoreReachable(c, o)) TakeStores(c, o, kg / mass);   // step 234a
+            // Step 270: what a body holds is in its tissue (an eater gets it with the meat, as always). Storage tissue holds no more,
+            // but an eater that can't reach it (too high, under too hard a cover, underground) can't eat that share of the body: each
+            // bite is worth that much less to it.
+            float hidden = Mathf.Clamp01(o.form.stats?.storeShare ?? 0f);
+            if (hidden > 0f && StoreReachable(c, o)) hidden = 0f;
+            if (hidden > 0f) storesHidden++; else if ((o.form.stats?.storeShare ?? 0f) > 0f) storesTaken++;
+            GainBody(c, o.form, kg * (1f - hidden));
             killedKgEaten += kg;
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
             o.growth = Mathf.Max(buried, o.growth - kg / Mathf.Max(1e-3f, o.form.body.mass));

@@ -27,8 +27,11 @@ namespace Evolution.EditorTools
                 Check(st.storeShare > 0f && st.storeHeight > 0f, $"234a a body with storage tissue in its inner ring: {st.storeShare:P0} of it holds stores, {st.storeHeight:0.###} m above its lowest point");
                 Check(sec.layers.Count < 2 || st.storeCover > 0f, $"the rings outside the store cover it: {st.storeCover:0.#} J to break through");
                 var sim = new Evolution.Sim.SimSettings();
-                float days = sim.nutrientReserveDays * (1f + st.storeShare * sim.storageReserveGain);
-                Check(days > sim.nutrientReserveDays, $"it can store {days:0} days of need against {sim.nutrientReserveDays:0}");
+                var plainForm = CreatureForm.FromGraph(g, null); var storeForm = CreatureForm.FromGraph(s, null);
+                plainForm.SetReserves(sim.nutrientReserveDays, sim.waterReserveDays); storeForm.SetReserves(sim.nutrientReserveDays, sim.waterReserveDays);
+                Check(Mathf.Approximately(storeForm.storeCapacity[0] / storeForm.dailyNeeds[0], plainForm.storeCapacity[0] / plainForm.dailyNeeds[0]), "270 storage tissue holds no more than any body: the same days of need");
+                var hid = new Creature { form = storeForm }; var bare = new Creature { form = plainForm };
+                Check(CreaturePopulation.StoredShare(hid) > 0f && CreaturePopulation.StoredShare(bare) == 0f, $"270 it keeps {CreaturePopulation.StoredShare(hid):P0} of its reserves in that tissue (only an eater that reaches it gets them); a body without it keeps none hidden");
                 Check(t.storage > 0f && s.tissues[s.tissues.Count - 1].storage == 0.8f, "storage is a tissue trait like any other (it mutates, and costs upkeep when above 0)");
             }
             catch (System.Exception e) { failed++; sb.AppendLine("  FAIL exception " + e); }

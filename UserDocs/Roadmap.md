@@ -872,7 +872,7 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 
    Each slider says what it changes.
 246. [x] **Overlays:** temperature, today's rain, light at the ground, each nutrient, and species.
-247. [ ] **Readable at a glance.** A set of test screenshots for each biome. Someone looking at them should see life, rain, light and shade, and where each species lives.
+247. [ ] *(Dropped 2026-12-10: no screenshots wanted.)* **Readable at a glance.** A set of test screenshots for each biome. Someone looking at them should see life, rain, light and shade, and where each species lives.
 
 
 **Phase 29 notes (2026-12-10).**
@@ -891,7 +891,7 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
    - the most complex body;
    - how far species have drifted from their founders.
 249. [ ] **Tune for fast diversity.** Tune mutation rates and sizes, the cost of offspring, the cost of moving and the upkeep of sections, so a world started from one small founder reaches a target quickly without life dying out. The target is set with the designer; for example, 10 species and bodies of 5 or more sections within 100 years.
-250. [ ] **Cheap abstraction.** Trials are cached by body hash; near-identical bodies share a card; card results are scaled between sizes instead of re-run; the trial queue never falls behind at 10× speed.
+250. [x] **Cheap abstraction.** Trials are cached by body hash; near-identical bodies share a card; card results are scaled between sizes instead of re-run; the trial queue never falls behind at 10× speed.
 251. [ ] **Bigger worlds in blocks** (old Phase 23): *replaced by the biome tiles (Phase 22).*
 252. [ ] **Settled areas sleep** *(designer, 2026-12-07)*. The computer spends its time on what is changing: new forms, bodies that are struggling, and places where something is happening.
    - **Going to sleep:** an area of the world sleeps once it has been stable for a full year (so the seasons don't count as change): no new form has taken hold there, its number of bodies is steady and no moving body has come in. Moving and rooted bodies sleep alike.
@@ -908,6 +908,52 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 - **249 not done:** the target is to be set with the designer, and the worlds are not balanced yet (the storage problem from Phase 27), so tuning for speed now would tune around that. Against the example target (10 species and bodies of 5 or more sections within 100 years), the quick checks above reach bodies of 5 or more sections on every seed but only 3 to 10 species. The sliders (step 245) and the diversity graphs are what tuning will use.
 - **250 (already mostly in place, not re-checked):** cards are cached by body key, a new body uses its parent's card scaled to its size until its own arrives, and a child now goes on from its parent's movement (step 240). Near-identical bodies sharing one card, and the queue at 10× speed, were not measured in this phase.
 - **252-254 not done:** settled areas sleeping (and its check against a world without sleeping), very small and very long lives, and the world-scale test are left for a later session. Biome tiles already sleep when steady (step 207g).
+
+**Designer answers (2026-12-10).**
+- **247 dropped:** no screenshots are wanted.
+- **249 target:** as many species as possible, with no fixed number. The evolving biomes should keep pushing species to split further.
+- **Regions:** different regions should grow different life, but only as a result of the simulation's rules. Nothing places or designs forms per region.
+- **Hunters:** a goal for later. The rules should make them possible; nothing designs them.
+- **Release (126–132):** not important at this stage.
+
+## Phase 31 — Massive populations: a ladder of saved chunks
+
+*(Designer, 2026-12-10.)* The population caps (step 208b) go only after the code can handle a massive population. Never fewer bodies: less land is simulated, and what is simulated is saved and stands for the rest.
+
+255. [ ] **The scale ladder.** In each biome, the first chunk is the smallest piece of land on which 20 bodies of one species live, then the next smallest piece for the next species, and so on up. A species' rung is set by the room it needs, not by its size: the land its 20 bodies use, including how far they travel. A small body that ranges far is on a big chunk with the big bodies; a large body that never moves can be on a small one. Each species' room is measured again every year, so a species moves rung as it evolves. Species that need about the same room (within about 10 times) share a rung, so the ladder has a few rungs, not one per species. At the top is a scale whose bodies never reach 20; it still gets its turn, on the biggest chunk.
+256. [ ] **Everything in a chunk is saved.** Once a chunk is steady it is saved whole: its bodies, its state through a year (as a statistic and as an animation to show), what it yields when grazed or damaged, how fast it recovers, and what it takes from and gives to the soil. The saved chunk is copied everywhere its kind of ground is in the biome.
+257. [ ] **Bigger bodies act on smaller chunks as a whole.** A body on a higher rung grazes, damages or tramples the saved chunks below it as wholes, through those saved numbers.
+258. [ ] **Passes up and down.** A pass runs a biome's rungs from smallest to biggest. The next pass runs the smallest again, now with what the average body of the rungs above did to it, then the next, and so on, repeating.
+259. [ ] **A chunk for every kind of ground.** Each distinct kind of ground in a biome (its material, water and slope, sorted into a few classes) gets its own chunk at each rung, so bodies are recorded on each kind of ground they live on. Regions then differ only through the rules.
+260. [ ] **Biomes take turns.** Biome 1 runs a pass (smallest chunk to biggest), is saved as a string with its bodies and chunks, then biome 2, and so on through every active biome, then round again. Each turn covers the same span of time, so the biomes stay in step. Bodies moving between biomes arrive at the start of the turn of the biome they go to.
+261. [ ] **When a biome hardens.** An evolving biome hardens (Phase 23) once it has supported 20 bodies of one species for 20 years on at least one of its chunks. The two Paradises never change. Every biome's state is kept in memory between turns.
+262. [ ] **Travellers get new ground.** A body that needs more room and reaches a chunk's edge walks onto a new chunk made with about the same statistics, so wide-ranging bodies can be simulated, with their life patterns remembered, while one chunk is the main one simulated.
+263. [ ] **Evolution counts every copy.** A saved chunk rolls mutants at the rate of the whole population it stands for. A mutant becomes a real body on the simulated chunk, and that chunk runs again (this is how step 252, settled areas sleep, is done).
+264. [ ] **Remove the caps (step 208b).** Only after 255–263 work: `maxCreatures`, the birth waiting list's places and the bodies per square go. Crowding comes only from food, room and upkeep.
+265. [ ] **World-scale test (step 254).** A world 10 times today's size runs at 100× speed and keeps diversifying, with no cap on bodies.
+
+## Phase 32 — All cores
+
+266. [ ] **Creature updates on all cores.** Deciding, eating, fighting, breeding and moving run across every core (step 102). Changes to shared things are gathered and applied in a fixed order, so a run gives the same results on any number of cores.
+267. [ ] **Trials on all cores.** Physics trials of different bodies run at once, one per core.
+
+## Phase 33 — One body model
+
+268. [ ] Steps 218–220 and 186: only the body genome and exact bodies remain; old saves convert once when read.
+
+## Phase 34 — Wounded bodies
+
+269. [ ] Steps 229b–229d and 232: the wounded body, its wounded trials and card, its wounded look, and wounded behaviour in the game (a body 50% or more of the way to dead uses its wounded speeds, reach, damage and clips).
+
+## Storage tissue, redone (designer, 2026-12-10)
+
+270. [x] **Storage holds what the body already has.** Storage tissue does not raise how much a body holds; what a body holds is in its tissue, and an eater gets it with the meat. An eater that can't reach the storage tissue (height, climbing, cover, underground) can't eat that share of the body, so each bite is worth that much less to it. The trait costs about what insulation does.
+271. [ ] **Trial caching (step 250)** and the **climate drift test (step 224)** go ahead. The 1,000-year test (step 128) is on hold. *(250 done; 224 built, and it fails: see the notes.)*
+
+**Notes (2026-12-10).**
+- **270:** storage tissue no longer raises what a body holds (the reserve gain is gone). An eater that can't reach the storage tissue (`StoreReachable`: height, climbing, cover, underground) gets that share less of every bite. Its cost went from 0.03 to 0.04 × storage² of the tissue type's upkeep (insulation's rate). A first try that also handed an eater the bitten body's reserves gave eaters far more food and failed three of four seeds; it was dropped. Phase check (150 years), seeds 1, 2, 3 and 5: all four pass (bodies that eat on average 81, 75, 78, 166; species alive at the end 5, 6, 5, 13, at most 11 to 15).
+- **250:** a new body whose shape (size taken out, numbers within about 5%) matches a body already measured takes that card scaled to its mass (`ShapeKey`, `TrialQueue.nearCards`, setting `nearCardSharing`). Identical bodies were already cached and new forms already used their parent's card until their own came; the cards fit the 10× budget (AbilityTests).
+- **224 (built, fails):** `LongRunTests -climate` compares every living body with its founder where it lives: how far its comfort moved towards the air, and what the temperature costs it through the year. In 60-year runs at −6, 0 and +12 °C, nothing adapted: comfort moved 0.1 to 0.4 °C *away* from the air, and the cost rose slightly (at +12 °C, 136% of upkeep for the founders at the year's extremes, 142% for the living). At −12 °C (and −6 °C on seed 1) the founders could not be planted at all (allowed: a harsh world). The reason is in the model: every body's proper internal range is the same (8–42 °C), so comfort can only move by the body's own warmth, which only lowers it (never above about 25 °C), and still bodies make almost no heat. A body can't adapt to heat at all, and barely to cold. Needs the designer's decision.
 
 ## Dropped from the old Phases 18–26 (2026-12-03)
 

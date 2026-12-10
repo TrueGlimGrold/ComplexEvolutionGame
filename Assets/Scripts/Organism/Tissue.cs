@@ -263,7 +263,7 @@ namespace Evolution.Organism
             if (elasticStorage > 0f) Cost(TissueTrait.ElasticStorage, b * 0.04f * Sq(elasticStorage / 200f));
             if (contractility > 0f) Cost(TissueTrait.Contractility, b * 0.08f * Sq(contractility));
             if (intake > 0f) Cost(TissueTrait.Intake, b * 0.03f * Sq(intake));
-            if (storage > 0f) Cost(TissueTrait.Storage, b * 0.03f * Sq(storage));
+            if (storage > 0f) Cost(TissueTrait.Storage, b * 0.04f * Sq(storage));   // step 270: about what insulation costs
             // Strong muscle needs protein (2026-12-07): none for plain muscle, more the stronger it is. Protein comes only from meat.
             if (type == TissueType.Muscle) nut.UseAs(TissueTrait.TensileStrength, Nutrient.Protein, TissueNutrition.StrongMuscleProtein(tensileStrength, b));
 

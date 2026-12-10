@@ -226,7 +226,7 @@ namespace Evolution.EditorTools
                 float eaten0 = pop.forms.Sum(f => f.dietKg.Sum()), water = pop.waterKgDrunk;
                 var seen = new System.Collections.Generic.HashSet<CreatureActivity>();
                 var modes = new System.Collections.Generic.HashSet<MoveMode>();
-                var tally = new int[24];
+                var tally = new int[System.Enum.GetValues(typeof(CreatureActivity)).Length * 3];
                 var aims = new System.Collections.Generic.Dictionary<string, int>();
                 for (int d = 0; d < 240; d++)   // an offspring costs 3 x its body: founders need a few months to save up
                 {
@@ -240,7 +240,7 @@ namespace Evolution.EditorTools
                             $"E {c.energy / c.form.body.cost:0.00} ready {pop.ReadyToBreed(c, 1f)} grow {c.growth:0.00} T {c.bodyTemperature:0} stores " +
                             string.Join(",", Enumerable.Range(0, c.stores.Length).Select(i => (c.stores[i] / Mathf.Max(1e-6f, c.form.storeCapacity[i])).ToString("0.0"))))));
                 }
-                sb.AppendLine("       time spent: " + string.Join(", ", Enumerable.Range(0, 24).Where(i => tally[i] > 0).Select(i => $"{(CreatureActivity)(i / 3)}/{(CreatureState)(i % 3)} {tally[i]}")));
+                sb.AppendLine("       time spent: " + string.Join(", ", Enumerable.Range(0, tally.Length).Where(i => tally[i] > 0).Select(i => $"{(CreatureActivity)(i / 3)}/{(CreatureState)(i % 3)} {tally[i]}")));
                 sb.AppendLine("       eat aims: " + string.Join(", ", aims.Select(kv => kv.Key + " " + kv.Value)) + $"; inputs of one: {string.Join(" ", started[0].brainInputs.Select(v => v.ToString("0.00")))}; outputs {string.Join(" ", started[0].brainOutputs.Select(v => v.ToString("0.0")))}");
                 sb.AppendLine("       deaths: " + string.Join(", ", started.Where(c => c.dead).Select(c => c.deathCause)) + $"; air here {sim.world.Temperature(sim.world.CellOf(spot), sim.Day):0} C");
                 Check(pop.creatures.Count(c => !c.dead) > 0 && pop.births > births && pop.forms.Sum(f => f.dietKg.Sum()) > eaten0 && pop.waterKgDrunk > water,

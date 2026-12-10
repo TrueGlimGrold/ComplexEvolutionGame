@@ -187,7 +187,7 @@ namespace Evolution.Creatures
         public int born, starved, oldAge, malnourished, gaitImprovements, froze, overheated, killed;
         /// <summary>Deaths from running out of oxygen (step 171).</summary>
         public int suffocated;
-        public int trampled, storesTaken, fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
+        public int trampled, storesTaken, storesHidden, fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
         public float killedKgEaten, scavengedKg, thornDamage;
         public float hpHealed;
         /// <summary>Malnutrition deaths per tracked nutrient.</summary>
@@ -605,7 +605,7 @@ namespace Evolution.Creatures
 
         void EnsureReserves(CreatureForm form)
         {
-            if (form.storeCapacity == null) form.SetReserves(_sim.settings.nutrientReserveDays * (1f + (form.stats?.storeShare ?? 0f) * _sim.settings.storageReserveGain), _sim.settings.waterReserveDays);   // step 234a: storage tissue holds more
+            if (form.storeCapacity == null) form.SetReserves(_sim.settings.nutrientReserveDays, _sim.settings.waterReserveDays);   // step 270: storage tissue holds no more than any body
         }
 
         /// <summary>
