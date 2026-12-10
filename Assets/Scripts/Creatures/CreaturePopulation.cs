@@ -187,7 +187,7 @@ namespace Evolution.Creatures
         public int born, starved, oldAge, malnourished, gaitImprovements, froze, overheated, killed;
         /// <summary>Deaths from running out of oxygen (step 171).</summary>
         public int suffocated;
-        public int fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
+        public int trampled, storesTaken, fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
         public float killedKgEaten, scavengedKg, thornDamage;
         public float hpHealed;
         /// <summary>Malnutrition deaths per tracked nutrient.</summary>
@@ -605,7 +605,7 @@ namespace Evolution.Creatures
 
         void EnsureReserves(CreatureForm form)
         {
-            if (form.storeCapacity == null) form.SetReserves(_sim.settings.nutrientReserveDays, _sim.settings.waterReserveDays);
+            if (form.storeCapacity == null) form.SetReserves(_sim.settings.nutrientReserveDays * (1f + (form.stats?.storeShare ?? 0f) * _sim.settings.storageReserveGain), _sim.settings.waterReserveDays);   // step 234a: storage tissue holds more
         }
 
         /// <summary>
@@ -820,8 +820,8 @@ namespace Evolution.Creatures
                 // Step 227a: a body struck and held by one that holds harder than it can pull can't run while it is in reach.
                 bool heldA = r.hitsB > 0 && gap <= reachB && Holds(b, a), heldB = r.hitsA > 0 && gap <= reachA && Holds(a, b);
                 float d = 0f;
-                if (mA == EncounterMove.Attack && gap > reachA) d -= vA; else if (mA == EncounterMove.Flee && !heldA) d += vA * flee;
-                if (mB == EncounterMove.Attack && gap > reachB) d -= vB; else if (mB == EncounterMove.Flee && !heldB) d += vB * flee;
+                if (mA == EncounterMove.Attack && gap > reachA) d -= vA; else if (mA == EncounterMove.Flee && !heldA) d += FleeSpeed(a, vA, flee);
+                if (mB == EncounterMove.Attack && gap > reachB) d -= vB; else if (mB == EncounterMove.Flee && !heldB) d += FleeSpeed(b, vB, flee);
                 gap = Mathf.Max(0f, gap + d * EncounterStep);
                 t += EncounterStep;
                 // Striking, each at its own pace; after each of its moves a body thinks again.
@@ -917,6 +917,18 @@ namespace Evolution.Creatures
             float hp = 0f, hurt = 0f;
             for (int i = 0; i < c.form.damage.parts.Length && i < c.wounds.Length; i++) { hp += c.form.damage.parts[i].hp; hurt += c.wounds[i]; }
             return hp > 0f ? Mathf.Clamp01(1f - hurt / hp) : 1f;
+        }
+
+        /// <summary>
+        /// Step 235: how fast a body runs away: its hurrying speed times the flee setting, but never faster than its card's running
+        /// speed (an exact body never moves faster than its trials found it can).
+        /// </summary>
+        float FleeSpeed(Creature c, float v, float flee)
+        {
+            var card = c.form.ability;
+            if (!c.form.Exact || card == null) return v * flee;
+            float run = Mathf.Max(card.run, card.walk) * CreatureForm.ExactSpeedScale * c.form.body.endurance * c.fx.speed * SpeedScale(c);
+            return Mathf.Min(v * flee, Mathf.Max(v, run));
         }
 
         /// <summary>Metres a second it moves when it hurries (its ability card or gait race; wounds slow it).</summary>

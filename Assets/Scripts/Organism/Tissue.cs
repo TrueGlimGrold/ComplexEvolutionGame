@@ -57,6 +57,8 @@ namespace Evolution.Organism
         public float slickness;
         /// <summary>J per kg it can store when stretched and give back at once (fast reaches, jumping).</summary>
         public float elasticStorage;
+        /// <summary>Phase 27 (step 234a): share of this tissue that holds the body's nutrient stores (0 = none, free).</summary>
+        public float storage;
         /// <summary>Extra pulling strength. Muscle tissue pulls by its type; any tissue with contractility &gt; 0 pulls too, with
         /// a force of (type pull + contractility) × tensile strength.</summary>
         public float contractility;
@@ -261,6 +263,7 @@ namespace Evolution.Organism
             if (elasticStorage > 0f) Cost(TissueTrait.ElasticStorage, b * 0.04f * Sq(elasticStorage / 200f));
             if (contractility > 0f) Cost(TissueTrait.Contractility, b * 0.08f * Sq(contractility));
             if (intake > 0f) Cost(TissueTrait.Intake, b * 0.03f * Sq(intake));
+            if (storage > 0f) Cost(TissueTrait.Storage, b * 0.03f * Sq(storage));
             // Strong muscle needs protein (2026-12-07): none for plain muscle, more the stronger it is. Protein comes only from meat.
             if (type == TissueType.Muscle) nut.UseAs(TissueTrait.TensileStrength, Nutrient.Protein, TissueNutrition.StrongMuscleProtein(tensileStrength, b));
 

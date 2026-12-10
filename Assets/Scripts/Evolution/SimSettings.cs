@@ -114,6 +114,10 @@ namespace Evolution.Sim
         [Tooltip("Phase 26 (step 227b): wind across this world or tile (m/s; set by its biome). A still body the wind pushes harder than it is anchored can't settle there; a moving one is slowed by the share of its strength the wind takes.")]
         public float windSpeed = 0f;
         public bool windTrials = true;
+        [Tooltip("Phase 27 (step 234): a body walking onto a still one heavier than its crush mass crushes it (a blunt blow from the extra weight).")]
+        public bool trampling = true;
+        [Tooltip("Phase 27 (step 234a): how many times more a body made all of storage tissue can store (reserve days × (1 + share × this)).")]
+        public float storageReserveGain = 20f;
         [Tooltip("Phase 25: a body's temperature losses stay within this many times the default body's, either way (a body burns or sheds heat only so fast).")]
         [Range(1f, 100f)] public float temperatureLossRange = 4f;
 

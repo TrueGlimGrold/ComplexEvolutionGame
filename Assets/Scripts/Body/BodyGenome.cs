@@ -550,7 +550,7 @@ namespace Evolution.Body
         {
             float F() => 0.8f + 0.45f * (float)rng.NextDouble();
             float Step() => rng.Next(2) == 0 ? 0.05f : -0.05f;   // up or down, so a trait can be lost as well as gained
-            switch (rng.Next(16))
+            switch (rng.Next(17))
             {
                 case 0: t.density *= F(); return "density";
                 case 1: t.hardness *= F(); return "hardness";
@@ -574,6 +574,7 @@ namespace Evolution.Body
                     t.shade = Mathf.Clamp01(t.shade + ((float)rng.NextDouble() - 0.5f) * 0.12f);
                     return "outer colour";
                 }
+                case 15: t.storage = Mathf.Clamp01(t.storage * F() + Step()); return "storage";
                 default: t.lifespanDays = Mathf.Max(5f, t.lifespanDays * F()); return "lifespan";
             }
         }

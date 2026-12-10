@@ -698,6 +698,7 @@ namespace Evolution.BodyEditing
             ch |= Field(ref x.insulation, "Insulation", 0f, 1f, "0.00");
             ch |= Field(ref x.buoyancy, "Buoyancy", 0f, 1f, "0.00");
             ch |= Field(ref x.elasticStorage, "Springiness", 0f, 1f, "0.00");
+            ch |= Field(ref x.storage, "Storage", 0f, 1f, "0.00");
             ch |= Field(ref x.waterBreathing, "Breathes water", 0f, 1f, "0.00");
             ch |= Field(ref x.intake, "Takes in (intake)", 0f, 1f, "0.00");
             float sun = x.GetAbsorption(Nutrient.Sunlight), sunN = Slider("Catches light", sun, 0f, 1f, "0.00");

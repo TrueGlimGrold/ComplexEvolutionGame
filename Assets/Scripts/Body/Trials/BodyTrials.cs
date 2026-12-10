@@ -289,6 +289,7 @@ namespace Evolution.Body.Trials
             if (sp.targetRadius > 0f) targets[i] = HangBall(laneRoot.transform, origin + sp.targetCentre, sp.targetRadius, sp.targetMass, sp.targetFree);
             if (targets[i] != null && !sp.targetFree && groundBox != null) Physics.IgnoreCollision(targets[i].GetComponent<Collider>(), groundBox);   // (a hanging ball passes through the ground)
             var inst = new RigInstance(t, sp.env, sp.drive, laneRoot.transform, origin, sp.rotation, lift, _ground, _flags, i);
+            inst.checkEnergy = !sp.targetFree && float.IsInfinity(sp.env.waterLevel) && sp.launch == Vector3.zero && !sp.drive.impulse;
             if (sp.launch != Vector3.zero) { foreach (var rb in inst.parts) if (!rb.isKinematic) rb.linearVelocity = sp.launch; inst.Refresh(); }
             lanes.Add(inst);
             Physics.SyncTransforms();

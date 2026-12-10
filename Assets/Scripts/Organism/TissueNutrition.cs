@@ -14,7 +14,9 @@ namespace Evolution.Organism
         // Phase 14 (step 135). All start at 0, which costs nothing, so older tissues are unchanged.
         Insulation, Buoyancy, Slickness, ElasticStorage, Contractility,
         // Phase 20 (step 193): taking in what the tissue touches.
-        Intake
+        Intake,
+        // Phase 27 (step 234a): holding the body's stores.
+        Storage
     }
 
     /// <summary>
@@ -75,6 +77,7 @@ namespace Evolution.Organism
             TissueTrait.ElasticStorage => plant ? Nutrient.Nitrogen : Nutrient.Protein, // springy proteins (like resilin) store energy
             TissueTrait.Contractility => plant ? Nutrient.Nitrogen : Nutrient.Protein,  // the proteins that pull (like actin and myosin)
             TissueTrait.Intake => Nutrient.Potassium,                                   // potassium pumps drive what is taken in
+            TissueTrait.Storage => Nutrient.Phosphorus,
             _ => Nutrient.Sunlight,
         };
 

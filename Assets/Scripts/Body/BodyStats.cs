@@ -23,6 +23,9 @@ namespace Evolution.Body
         // ---- Energy sources (step 138) ----
         /// <summary>0..1: share of the body's volume that is in the ground. An eater above the ground can't bite it (Phase 20).</summary>
         public float buriedShare;
+        /// <summary>Step 234a: share of the body (by volume) that holds its stores, the stores' height above its lowest point (m), and the
+        /// energy (J) to break through the tissue covering them (measured once per design, as a cut through those rings).</summary>
+        public float storeShare, storeHeight, storeCover;
         /// <summary>m² × light absorption of every outer surface above the ground that absorbs sunlight (not inside a gut).</summary>
         public float lightCapture;
         /// <summary>m² × water absorption of every outer surface below the ground with tissue that takes things in (intake: roots).</summary>
@@ -237,6 +240,7 @@ namespace Evolution.Body
             }
             float tissueMass = st.mass;
             Spine(g, out st.length, out st.radius);
+            Stores(g, st);
             Intake(g, st);
             float mt = Mathf.Max(1e-6f, st.mass);
             st.lifespanDays = life / Mathf.Max(1e-6f, tissueMass);
@@ -320,6 +324,42 @@ namespace Evolution.Body
 
         /// <summary>The least share of a section in the ground that counts as buried (roots it if its tissue takes from the soil).</summary>
         public const float MinBuried = 0.1f;
+
+        /// <summary>
+        /// Step 234a: where a body keeps its stores. Each layer of tissue with a storage trait holds that share of its volume; the
+        /// stores sit at the volume-weighted height of those layers; and what covers them is every ring outside them, cut through.
+        /// </summary>
+        static void Stores(BodyGraph g, BodyStats st)
+        {
+            float total = 0f, store = 0f, hSum = 0f, cover = 0f, low = float.MaxValue;
+            foreach (var s in g.sections) low = Mathf.Min(low, Mathf.Min(s.a.y, s.b.y) - s.MaxRadius);
+            for (int si = 0; si < g.sections.Count; si++)
+            {
+                var s = g.sections[si];
+                float inner = 0f; int outermostStore = -1;
+                for (int k = 0; k < s.layers.Count; k++)
+                {
+                    var l = s.layers[k];
+                    Shell(s, s.Length, inner, l.outer, out float v, out _);
+                    v *= l.fill * l.cover;
+                    total += v;
+                    float sv = v * Mathf.Clamp01(g.tissues[l.tissue].storage);
+                    if (sv > 0f) { store += sv; hSum += sv * (0.5f * (s.a.y + s.b.y) - low); outermostStore = k; }
+                    inner = l.outer;
+                }
+                if (outermostStore < 0) continue;
+                float r = s.MaxRadius, inn = s.layers[outermostStore].outer;
+                for (int k = outermostStore + 1; k < s.layers.Count; k++)
+                {
+                    var l = s.layers[k]; var t = g.tissues[l.tissue];
+                    cover += Mathf.PI * r * r * (l.outer * l.outer - inn * inn) * l.fill * l.cover * (t.hardness + 1f) * (1f + t.toughness) * t.tensileStrength * 1e3f * Trials.Tolerance.CutScale;
+                    inn = l.outer;
+                }
+            }
+            st.storeShare = total > 0f ? store / total : 0f;
+            st.storeHeight = store > 0f ? hSum / store : 0f;
+            st.storeCover = cover;
+        }
 
         public static float BuriedShare(Section s)
         {

@@ -823,6 +823,47 @@ namespace Evolution.Creatures
 
         public const float MinGrazedSize = 0.1f;
 
+        /// <summary>
+        /// Step 234a: whether an eater can get at a body's stores. High enough: the stores' height is within its reach, or within the
+        /// body's own height if it can climb it (it holds a wall and weighs less than the body's crush mass). Through the cover: ten
+        /// of its best hits break the tissue around them. Stores underground are out of reach unless it pulls the body out.
+        /// </summary>
+        bool StoreReachable(Creature c, Creature o)
+        {
+            var st = o.form.stats; var card = c.form.ability;
+            if (st == null || card == null) return false;
+            float ls = LengthScale(o);
+            float storeH = st.storeHeight * ls;
+            float height = 0f; foreach (var s in o.form.graph?.sections ?? new List<Body.Section>()) height = Mathf.Max(height, Mathf.Max(s.a.y, s.b.y) + s.MaxRadius);
+            height *= ls;
+            float lowY = 0f; foreach (var s in o.form.graph?.sections ?? new List<Body.Section>()) lowY = Mathf.Min(lowY, Mathf.Min(s.a.y, s.b.y) - s.MaxRadius);
+            float ground = -lowY * ls;   // its lowest point is this far below the ground
+            if (storeH < ground && !PullsOut(c, o)) return false;
+            float reach = card.reachHeight * LengthScale(c) + ground;
+            bool climbs = card.steepestHold >= 90f && card.clingSlickTrunk >= st.slickness && o.form.ability != null && c.form.body.mass * c.growth < o.form.ability.crushMass * Mathf.Max(0.05f, o.growth);
+            if (climbs) reach = Mathf.Max(reach, height);
+            if (storeH > reach) return false;
+            var best = card.Best;
+            return best != null && 10f * best.damage >= st.storeCover * ls * ls;
+        }
+
+        /// <summary>Step 234a: the eater takes the same share of the body's stores as of its body.</summary>
+        void TakeStores(Creature c, Creature o, float share)
+        {
+            if (o.stores == null || c.stores == null) return;
+            share = Mathf.Clamp01(share);
+            var cap = c.form.storeCapacity;
+            for (int i = 0; i < o.stores.Length && i < c.stores.Length; i++)
+            {
+                float take = o.stores[i] * share;
+                o.stores[i] -= take;
+                c.stores[i] = cap != null && i < cap.Length ? Mathf.Min(cap[i], c.stores[i] + take) : c.stores[i] + take;
+            }
+            float e = Mathf.Max(0f, o.energy) * share * Mathf.Clamp01(o.form.stats.storeShare * 5f);
+            o.energy -= e; c.energy += e;
+            storesTaken++;
+        }
+
         /// <summary>Step 227a: whether an eater holds harder than a body in the ground is anchored (both from their grip trials).</summary>
         bool PullsOut(Creature eater, Creature o)
         {
@@ -841,6 +882,7 @@ namespace Evolution.Creatures
             float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, o.form, kg);
+            if ((o.form.stats?.storeShare ?? 0f) > 0f && StoreReachable(c, o)) TakeStores(c, o, kg / mass);   // step 234a
             killedKgEaten += kg;
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
             o.growth = Mathf.Max(buried, o.growth - kg / Mathf.Max(1e-3f, o.form.body.mass));
@@ -975,8 +1017,36 @@ namespace Evolution.Creatures
             // The recorded walk advances one cycle per cycleDistance metres, so the feet don't skate (shorter strides when small).
             float perCycle = (c.form.gait != null && c.form.gait.Moves ? c.form.gait.cycleDistance : body.stride * body.gripEfficiency) * LengthScale(c);
             c.gaitPhase += step / Mathf.Max(1e-3f, perCycle);
+            int cellBefore = w.CellOf(c.pos);
             c.pos = w.Wrap(next);   // Phase 22: on a tile, off one edge and in at the other
+            if (mode != MoveMode.Flying && mode != MoveMode.Swimming && mode != MoveMode.Drifting && w.CellOf(c.pos) != cellBefore) Trample(c);
             c.surface = SurfaceFor(mode, w, w.CellOf(next), c.surface);
+        }
+
+        readonly List<int> _trampleNear = new List<int>();
+
+        /// <summary>
+        /// Step 234: a body walking or climbing onto a still one heavier than that body's crush mass (its tolerance trial) crushes it:
+        /// it takes the weight beyond its crush mass, over a tenth of a metre, as a blunt blow, and may die of it. Checked when it
+        /// enters a new cell; a body that can move gets out of the way.
+        /// </summary>
+        void Trample(Creature c)
+        {
+            if (!_sim.settings.trampling || !_gridLive) return;
+            float weight = c.form.body.mass * c.growth;
+            float r = 0.5f * Length(c);
+            CreaturesNear(c.pos, r, _trampleNear);
+            foreach (int i in _trampleNear)
+            {
+                if (i < 0 || i >= creatures.Count) continue;
+                var o = creatures[i];
+                if (o == c || o.dead || CanMove(o) || o.form.ability == null) continue;
+                float crush = o.form.ability.crushMass * Mathf.Max(0.05f, o.growth);
+                if (crush <= 0f || weight <= crush) continue;
+                if ((o.pos - c.pos).sqrMagnitude > (r + 0.5f * Length(o)) * (r + 0.5f * Length(o))) continue;
+                Hurt(o, (weight - crush) * 9.81f * 0.1f, DamageType.Bludgeoning);
+                trampled++;
+            }
         }
 
         /// <summary>In deep water, anything not flying is carried along by the current (step 168).</summary>

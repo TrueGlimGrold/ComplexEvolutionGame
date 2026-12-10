@@ -363,6 +363,12 @@ namespace Evolution.Body.Trials
         }
         public string note;
         public float work, time;
+        /// <summary>Step 235: whether the energy rule applies (off where something outside the body hits it, as the dropped ball does,
+        /// or where water lifts it).</summary>
+        public bool checkEnergy = true;
+        float _ke0, _pe0, _comPath, _velPath; Vector3 _lastCom; int _gapsAtCheck;
+        /// <summary>Step 235: tries thrown out for gaining energy, how many while a joint was pulled back together, and the last cause.</summary>
+        public static int EnergyBreaks, EnergyBreaksAtJoints; public static string LastEnergyBreak;
         public Vector3 startCom;
         // Tracking (filled while running).
         public float maxHeightGain, maxMouthHeight, maxMouthReach, maxEyeHeight, minLowest = float.MaxValue, maxSpeed;
@@ -756,6 +762,50 @@ namespace Evolution.Body.Trials
                     for (int q = 0; q < parts.Length; q++) { parts[q].isKinematic = true; _kin[q] = true; }
                     return;
                 }
+            }
+            // Step 235: nor may it travel further than its parts' speeds carry it (a joint pulled back together moves a part without
+            // giving it speed; repeated, that carries a body off at an absurd pace).
+            {
+                var cNow = Com();
+                if (_step > 1) { _comPath += (cNow - _lastCom).magnitude; _velPath += ComVelocity().magnitude * dt; }
+                _lastCom = cNow;
+                if (checkEnergy && time > 0.3f && _comPath > 1.5f * _velPath + 0.05f * t.size)
+                {
+                    broken = true;
+                    note = $"moved {_comPath:0.###} m where its speed carried it {_velPath:0.###} m (a joint was pulled back together)";
+                    EnergyBreaks++; EnergyBreaksAtJoints++; LastEnergyBreak = note;
+                    for (int q = 0; q < parts.Length; q++) { parts[q].isKinematic = true; _kin[q] = true; }
+                    return;
+                }
+            }
+            // Step 235: no try may gain more energy of motion than its muscles put in (plus what it started with, the height it
+            // lost and its springs). A try that does is thrown out, and the cause logged.
+            if (checkEnergy)
+            {
+                float ke = 0f, pe = 0f;
+                for (int p = 0; p < parts.Length; p++)
+                {
+                    if (_kin[p]) continue;
+                    ke += 0.5f * _mass[p] * _vel[p].sqrMagnitude;
+                    var rb = parts[p];
+                    var wl = Quaternion.Inverse(rb.rotation * rb.inertiaTensorRotation) * _ang[p];
+                    var it = rb.inertiaTensor;
+                    ke += 0.5f * (it.x * wl.x * wl.x + it.y * wl.y * wl.y + it.z * wl.z * wl.z);
+                    pe -= _mass[p] * Vector3.Dot(env.gravity, _comW[p]);
+                }
+                if (_step == 1) { _ke0 = ke; _pe0 = pe; }
+                float budget = work + _ke0 + (_pe0 - pe) + t.elasticEnergy;
+                float slack = 0.25f * t.totalMass * 9.81f * t.size + 1e-3f;   // (what a fall of a quarter of its size gives: the solver's own jitter)
+                if (ke > 1.5f * Mathf.Max(0f, budget) + slack)
+                {
+                    broken = true;
+                    note = $"gained energy: {ke:0.###} J of motion against {budget:0.###} J put in" + (gapsClosed > _gapsAtCheck ? " (a joint was pulled back together)" : " (contact or grip)");
+                    EnergyBreaks++; LastEnergyBreak = note;
+                    if (gapsClosed > _gapsAtCheck) EnergyBreaksAtJoints++;
+                    for (int q = 0; q < parts.Length; q++) { parts[q].isKinematic = true; _kin[q] = true; }
+                    return;
+                }
+                _gapsAtCheck = gapsClosed;
             }
             var com = Com();
             if (snapTime < 0f && time >= SnapAt) { snapCom = com; snapVel = ComVelocity(); snapTime = time; }

@@ -90,6 +90,7 @@ namespace Evolution.Organism
             if (t.buoyancy != 0f) Put(p + ".buoyancy", t.buoyancy);
             if (t.slickness != 0f) Put(p + ".slickness", t.slickness);
             if (t.elasticStorage != 0f) Put(p + ".elasticStorage", t.elasticStorage);
+            if (t.storage != 0f) Put(p + ".storage", t.storage);
             if (t.contractility != 0f) Put(p + ".contractility", t.contractility);
             if (t.waterBreathing != 0f) Put(p + ".waterBreathing", t.waterBreathing);
             if (t.intake != 0f) Put(p + ".intake", t.intake);
@@ -137,6 +138,7 @@ namespace Evolution.Organism
             t.buoyancy = F(p + ".buoyancy", like.buoyancy);
             t.slickness = F(p + ".slickness", like.slickness);
             t.elasticStorage = F(p + ".elasticStorage", like.elasticStorage);
+            t.storage = F(p + ".storage", like.storage);
             t.contractility = F(p + ".contractility", like.contractility);
             t.waterBreathing = F(p + ".waterBreathing", like.waterBreathing);
             t.intake = F(p + ".intake", like.intake);
