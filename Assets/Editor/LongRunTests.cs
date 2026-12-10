@@ -241,6 +241,14 @@ namespace Evolution.EditorTools
                 sb.AppendLine($"[LongRun] {tag}: comfort temperature: living bodies {Mean(live)} °C (movers {Mean(live.Where(c => !c.form.rooted))}, still {Mean(live.Where(c => c.form.rooted))}); founders {Comfort(sim.creatures.founder):0.0} (mover) / {(sim.creatures.rootedFounder != null ? Comfort(sim.creatures.rootedFounder).ToString("0.0") : "-")} (still); mean land air {(airN > 0 ? airSum / airN : 0):0.0} °C");
             }
             if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, dormancies {sim.creatures.dormancies}, trampled {sim.creatures.trampled}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");
+            // Step 248: how diverse life ended up (the last year recorded) and at best.
+            var dv = sim?.history?.diversity;
+            if (dv != null && dv.Count >= 5 && dv[0].values.Count > 0)
+            {
+                string Last(int k) => dv[k].values[dv[k].values.Count - 1].ToString("0.#");
+                float Max(int k) { float m = 0f; foreach (var v in dv[k].values) m = Mathf.Max(m, v); return m; }
+                sb.AppendLine($"[LongRun] {tag}: diversity: species {Last(0)} (most {Max(0):0}), body plans {Last(1)} (most {Max(1):0}), tissue mixes {Last(2)}, most sections {Last(3)} (most {Max(3):0}), changes since the founder {Last(4)}");
+            }
             if (sim?.creatures != null) { var p = sim.creatures; sb.AppendLine($"[LongRun] {tag}: body deaths: starved {p.starved}, malnourished {p.malnourished}, cold {p.froze}, heat {p.overheated}, old age {p.oldAge}, killed {p.killed}, poisoned {p.poisoned}, thorns {p.thorned}, suffocated {p.suffocated}; born {p.born}; malnutrition by nutrient: " +
                 string.Join(", ", Enumerable.Range(0, p.malnutritionDeaths.Length).Where(k => p.malnutritionDeaths[k] > 0).Select(k => $"{CreatureNutrition.Tracked[k]} {p.malnutritionDeaths[k]}"))); }
             if (sim?.creatures != null && settings.creatureCaves) sb.AppendLine($"[LongRun] {tag}: caves: {sim.creatures.caveEntries} entries, {sim.creatures.caveExits} exits, film eaten {sim.caveFilmEaten:0} kg on {sim.caveFilmCells.Length} cave-floor cells, {sim.creatures.creatures.Count(CreaturePopulation.InCave)} in caves at the end");

@@ -66,7 +66,8 @@ namespace Evolution.Sim
 
         // ---------------- Graphs (roadmap step 114) ----------------
 
-        enum GraphTab { Species, CreatureTraits }
+        enum GraphTab { Species, CreatureTraits, Diversity }
+        int _diversity = 0;
         GraphTab _graphTab;
         int _creatureTrait = 0;
         Texture2D _graph;
@@ -81,7 +82,7 @@ namespace Evolution.Sim
             GUILayout.BeginHorizontal();
             foreach (GraphTab t in System.Enum.GetValues(typeof(GraphTab)))
             {
-                string name = t == GraphTab.Species ? "Species" : "Traits";
+                string name = t == GraphTab.Species ? "Species" : t == GraphTab.Diversity ? "Diversity" : "Traits";
                 if (GUILayout.Button(name, _graphTab == t ? _buttonOn : _button)) _graphTab = t;
             }
             GUILayout.EndHorizontal();
@@ -101,7 +102,20 @@ namespace Evolution.Sim
                 }
             }
 
-            string key = $"{_graphTab}/{_creatureTrait}/{(int)sim.Years}/{h.species.Count}";
+            if (_graphTab == GraphTab.Diversity)
+            {
+                // Step 248: one diversity measure at a time.
+                var names = SimHistory.DiversityNames;
+                for (int i = 0; i < names.Length; i += 3)
+                {
+                    GUILayout.BeginHorizontal();
+                    for (int k = i; k < Mathf.Min(names.Length, i + 3); k++)
+                        if (GUILayout.Button(names[k].name, _diversity == k ? _buttonOn : _button)) _diversity = k;
+                    GUILayout.EndHorizontal();
+                }
+            }
+
+            string key = $"{_graphTab}/{_creatureTrait}/{_diversity}/{(int)sim.Years}/{h.species.Count}";
             if (_graph == null) _graph = new Texture2D(GraphW, GraphH, TextureFormat.RGBA32, false) { hideFlags = HideFlags.DontSave, filterMode = FilterMode.Bilinear };
             if (key != _graphKey) { DrawGraph(sim); _graphKey = key; }
 
@@ -109,6 +123,7 @@ namespace Evolution.Sim
             string title = _graphTab switch
             {
                 GraphTab.Species => "Bodies of each species, at the end of each year",
+                GraphTab.Diversity => SimHistory.DiversityNames[_diversity].name + ", at the end of each year",
                 _ => $"Average {SimHistory.CreatureTraitNames[_creatureTrait].name.ToLower()} of the living bodies" + Unit(SimHistory.CreatureTraitNames[_creatureTrait].unit),
             };
             GUILayout.Label($"<b>{title}</b>", _small);
@@ -159,6 +174,9 @@ namespace Evolution.Sim
                         series.Add((s.start, v, s.color, s.name));
                     }
                     break;
+                case GraphTab.Diversity:
+                    if (h.diversity != null && _diversity < h.diversity.Count) { var t = h.diversity[_diversity]; series.Add((t.start, t.values, new Color(0.55f, 0.9f, 0.6f), t.name)); }
+                    break;
                 case GraphTab.CreatureTraits:
                     if (_creatureTrait < h.creatureTraits.Count) { var t = h.creatureTraits[_creatureTrait]; series.Add((t.start, t.values, new Color(0.73f, 0.71f, 1f), t.name)); }
                     break;
@@ -178,7 +196,7 @@ namespace Evolution.Sim
                     end = Mathf.Max(end, s.start + s.values.Count - 1);
                     foreach (float v in s.values) { min = Mathf.Min(min, v); max = Mathf.Max(max, v); }
                 }
-                bool counts = _graphTab == GraphTab.Species;
+                bool counts = _graphTab == GraphTab.Species || _graphTab == GraphTab.Diversity;
                 if (counts) min = 0f;
                 if (max - min < 1e-4f) { max += 0.5f; min -= counts ? 0f : 0.5f; }
                 float pad = (max - min) * 0.05f;

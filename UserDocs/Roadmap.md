@@ -885,7 +885,7 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 
 ## Phase 30 — Diversity, quickly and at scale
 
-248. [ ] **Measure diversity.** Track every year, and graph in the HUD:
+248. [x] **Measure diversity.** Track every year, and graph in the HUD:
    - species alive;
    - distinct body plans (by number of sections and joints, and by tissue mix);
    - the most complex body;
@@ -901,6 +901,13 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
    - **Checked against a world with no sleeping:** the same seeds run with and without it, and the numbers of species, the most complex body and the population over time must match closely.
 253. [ ] **Very small and very long lives** (old Phase 24 and the micro-life decision, trimmed). Bodies smaller than about 1 cm are kept as fields per cell, and long-lived and short-lived life run on different time steps. Only if the world-scale test needs it.
 254. [ ] **World-scale test.** A world 10 times today's size runs at 100× speed and keeps diversifying.
+
+
+**Phase 30 notes (2026-12-10).**
+- **248:** every year the world records: species alive; distinct body plans by number of sections and joints, and by the mix of tissue kinds; the body with most sections; and how far life has drifted from its founders (the mean number of changes, form to form, back to a founder, over every living body). The Graphs panel has a Diversity tab (one measure at a time) and the long-run report prints the last and highest values. Recording only reads the bodies, so runs are unchanged. In 60-year quick checks: species 2 to 4 alive at the end (at most 3 to 10), body plans 3 to 8 (at most 6 to 12), the most sections 3 to 25 (at most 6 to 33), 3.5 to 7.9 changes since the founder.
+- **249 not done:** the target is to be set with the designer, and the worlds are not balanced yet (the storage problem from Phase 27), so tuning for speed now would tune around that. Against the example target (10 species and bodies of 5 or more sections within 100 years), the quick checks above reach bodies of 5 or more sections on every seed but only 3 to 10 species. The sliders (step 245) and the diversity graphs are what tuning will use.
+- **250 (already mostly in place, not re-checked):** cards are cached by body key, a new body uses its parent's card scaled to its size until its own arrives, and a child now goes on from its parent's movement (step 240). Near-identical bodies sharing one card, and the queue at 10× speed, were not measured in this phase.
+- **252-254 not done:** settled areas sleeping (and its check against a world without sleeping), very small and very long lives, and the world-scale test are left for a later session. Biome tiles already sleep when steady (step 207g).
 
 ## Dropped from the old Phases 18–26 (2026-12-03)
 

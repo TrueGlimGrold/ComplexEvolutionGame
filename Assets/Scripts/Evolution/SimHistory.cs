@@ -39,6 +39,13 @@ namespace Evolution.Sim
 
         public List<SpeciesSeries> species = new List<SpeciesSeries>();
         public List<TraitSeries> creatureTraits = new List<TraitSeries>();
+        /// <summary>Step 248: how diverse life is, every year (see <see cref="DiversityNames"/>).</summary>
+        public List<TraitSeries> diversity = new List<TraitSeries>();
+
+        public static readonly (string name, string unit)[] DiversityNames =
+        {
+            ("Species alive", ""), ("Body plans (sections and joints)", ""), ("Body plans (tissue mix)", ""), ("Most sections", ""), ("Changes since the founder", "mean"),
+        };
 
         public static readonly (string name, string unit)[] CreatureTraitNames =
         {
@@ -56,7 +63,7 @@ namespace Evolution.Sim
         public void Record(EvolutionSim sim)
         {
             int year = Mathf.RoundToInt(sim.Years);
-            if (sim.creatures != null) { RecordCreatures(sim, year); RecordSpecies(sim.creatures, year); }
+            if (sim.creatures != null) { RecordCreatures(sim, year); RecordSpecies(sim.creatures, year); RecordDiversity(sim.creatures, year); }
         }
 
         void RecordCreatures(EvolutionSim sim, int year)
@@ -82,6 +89,47 @@ namespace Evolution.Sim
             }
             if (n == 0) return;
             for (int k = 0; k < sum.Length; k++) creatureTraits[k].Add(year, (float)(sum[k] / n));
+        }
+
+        /// <summary>
+        /// Step 248: species alive; distinct body plans, by number of sections and joints and by the mix of tissue kinds; the
+        /// body with most sections; and how far life has drifted from its founders (the mean number of changes, form to form,
+        /// back to a founder, over every living body).
+        /// </summary>
+        void RecordDiversity(CreaturePopulation cp, int year)
+        {
+            diversity ??= new List<TraitSeries>();
+            Ensure(diversity, DiversityNames);
+            int species = 0;
+            foreach (var sp in cp.species) if (sp.alive > 0) species++;
+            var plans = new HashSet<long>();
+            var mixes = new HashSet<string>();
+            int most = 0; double drift = 0; int n = 0;
+            var kinds = new List<int>();
+            foreach (var f in cp.forms)
+            {
+                if (f.alive <= 0) continue;
+                var g = f.graph;
+                if (g != null)
+                {
+                    int joints = 0;
+                    foreach (var s in g.sections) if (s.parent >= 0 && s.joint != null && s.joint.kind != Body.JointKind.Fused) joints++;
+                    plans.Add((long)g.sections.Count << 32 | (uint)joints);
+                    most = Mathf.Max(most, g.sections.Count);
+                    kinds.Clear();
+                    foreach (var s in g.sections) foreach (var l in s.layers) if (l.tissue >= 0 && l.tissue < g.tissues.Count) { int k = (int)g.tissues[l.tissue].type; if (!kinds.Contains(k)) kinds.Add(k); }
+                    kinds.Sort();
+                    mixes.Add(string.Join(",", kinds));
+                }
+                int depth = 0;
+                for (var p = f.parent; p != null && depth < 100000; p = p.parent) depth++;
+                drift += (double)depth * f.alive; n += f.alive;
+            }
+            diversity[0].Add(year, species);
+            diversity[1].Add(year, plans.Count);
+            diversity[2].Add(year, mixes.Count);
+            diversity[3].Add(year, most);
+            diversity[4].Add(year, n > 0 ? (float)(drift / n) : 0f);
         }
 
         void RecordSpecies(CreaturePopulation cp, int year)
