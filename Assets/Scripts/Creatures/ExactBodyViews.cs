@@ -27,13 +27,14 @@ namespace Evolution.Creatures
             public CreatureForm form;
             public Look look;
             public Matrix4x4 root;
-            public AbilityClip clip;
-            public float seconds;
+            public AbilityClip clip, previous, idle;
+            public float seconds, since;
             public Color tint;
         }
 
         readonly Dictionary<CreatureForm, Look> _looks = new Dictionary<CreatureForm, Look>();
         readonly List<Item> _items = new List<Item>();
+        readonly Dictionary<int, (AbilityClip clip, AbilityClip previous, float at)> _switches = new Dictionary<int, (AbilityClip, AbilityClip, float)>();
         readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
         Material _material;
         static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -70,7 +71,7 @@ namespace Evolution.Creatures
                     _ => card.clips.ContainsKey("walk") ? "walk" : "run",
                 };
             else if (c.activity == CreatureActivity.Attack) name = "attack";
-            if (name == null) return null;
+            if (name == null) return card.clips.TryGetValue("idle", out var idle) ? idle : null;   // step 241: at rest, its idle pose
             if (name == "climb")
                 foreach (var kv in card.clips) if (kv.Key.StartsWith("climb")) return kv.Value;
             return card.clips.TryGetValue(name, out var clip) ? clip : null;
@@ -84,8 +85,38 @@ namespace Evolution.Creatures
             var look = LookOf(c.form);
             var clip = ClipFor(c);
             var root = Matrix4x4.TRS(ground, Quaternion.Euler(0f, c.heading, 0f), Vector3.one * scale);
-            _items.Add(new Item { form = c.form, look = look, root = root, clip = clip, seconds = time + (c.id % 97) * 0.13f, tint = tint });
+            // Step 241: remember when its animation last changed, and what it was before.
+            float now = Time.realtimeSinceStartup;
+            if (!_switches.TryGetValue(c.id, out var sw) || sw.clip != clip) { sw = (clip, sw.clip, now); _switches[c.id] = sw; }
+            AbilityClip idleClip = null; c.form.ability?.clips?.TryGetValue("idle", out idleClip);
+            _items.Add(new Item { form = c.form, look = look, root = root, clip = clip, previous = sw.previous, idle = idleClip, since = now - sw.at, seconds = time + (c.id % 97) * 0.13f, tint = tint });
         }
+
+        /// <summary>One pose of a clip (or the designed pose, for no clip), in the creature's own frame, standing on the ground.</summary>
+        void PoseOf(Look l, AbilityClip clip, float seconds, Vector3[] pos, Quaternion[] rot)
+        {
+            int n = l.parts.Length;
+            if (clip == null)
+            {
+                for (int p = 0; p < n; p++) { pos[p] = l.pivots[p] + Vector3.up * l.lift; rot[p] = Quaternion.identity; }
+                return;
+            }
+            int f = Mathf.Clamp((int)(Mathf.Repeat(seconds, clip.Seconds) / clip.dt), 0, clip.frames - 1);
+            if (l.template != null) l.template.Pose(clip, f, pos, rot);   // through the skeleton: never apart
+            else for (int p = 0; p < n; p++) { pos[p] = clip.pos[f * n + p]; rot[p] = clip.rot[f * n + p]; }
+            Vector3 mean = Vector3.zero, start = Vector3.zero;
+            for (int p = 0; p < n; p++) { mean += pos[p]; start += clip.pos[p]; }
+            Vector3 off = (mean - start) / n; off.y = 0f;   // the clip's travel is taken out: the sim moves the creature
+            // The clip starts where the trial put the body; line its first frame up with the standing pose.
+            float clipLift = l.pivots[0].y + l.lift - clip.pos[0].y;
+            for (int p = 0; p < n; p++) pos[p] = pos[p] - off + Vector3.up * clipLift;
+        }
+
+        AbilityClip Usable(AbilityClip c, int n) => c != null && c.parts == n && c.frames > 0 ? c : null;
+
+        /// <summary>Step 241: seconds to go back to the idle pose, and from it into the next clip.</summary>
+        public const float ToIdle = 0.15f, FromIdle = 0.15f;
+        Vector3[] _pa = new Vector3[0], _pb = new Vector3[0]; Quaternion[] _ra = new Quaternion[0], _rb = new Quaternion[0];
 
         public void Draw(Camera camera)
         {
@@ -99,27 +130,23 @@ namespace Evolution.Creatures
             {
                 var l = it.look;
                 int n = l.parts.Length;
+                if (_pa.Length < n) { _pa = new Vector3[n]; _pb = new Vector3[n]; _ra = new Quaternion[n]; _rb = new Quaternion[n]; }
                 _mpb.SetColor(ColorId, it.tint);
-                var clip = it.clip != null && it.clip.parts == n && it.clip.frames > 0 ? it.clip : null;
-                int f = 0; Vector3 off = Vector3.zero; float clipLift = 0f;
-                if (clip != null)
+                var clip = Usable(it.clip, n);
+                var idle = Usable(it.idle, n);
+                // Step 241: a switch of animation goes back to the idle pose first, then on into the new one, so it is never jarring.
+                if (it.since < ToIdle + FromIdle && idle != null)
                 {
-                    f = Mathf.Clamp((int)(Mathf.Repeat(it.seconds, clip.Seconds) / clip.dt), 0, clip.frames - 1);
-                    if (l.template != null) l.template.Pose(clip, f, l.pos, l.rot);   // through the skeleton: never apart
-                    else for (int p = 0; p < n; p++) { l.pos[p] = clip.pos[f * n + p]; l.rot[p] = clip.rot[f * n + p]; }
-                    Vector3 mean = Vector3.zero, start = Vector3.zero;
-                    for (int p = 0; p < n; p++) { mean += l.pos[p]; start += clip.pos[p]; }
-                    off = (mean - start) / n; off.y = 0f;   // the clip's travel is taken out: the sim moves the creature
-                    // The clip starts where the trial put the body; line its first frame up with the standing pose.
-                    clipLift = l.pivots[0].y + l.lift - clip.pos[0].y;
+                    bool back = it.since < ToIdle;
+                    PoseOf(l, back ? Usable(it.previous, n) : idle, it.seconds, _pa, _ra);
+                    PoseOf(l, back ? idle : clip, it.seconds, _pb, _rb);
+                    float k = back ? it.since / ToIdle : (it.since - ToIdle) / FromIdle;
+                    k = k * k * (3f - 2f * k);
+                    for (int p = 0; p < n; p++) { l.pos[p] = Vector3.Lerp(_pa[p], _pb[p], k); l.rot[p] = Quaternion.Slerp(_ra[p], _rb[p], k); }
                 }
+                else PoseOf(l, clip, it.seconds, l.pos, l.rot);
                 for (int p = 0; p < n; p++)
-                {
-                    Vector3 pos; Quaternion rot;
-                    if (clip != null) { pos = l.pos[p] - off + Vector3.up * clipLift; rot = l.rot[p]; }
-                    else { pos = l.pivots[p] + Vector3.up * l.lift; rot = Quaternion.identity; }
-                    Graphics.DrawMesh(l.parts[p], it.root * Matrix4x4.TRS(pos, rot, Vector3.one), _material, 0, camera, 0, _mpb);
-                }
+                    Graphics.DrawMesh(l.parts[p], it.root * Matrix4x4.TRS(l.pos[p], l.rot[p], Vector3.one), _material, 0, camera, 0, _mpb);
             }
         }
 

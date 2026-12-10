@@ -67,6 +67,8 @@ namespace Evolution.Body.Trials
         public float bitesPerSecond, biteKgPerDay;
         /// <summary>Steps 228-231: blunt and sharp tolerance, the wounded body and the crush mass (null = not run).</summary>
         public ToleranceResult tolerance;
+        /// <summary>Step 240: the best running movement its trials found (the network's weights), kept so it, or a child, can go on learning from it.</summary>
+        public DriveGenome bestDrive;
         /// <summary>Step 227a, the grip trial: how hard (N) it must be pulled to come out of the ground (its weight plus what its gripping
         /// tissue in the ground holds), and how hard it can hold another body (its strongest hold at its reach).</summary>
         public float anchor, hold;
@@ -106,6 +108,45 @@ namespace Evolution.Body.Trials
             c.key = 0;   // not a measured card: never stored or shared as one
             return c;
         }
+        /// <summary>
+        /// Step 239: another round of trials only replaces what it beat. Each speed (with its clip) and each reach is kept from
+        /// whichever round did better; the best attack, the bite and the hold likewise; the rest (what the body is, not what it
+        /// learned: its tolerance, crush mass, buoyancy) comes from the new round. Returns the merged card and what improved.
+        /// </summary>
+        public static AbilityCard Better(AbilityCard old, AbilityCard neu, out List<string> improved)
+        {
+            improved = new List<string>();
+            if (old == null) { improved.Add("everything (first round)"); return neu; }
+            if (neu == null) return old;
+            var c = (AbilityCard)neu.MemberwiseClone();
+            c.clips = new Dictionary<string, AbilityClip>(neu.clips);
+            c.climb = (float[])neu.climb.Clone();
+            var imp = improved;
+            void Keep(string name, float o, float n, Action useOld, params string[] clips)
+            {
+                if (n > o + 1e-6f) { imp.Add($"{name} {o:0.###} -> {n:0.###}"); return; }
+                useOld();
+                foreach (var k in clips) { if (old.clips.TryGetValue(k, out var clip)) c.clips[k] = clip; else c.clips.Remove(k); }
+            }
+            Keep("run", old.run, neu.run, () => { c.run = old.run; c.runCostPerMetre = old.runCostPerMetre; c.bestDrive = old.bestDrive; }, "run");
+            Keep("walk", old.walk, neu.walk, () => { c.walk = old.walk; c.walkCostPerMetre = old.walkCostPerMetre; }, "walk");
+            for (int k = 0; k < c.climb.Length && k < old.climb.Length; k++)
+            {
+                int kk = k;
+                Keep($"climb {c.climbAngles[k]}°", old.climb[k], neu.climb[k], () => c.climb[kk] = old.climb[kk], "climb" + c.climbAngles[k].ToString("0", CultureInfo.InvariantCulture));
+            }
+            Keep("steepest hold", old.steepestHold, neu.steepestHold, () => c.steepestHold = old.steepestHold);
+            Keep("swim", Mathf.Max(old.swimSurface, old.swimSubmerged), Mathf.Max(neu.swimSurface, neu.swimSubmerged), () => { c.swimSurface = old.swimSurface; c.swimSubmerged = old.swimSubmerged; c.swimCostPerMetre = old.swimCostPerMetre; }, "swim");
+            Keep("fly", old.flySpeed, neu.flySpeed, () => { c.flySpeed = old.flySpeed; c.canTakeOff = old.canTakeOff; c.flyCostPerMetre = old.flyCostPerMetre; }, "flap");
+            Keep("glide", old.glideRatio, neu.glideRatio, () => c.glideRatio = old.glideRatio, "glide");
+            Keep("jump", old.jumpHeight, neu.jumpHeight, () => { c.jumpHeight = old.jumpHeight; c.jumpDistance = old.jumpDistance; }, "jump");
+            Keep("reach up", old.reachHeight, neu.reachHeight, () => c.reachHeight = old.reachHeight);
+            Keep("reach out", old.reachForward, neu.reachForward, () => c.reachForward = old.reachForward);
+            Keep("best attack", old.Best?.DamagePerSecond ?? 0f, neu.Best?.DamagePerSecond ?? 0f, () => { c.attacks = old.attacks; c.bestAttack = old.bestAttack; c.hold = old.hold; }, "attack");
+            Keep("bite", old.biteKgPerDay, neu.biteKgPerDay, () => { c.biteKgPerDay = old.biteKgPerDay; c.bitesPerSecond = old.bitesPerSecond; });
+            return c;
+        }
+
         public AttackAbility Best => bestAttack >= 0 ? attacks[bestAttack] : null;
         public SenseAbility GetSense(Sense s) => senses.Find(x => x.sense == s);
 
@@ -448,6 +489,8 @@ namespace Evolution.Body.Trials
         RigTrialArena _arena;
         readonly Stopwatch _clock = new Stopwatch();
         DriveGenome _bestRun;
+        /// <summary>Step 240: the movement to start from (what this body, or its parent, learned before); null = start afresh.</summary>
+        public DriveGenome StartFrom;
         float _vSafe;
 
         public AbilityCard Card { get; private set; }
@@ -648,7 +691,16 @@ namespace Evolution.Body.Trials
             _stages.Add(new Stage
             {
                 name = "run", seconds = 5f, skip = () => Immobile,
-                lanes = () => { var l = new List<LaneSpec>(); for (int i = 0; i < 5; i++) l.Add(new LaneSpec { drive = RandomDrive(), trackSection = _t.mouthSection }); return l; },
+                lanes = () =>
+                {
+                    // Step 240: a body that has learned before (or whose parent has) starts from what it learned: that movement as it
+                    // was, two small changes of it, and two new ones.
+                    var l = new List<LaneSpec>();
+                    bool from = StartFrom != null && StartFrom.amp != null && StartFrom.amp.Length == Dofs && StartFrom.gripStart != null && StartFrom.gripStart.Length == Parts;
+                    for (int i = 0; i < 5; i++)
+                        l.Add(new LaneSpec { drive = from && i == 0 ? StartFrom : from && i < 3 ? StartFrom.Mutated(_rng, 0.15f) : RandomDrive(), trackSection = _t.mouthSection });
+                    return l;
+                },
                 finish = a =>
                 {
                     int best = -1, cheap = -1; float bestV = 0f, cheapCost = float.MaxValue;
@@ -671,6 +723,7 @@ namespace Evolution.Body.Trials
                         Card.run = bestV; Card.runCostPerMetre = a.lanes[best].work / Mathf.Max(1e-3f, bestV * a.seconds);
                         Card.clips["run"] = a.lanes[best].Clip(2f);
                         _bestRun = a.specs[best].drive;
+                        Card.bestDrive = _bestRun;
                     }
                     if (cheap >= 0)
                     {
@@ -961,6 +1014,19 @@ namespace Evolution.Body.Trials
                         _attackClips[kv.Key] = a.lanes[bestLane[kv.Key]].Clip(0f);
                     }
                     TrackReach(a);
+                },
+            });
+
+            // ---- 241: the idle pose. The body holds its designed pose with its muscles and settles on flat ground; where it comes
+            // to rest is its idle animation, the pose every switch of animation passes through ----
+            _stages.Add(new Stage
+            {
+                name = "idle", seconds = 1f,
+                lanes = () => new List<LaneSpec> { new LaneSpec { drive = DriveGenome.Pose(Dofs, Parts, _rng, 0f) } },
+                finish = a =>
+                {
+                    var l = a.lanes[0];
+                    if (!l.broken) Card.clips["idle"] = l.Clip(0.6f);
                 },
             });
 

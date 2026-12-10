@@ -20,6 +20,16 @@ namespace Evolution.BodyEditing
                 return;
             }
             GUILayout.BeginArea(new Rect(r.x + 8, r.y + 4, r.width - 16, r.height - 8));
+            if (e.watch)
+            {
+                // Step 242: the ability viewer: its trials, watched as they run; nothing goes back to the world.
+                GUILayout.BeginHorizontal();
+                GUILayout.Label($"<b>Watching {e.formName}'s trials.</b> Pick a trial on the right; Train more runs another round.", _rich);
+                if (GUILayout.Button("Back to the world", GUILayout.Width(160))) Finish(false);
+                GUILayout.EndHorizontal();
+                GUILayout.EndArea();
+                return;
+            }
             GUILayout.Label($"<b>Editing {e.formName} from your world.</b> Release puts the edited body back where it was, as a new branch of its family.", _rich);
             GUILayout.BeginHorizontal();
             GUILayout.Label($"Release {e.count}", GUILayout.Width(80));

@@ -132,6 +132,23 @@ namespace Evolution.BodyEditing
             return true;
         }
 
+        Vector3[] _blendPos; Quaternion[] _blendRot;
+        /// <summary>Step 241: a pose part way between two clips' poses (k = 0: the first, 1: the second), standing where it is.</summary>
+        public bool PoseBetween(AbilityClip a, float ta, AbilityClip b, float tb, float k)
+        {
+            if (!Pose(a, ta, false, out _)) return false;
+            int n = _parts.Length;
+            if (_blendPos == null || _blendPos.Length != n) { _blendPos = new Vector3[n]; _blendRot = new Quaternion[n]; }
+            for (int p = 0; p < n; p++) { _blendPos[p] = _parts[p].localPosition; _blendRot[p] = _parts[p].localRotation; }
+            if (!Pose(b, tb, false, out _)) return false;
+            for (int p = 0; p < n; p++)
+            {
+                _parts[p].localPosition = Vector3.Lerp(_blendPos[p], _parts[p].localPosition, k);
+                _parts[p].localRotation = Quaternion.Slerp(_blendRot[p], _parts[p].localRotation, k);
+            }
+            return true;
+        }
+
         // ---------------- Meshes ----------------
 
         sealed class MeshData

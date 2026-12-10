@@ -832,18 +832,29 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 
 ## Phase 28 — Trials the designer can read and train
 
-236. [ ] **Climbing that looks like climbing.** The view turns with the trial's gravity, so the slope is drawn as a slope, a wall or a ceiling, labelled with its angle. A height ruler and a trail show how far each try got. A try that slides off is marked.
+236. [x] **Climbing that looks like climbing.** The view turns with the trial's gravity, so the slope is drawn as a slope, a wall or a ceiling, labelled with its angle. A height ruler and a trail show how far each try got. A try that slides off is marked.
 237. [ ] **Every trial shows its world:**
    - the water for swimming;
    - the hanging object for attacks and bites, and the falling objects and the blade for tolerance (Phase 26);
    - the load on the back for carrying;
    - the drop height with a ruler for falls;
    - heat colours for temperature.
-238. [ ] **A label on each try:** what it is doing and its score so far. The winner is highlighted, with a short result line, such as "climbs 60° at 0.02 m/s; slides at 90°".
-239. [ ] **Train more.** In the Body Editor, a button runs another round of trials for the body, starting from its best so far. A result replaces the old one only if it is better. The designer can press it as often as they like and watch each round.
-240. [ ] **The network keeps learning.** The neural network that moves the body in its trials is saved with the body after every round. A child starts from its parent's saved network, so a slightly changed body goes on learning from what its parent learned instead of starting over.
-241. [ ] **Idle pose between animations.** Every body has an idle animation: a rest pose found by the trials. Before switching from one animation to another, it returns to idle, so switches are never physically jarring. This applies in the game, in the trials and in the Body Editor.
-242. [ ] **The same views in the game** for any creature (the ability viewer).
+238. [x] **A label on each try:** what it is doing and its score so far. The winner is highlighted, with a short result line, such as "climbs 60° at 0.02 m/s; slides at 90°".
+239. [x] **Train more.** In the Body Editor, a button runs another round of trials for the body, starting from its best so far. A result replaces the old one only if it is better. The designer can press it as often as they like and watch each round.
+240. [x] **The network keeps learning.** The neural network that moves the body in its trials is saved with the body after every round. A child starts from its parent's saved network, so a slightly changed body goes on learning from what its parent learned instead of starting over.
+241. [x] **Idle pose between animations.** Every body has an idle animation: a rest pose found by the trials. Before switching from one animation to another, it returns to idle, so switches are never physically jarring. This applies in the game, in the trials and in the Body Editor.
+242. [x] **The same views in the game** for any creature (the ability viewer).
+
+
+**Phase 28 notes (2026-12-10).**
+- **236:** while watching, each try is turned so its gravity points down on screen: a slope is drawn as a slope (with its own floor), a wall as a wall, a ceiling as a ceiling, labelled with its angle. Every try leaves a trail of where it has been; on a slope a blue ruler shows how high it got, and a try that slid back is labelled "slid".
+- **237 (partly):** the water (swimming) and the balls (attacks, the bite, tolerance) were already drawn; now the load on the back (carrying) and a ruler of the drop height (falls) are too. Heat colours are not drawn while watching: the temperature trial is worked out from the body's layers, not run in the physics, so there is nothing moving to colour (the Body Editor's heat view from Phase 25 shows it on the body).
+- **238:** a label over each try says what it is doing and its score so far (speed and distance, height, how far up its slope, hits); the best try is highlighted in gold, with a "Best so far" line under the trial list. A try thrown out says why.
+- **239:** "Train more" in the Trials tab runs another round of all the trials, starting from the best movement so far. Each speed (with its clip), each reach, the best attack and the bite are kept from whichever round did better; what the body is rather than what it learned (tolerance, buoyancy, crush mass) comes from the newest round. The status line says what improved. For the moving founder a second round more than doubled its running speed (0.056 to 0.129 m/s).
+- **240:** the best running movement (the network's weights: each joint's swing, offset and timing, and each part's grip) is kept on the body's card. Another round starts from it (that movement as it was, two small changes of it, two new ones). In the world a child's trials start from its parent's saved movement; a movement from a different skeleton is ignored. A 5% larger child of the moving founder ran 0.082 m/s against its parent's 0.056.
+- **241:** the trials find an idle pose: the body holds its designed pose with its muscles on flat ground for a second, and how it comes to rest is its idle clip. In the game and in the Body Editor a body at rest plays its idle clip, and every switch of animation goes back to idle (0.15 s) and then into the new one (0.15 s). In the trials every try already starts from rest.
+- **242:** the ability viewer: "Watch its trials" on any creature in the game opens the Body Editor's trial views on a copy of it, running the trials at once, with Train more; "Back to the world" returns without changing anything.
+- **Balance:** quick checks on seeds 1, 2, 3 and 5 pass. The 150-year phase check passes on seeds 1, 3 and 5 (bodies that eat 67, 88 and 56) and fails on seed 2 (the bodies catching light died out), still the storage problem from Phase 27, so Phase 28 is on its own branch too.
 
 ## Phase 29 — The World Editor's look, and sliders
 

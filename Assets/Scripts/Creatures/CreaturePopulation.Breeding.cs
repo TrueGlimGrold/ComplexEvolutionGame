@@ -280,6 +280,7 @@ namespace Evolution.Creatures
                 f.ability = card;
                 if (f.Exact && card != null) f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1);   // Phase 20: its attacks are what its card measured
             });
+            trial.StartFrom = f.parent?.ability?.bestDrive;   // step 240: a child goes on learning from what its parent learned
             if (now) abilityTrials.RunNow(trial); else abilityTrials.Enqueue(trial);
         }
 

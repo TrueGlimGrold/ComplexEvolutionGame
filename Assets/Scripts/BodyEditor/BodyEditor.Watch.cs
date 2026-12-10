@@ -36,8 +36,20 @@ namespace Evolution.BodyEditing
 
         public void StartTrials() => StartTrials(null);
 
+        bool _training;
+        int _rounds;
+        /// <summary>Step 239: another round of all the trials, starting from the best movement so far (step 240).</summary>
+        public void TrainMore()
+        {
+            var from = _card?.bestDrive;
+            StartTrials(null, from);
+            if (_trial == null) return;
+            _training = _card != null;
+            Say("Training more: another round of trials, starting from the best movement so far.");
+        }
+
         /// <summary>Runs the whole suite, or only the stages named (later stages start from the best running found, so "run" comes too).</summary>
-        public void StartTrials(ICollection<string> only)
+        public void StartTrials(ICollection<string> only, DriveGenome from = null)
         {
             if (_s.Problem != null) { Say("The body can't be built yet: " + _s.Problem); return; }
             StopTrials();
@@ -45,12 +57,12 @@ namespace Evolution.BodyEditing
             _trialBody = _s.body.Clone();
             _rerun = only != null ? new HashSet<string>(only) : null;
             if (_rerun != null) _rerun.Add("run");
-            _trial = new AbilityTrial(_trialBody, null, _rerun);
+            _trial = new AbilityTrial(_trialBody, null, _rerun) { StartFrom = from };
             _trial.Begin();
             _trialMs = 0;
             _stepDebt = 0f;
             _watchStage = null;
-            _lastPose.Clear();
+            _lastPose.Clear(); _trails.Clear(); _tryLabels.Clear();
             ClearWatchMeshes();
             _watchMeshes = BodyEditorView.PartMeshes(_trialBody, _trial.Template, out _);
             _rightTab = 1;   // the Trials tab: what is running, and which one to watch
@@ -60,7 +72,7 @@ namespace Evolution.BodyEditing
         public void StopTrials()
         {
             _trial?.Dispose(); _trial = null;
-            _lastPose.Clear();
+            _lastPose.Clear(); _trails.Clear(); _tryLabels.Clear();
             ClearWatchMeshes();
             if (_bodyRoot != null) _bodyRoot.gameObject.SetActive(true);
             if (_ground != null) { _ground.localScale = Vector3.one * 0.4f; _ground.gameObject.SetActive(true); }
@@ -98,12 +110,21 @@ namespace Evolution.BodyEditing
                 foreach (var kv in card.clips) if (_rerun.Contains(StageOfClip(kv.Key))) { _card.clips[kv.Key] = kv.Value; n++; }
                 Say($"Ran {string.Join(", ", _rerun)} again in {_trialMs / 1000.0:0.0} s: {n} new clips. (The numbers below are from the last full run.)");
             }
+            else if (_training)
+            {
+                _card = AbilityCard.Better(_card, card, out var improved);
+                _cardStale = false;
+                _rounds++;
+                Say($"Round {_rounds + 1} done in {_trialMs / 1000.0:0.0} s: " + (improved.Count > 0 ? "better " + string.Join(", ", improved) : "nothing beat the last round (the old results stay)") + ".");
+            }
             else
             {
                 _card = card;
                 _cardStale = false;
+                _rounds = 0;
                 Say($"Trials done in {_trialMs / 1000.0:0.0} s: {_card.clips.Count} clips. Pick one on the right to watch it again.");
             }
+            _training = false;
             string watched = _watchStage;
             StopTrials();
             _clipName = null;
@@ -115,6 +136,86 @@ namespace Evolution.BodyEditing
             }
             _clipTime = 0f;
             _viewDirty = true;
+        }
+
+        // ---------------- Steps 236-238: reading the trials ----------------
+
+        readonly List<(Vector3 at, string text, bool best)> _tryLabels = new List<(Vector3, string, bool)>();
+        readonly Dictionary<RigInstance, List<Vector3>> _trails = new Dictionary<RigInstance, List<Vector3>>();
+        bool _tiltedView;
+        Material _floorMat, _trailMat, _rulerMat;
+
+        /// <summary>The turn that makes the trial's gravity point down on screen (none for ordinary gravity).</summary>
+        static Quaternion ViewTurn(TrialEnv env)
+        {
+            var g = env.gravity;
+            if (g.sqrMagnitude < 1e-6f || Vector3.Angle(g, Vector3.down) < 1f) return Quaternion.identity;
+            return Quaternion.FromToRotation(g.normalized, Vector3.down);
+        }
+
+        void EnsureQuad()
+        {
+            if (_quad == null) { var q = GameObject.CreatePrimitive(PrimitiveType.Cube); _quad = q.GetComponent<MeshFilter>().sharedMesh; Destroy(q); }
+            if (_floorMat == null)
+            {
+                _floorMat = new Material(bodyMaterial) { color = new Color(0.45f, 0.42f, 0.38f) };
+                _trailMat = new Material(bodyMaterial) { color = new Color(1f, 0.85f, 0.3f) };
+                _rulerMat = new Material(bodyMaterial) { color = new Color(0.3f, 0.8f, 1f) };
+            }
+        }
+
+        Mesh EnsureSphere()
+        {
+            if (_sphere == null) { var sp = GameObject.CreatePrimitive(PrimitiveType.Sphere); _sphere = sp.GetComponent<MeshFilter>().sharedMesh; Destroy(sp); }
+            return _sphere;
+        }
+
+        /// <summary>
+        /// Step 238: what a try is doing and its score so far, by stage: how far and fast it went (moving trials), how high it got
+        /// (jumps, falls), how far up its slope (climbing, with "slid" for a try that slid back), how many hits (attacks, tolerance).
+        /// </summary>
+        float TryScore(string stage, RigInstance l, out string what)
+        {
+            float t = Mathf.Max(0.01f, l.time);
+            var d = l.Com() - l.startCom;
+            float flat = new Vector2(d.x, d.z).magnitude;
+            switch (stage)
+            {
+                case "climb":
+                {
+                    var g = l.env.gravity.normalized;
+                    float up = -Vector3.Dot(d, g);
+                    var slide = Vector3.ProjectOnPlane(d, g);
+                    float along = Vector3.Dot(slide, Vector3.ProjectOnPlane(Vector3.up, g).normalized);
+                    what = along < -0.15f * _trial.Template.size - 0.02f ? $"slid {-along:0.##} m" : $"climbing {Mathf.Max(0f, along) / t:0.###} m/s";
+                    return along;
+                }
+                case "jump": case "fall": case "righting":
+                    what = $"{stage}: up {l.maxHeightGain:0.##} m"; return l.maxHeightGain;
+                case "attack": case "tolerance":
+                {
+                    var balls = _trial.BallsOf(stage); int idx = _trial.LanesOf(stage).IndexOf(l), n = 0;
+                    if (balls != null && idx >= 0 && idx < balls.Count && balls[idx].hits != null) foreach (var h in balls[idx].hits) if (h.impulse * h.speed > 1e-6f) n++;
+                    what = $"{n} hits"; return n;
+                }
+                default:
+                    what = $"{stage}: {flat / t:0.###} m/s ({flat:0.##} m)"; return flat;
+            }
+        }
+
+        /// <summary>Draws the try labels over the trial view (called from OnGUI).</summary>
+        void DrawTryLabels()
+        {
+            if (_trial == null || Camera.main == null || _tryLabels.Count == 0) return;
+            foreach (var (at, text, best) in _tryLabels)
+            {
+                var sp = Camera.main.WorldToScreenPoint(at);
+                if (sp.z <= 0f) continue;
+                var p = new Vector2(sp.x / _scale, (Screen.height - sp.y) / _scale);
+                var c = GUI.color; GUI.color = best ? new Color(1f, 0.85f, 0.3f) : Color.white;
+                GUI.Label(new Rect(p.x - 90f, p.y - 10f, 180f, 40f), text, _small);
+                GUI.color = c;
+            }
         }
 
         /// <summary>Draws the watched stage's bodies where the trial's physics has them, side by side.</summary>
@@ -134,21 +235,62 @@ namespace Evolution.BodyEditing
             float size = Mathf.Max(0.05f, _trial.Template.size);
             float spacing = Mathf.Max(0.6f, size * 2.5f);
             Vector3 mean = Vector3.zero; int counted = 0;
+            bool tilted = false;
+            _tryLabels.Clear();
+            float bestScore = float.MinValue; int bestLane = -1;
+            var scores = new float[lanes.Count];
             for (int i = 0; i < lanes.Count; i++)
             {
                 var lane = lanes[i];
                 int np = lane.parts.Length;
                 if (!_lastPose.TryGetValue(lane, out var pose)) { pose = (new Vector3[np], new Quaternion[np]); _lastPose[lane] = pose; }
                 var shift = new Vector3((i - (lanes.Count - 1) * 0.5f) * spacing, 0f, 0f);
+                // Step 236: the view turns with the trial's gravity, so a slope is drawn as a slope, a wall or a ceiling.
+                var turn = ViewTurn(lane.env);
+                bool slope = turn != Quaternion.identity;
+                tilted |= slope;
                 for (int p = 0; p < np && p < _watchMeshes.Length; p++)
                 {
                     var rb = lane.parts[p];
                     if (rb != null) { pose.pos[p] = rb.position - lane.origin; pose.rot[p] = rb.rotation; }   // a finished stage keeps its last pose
-                    var at = shift + pose.pos[p];
-                    Graphics.DrawMesh(_watchMeshes[p], transform.localToWorldMatrix * Matrix4x4.TRS(at, pose.rot[p], Vector3.one), bodyMaterial, 0);
+                    var at = shift + turn * pose.pos[p];
+                    Graphics.DrawMesh(_watchMeshes[p], transform.localToWorldMatrix * Matrix4x4.TRS(at, turn * pose.rot[p], Vector3.one), bodyMaterial, 0);
                     if (p == 0 && !lane.broken) { mean += at; counted++; }
                 }
+                EnsureQuad();
+                if (slope && lane.env.ground)
+                    Graphics.DrawMesh(_quad, transform.localToWorldMatrix * Matrix4x4.TRS(shift + turn * new Vector3(0f, -0.01f, 0f), turn, new Vector3(spacing * 0.9f, 0.02f, Mathf.Max(4f, size * 12f))), _floorMat, 0);
+                // Step 237: the load on its back (carrying), and a ruler of the height it fell from (falls).
+                if (lane.env.payloadMass > 0f && np > 0)
+                {
+                    float side = Mathf.Max(0.02f, Mathf.Pow(lane.env.payloadMass / 1000f, 1f / 3f));
+                    Graphics.DrawMesh(_quad, transform.localToWorldMatrix * Matrix4x4.TRS(shift + turn * pose.pos[0] + Vector3.up * (0.25f * size + 0.5f * side), Quaternion.identity, Vector3.one * side), _floorMat, 0);
+                }
+                if (_watchStage == "fall")
+                {
+                    float hgt = Mathf.Max(0.001f, lane.startCom.y - lane.origin.y);
+                    Graphics.DrawMesh(_quad, transform.localToWorldMatrix * Matrix4x4.TRS(shift + new Vector3(-0.45f * spacing, 0.5f * hgt, 0f), Quaternion.identity, new Vector3(0.01f * size + 0.005f, hgt, 0.01f * size + 0.005f)), _rulerMat, 0);
+                }
+                // A trail of where it has been, and (on a slope) a height ruler of how far up it got.
+                var com = lane.Com() - lane.origin;
+                if (!_trails.TryGetValue(lane, out var trail)) { trail = new List<Vector3>(); _trails[lane] = trail; }
+                if (!lane.broken && (trail.Count == 0 || (trail[trail.Count - 1] - com).sqrMagnitude > 0.0004f * size * size)) { trail.Add(com); if (trail.Count > 200) trail.RemoveAt(0); }
+                foreach (var tp in trail) Graphics.DrawMesh(_sphere ?? EnsureSphere(), transform.localToWorldMatrix * Matrix4x4.TRS(shift + turn * tp, Quaternion.identity, Vector3.one * 0.03f * size), _trailMat, 0);
+                float score = TryScore(_watchStage, lane, out string what);
+                scores[i] = score;
+                if (!lane.broken && score > bestScore) { bestScore = score; bestLane = i; }
+                if (slope)
+                {
+                    float up = Mathf.Max(0f, (turn * (com - (lane.startCom - lane.origin))).y);
+                    Graphics.DrawMesh(_quad, transform.localToWorldMatrix * Matrix4x4.TRS(shift + new Vector3(0.45f * spacing, 0.5f * up, 0f), Quaternion.identity, new Vector3(0.01f * size + 0.005f, Mathf.Max(0.001f, up), 0.01f * size + 0.005f)), _rulerMat, 0);
+                    float angle = Vector3.Angle(lane.env.gravity, Vector3.down);
+                    what = $"{angle:0}° slope: " + what;
+                }
+                _tryLabels.Add((transform.TransformPoint(shift + turn * com + Vector3.up * size * 0.8f), (lane.broken ? "thrown out: " + lane.note : what), false));
             }
+            // Step 238: the best try so far is highlighted.
+            if (bestLane >= 0) { var l = _tryLabels[bestLane]; _tryLabels[bestLane] = (l.at, "best — " + l.text, true); }
+            _tiltedView = tilted;
             // Step 232: the hanging ball (attacks, the bite) and the dropped ball (tolerance), flashing red for a moment when hit.
             var balls = _trial.BallsOf(_watchStage);
             if (balls != null)
@@ -178,7 +320,7 @@ namespace Evolution.BodyEditing
                 float depth = Mathf.Max(0.5f, env.waterLevel + size * 2f);
                 Graphics.DrawMesh(_quad, Matrix4x4.TRS(shift + new Vector3(0f, env.waterLevel - depth * 0.5f, 0f), Quaternion.identity, new Vector3(spacing * 0.9f, depth, 30f)), _waterMat, 0);
             }
-            if (_ground != null) _ground.gameObject.SetActive(anyGround);
+            if (_ground != null) _ground.gameObject.SetActive(anyGround && !_tiltedView);   // (sloped lanes draw their own floor)
             // Frame every try once when a stage is picked; after that the player can zoom as they like.
             if (_framedStage != _watchStage && Camera.main != null)
             {
@@ -215,6 +357,8 @@ namespace Evolution.BodyEditing
             if (env != null) GUILayout.Label(EnvText(env), _small);
             var lanes = _watchStage != null ? _trial.LanesOf(_watchStage) : null;
             if (lanes != null) GUILayout.Label($"{lanes.Count} tries side by side, each moving its muscles a different way; the best is kept.", _small);
+            // Step 238: a short result line for the best try so far.
+            foreach (var tl in _tryLabels) if (tl.best) GUILayout.Label("<b>Best so far:</b> " + tl.text.Replace("best — ", ""), _rich);
             // Step 232: a hit counter and the best hit so far, with its blunt and sharp scores.
             var balls = _watchStage != null ? _trial.BallsOf(_watchStage) : null;
             if (balls != null && balls.Exists(b => b.ball != null))

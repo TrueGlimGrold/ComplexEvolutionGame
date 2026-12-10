@@ -56,6 +56,7 @@ namespace Evolution.BodyEditing
             GUI.matrix = Matrix4x4.Scale(new Vector3(_scale, _scale, 1f));
             float w = Screen.width / _scale, h = Screen.height / _scale;
             if (Event.current.type == EventType.Layout) _uiRects.Clear();
+            DrawTryLabels();   // steps 236-238: a label over each try while the trials run
             float top = TopBarHeight(w), statusH = 44f;
             TopBar(new Rect(0, 0, w, top));
             float colY = top + 2f, colH = Mathf.Max(60f, h - colY - statusH - 2f);
@@ -513,6 +514,8 @@ namespace Evolution.BodyEditing
             }
             GUI.enabled = _s.Problem == null;
             if (GUILayout.Button(_card == null ? "Run all trials" : "Run all trials again")) StartTrials();
+            // Step 239: another round from its best so far; a result replaces the old one only where it is better.
+            if (_card != null && !_cardStale && GUILayout.Button(new GUIContent("Train more", "Runs another round of trials, starting from the best movement found so far. Each number (and its clip) is kept from whichever round did better."))) TrainMore();
             GUI.enabled = true;
             if (_card == null) return;
             if (_cardStale) GUILayout.Label("<color=#ffcc66>The body changed since these results: run the trials again.</color>", _rich);

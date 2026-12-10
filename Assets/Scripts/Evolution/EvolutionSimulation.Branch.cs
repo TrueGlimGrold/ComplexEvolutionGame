@@ -9,7 +9,7 @@ namespace Evolution.Sim
     public partial class EvolutionSimulation
     {
         /// <summary>Saves the world and opens the Body Editor on a copy of the creature's body.</summary>
-        public bool EditAsBranch(Creature c, int count = 3)
+        public bool EditAsBranch(Creature c, int count = 3, bool watch = false)
         {
             if (Sim == null || c == null || c.dead) return false;
             if (!Application.CanStreamedLevelBeLoaded(BranchEdit.EditorScene)) { Sim.Log("The Body Editor isn't part of this build."); return false; }
@@ -17,7 +17,7 @@ namespace Evolution.Sim
             BodyGraph body = f.Exact ? f.graph.Clone() : BodyConvert.FromCreature(f);
             body.name = f.name;
             SavePopulation(BranchEdit.SaveName);
-            BranchEdit.Pending = new BranchEdit { formId = f.id, formName = f.name, pos = c.pos, body = body, count = Mathf.Max(1, count) };
+            BranchEdit.Pending = new BranchEdit { formId = f.id, formName = f.name, pos = c.pos, body = body, count = Mathf.Max(1, count), watch = watch };
             SceneManager.LoadScene(BranchEdit.EditorScene);
             return true;
         }

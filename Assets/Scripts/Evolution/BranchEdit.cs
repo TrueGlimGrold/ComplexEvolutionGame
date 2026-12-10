@@ -23,6 +23,7 @@ namespace Evolution.Sim
         public int count = 3;         // how many to release
         public bool done;             // the editor finished (released or cancelled)
         public bool release;          // true: release the edited body; false: back without changes
+        public bool watch;            // step 242: only to watch its trials (the ability viewer): nothing is released
         public bool auto;             // the build test (-branchtest): the Body Editor stretches the body and releases it by itself
     }
 }

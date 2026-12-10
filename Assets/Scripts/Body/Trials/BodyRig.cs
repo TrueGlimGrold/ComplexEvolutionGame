@@ -240,6 +240,7 @@ namespace Evolution.Body.Trials
     /// A movement pattern for any rig: every degree of freedom follows a wave (amplitude, bias, phase), every part grips
     /// for part of each cycle. With <see cref="impulse"/> it crouches, then snaps to the opposite pose at once (jumps).
     /// </summary>
+    [Serializable]
     public class DriveGenome
     {
         public float period = 1f, sharpness = 0.3f;

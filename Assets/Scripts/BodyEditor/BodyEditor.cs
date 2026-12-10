@@ -46,7 +46,8 @@ namespace Evolution.BodyEditing
         AbilityCard _card;
         Creatures.TemperatureCard _tempCard; AbilityCard _tempFor; bool _showHeat;   // Phase 25
         BodyGraph _trialBody;
-        string _clipName;
+        string _clipName, _shownClip, _prevClip;
+        float _switchAt;
         float _clipTime, _clipSpeed = 1f;
         bool _clipFollow = true, _cardStale;
         double _trialMs;
@@ -76,7 +77,11 @@ namespace Evolution.BodyEditing
             _drawLine.positionCount = 0;
             MakeGround();
             var edit = Sim.BranchEdit.Pending;
-            if (edit != null && !edit.done && edit.body != null) Use(new BodyEditSession(edit.body.Clone(), "Edit of " + (edit.formName ?? "a creature")));   // from a running world
+            if (edit != null && !edit.done && edit.body != null)
+            {
+                Use(new BodyEditSession(edit.body.Clone(), (edit.watch ? "Trials of " : "Edit of ") + (edit.formName ?? "a creature")));   // from a running world
+                if (edit.watch && !edit.auto) StartTrials();   // step 242: the ability viewer starts watching at once
+            }
             else Use(BodyEditSession.Start(starter));
         }
 
@@ -162,8 +167,22 @@ namespace Evolution.BodyEditing
             if (Playing)
             {
                 _clipTime += Time.deltaTime * _clipSpeed;
-                if (!_view.Pose(_card.clips[_clipName], _clipTime, _clipFollow, out _)) { Say("That clip was recorded on a different body: run the trials again."); _clipName = null; _view.RestPose(); }
+                // Step 241: a switch of clip passes through the idle pose: back to idle, then on into the new clip.
+                if (_shownClip != _clipName) { _prevClip = _shownClip; _shownClip = _clipName; _switchAt = Time.time; }
+                float since = Time.time - _switchAt;
+                const float half = Evolution.Creatures.ExactBodyViews.ToIdle;
+                bool ok;
+                if (_card.clips.TryGetValue("idle", out var idle) && since < 2f * half && _clipName != "idle")
+                {
+                    bool back = since < half && _prevClip != null && _card.clips.ContainsKey(_prevClip);
+                    float k = back ? since / half : Mathf.Clamp01((since - half) / half);
+                    k = k * k * (3f - 2f * k);
+                    ok = back ? _view.PoseBetween(_card.clips[_prevClip], _clipTime, idle, _clipTime, k) : _view.PoseBetween(idle, _clipTime, _card.clips[_clipName], _clipTime, k);
+                }
+                else ok = _view.Pose(_card.clips[_clipName], _clipTime, _clipFollow, out _);
+                if (!ok) { Say("That clip was recorded on a different body: run the trials again."); _clipName = null; _view.RestPose(); }
             }
+            else _shownClip = null;
         }
 
         // ---------------- Tools ----------------

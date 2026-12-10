@@ -29,6 +29,8 @@ namespace Evolution.Sim
             if (GUILayout.Button(_run.follow ? "Stop following" : "Follow", _run.follow ? _buttonOn : _button)) _run.follow = !_run.follow;
             GUILayout.EndHorizontal();
             if (c != null && GUILayout.Button("Edit body in the Body Editor (a new branch)…", _button) && !_run.EditAsBranch(c)) _inspectNote = "The Body Editor can't be opened from here.";
+            // Step 242: the ability viewer: the same trial views as the Body Editor, for any creature.
+            if (c != null && GUILayout.Button("Watch its trials (the ability viewer)…", _button) && !_run.EditAsBranch(c, 1, true)) _inspectNote = "The trials can't be watched from here.";
             if (!string.IsNullOrEmpty(_inspectNote)) GUILayout.Label("<color=#ffd060>" + _inspectNote + "</color>", _small);
             if (_tab == InspectTab.Overview) return false;
             if (_tab == InspectTab.Body) CreatureBodyTab(c, sim);
