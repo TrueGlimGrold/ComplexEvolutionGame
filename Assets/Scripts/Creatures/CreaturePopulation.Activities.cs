@@ -823,11 +823,20 @@ namespace Evolution.Creatures
 
         public const float MinGrazedSize = 0.1f;
 
+        /// <summary>Step 227a: whether an eater holds harder than a body in the ground is anchored (both from their grip trials).</summary>
+        bool PullsOut(Creature eater, Creature o)
+        {
+            if (!_sim.settings.gripTrials) return false;
+            var a = eater.form.ability; var b = o.form.ability;
+            return a != null && b != null && a.hold * eater.growth > b.anchor * Mathf.Max(0.05f, o.growth);
+        }
+
         void BiteBody(Creature c, float days, float vigor)
         {
             var o = c.aim.body;
             float mass = Mathf.Max(1e-3f, o.form.body.mass * o.growth);
             float buried = o.form.stats?.buriedShare ?? 0f;
+            if (PullsOut(c, o)) buried = 0f;   // step 227a: it pulls harder than the body is anchored, so it can reach its buried part too
             float reachable = Mathf.Max(0f, o.growth - buried) * o.form.body.mass;   // an eater above the ground can't reach the rest
             float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }

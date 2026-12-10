@@ -106,6 +106,7 @@ namespace Evolution.Creatures
         public int segments;
         /// <summary>Step 215: a body with one number of health (<see cref="Whole"/>).</summary>
         public bool whole;
+        public float[] measuredHealth;
         /// <summary>What wounds do to a body with one number of health before it dies: 0 nothing, 1 slower only, 2 slower and bites less (as a wounded head did).</summary>
         public static int WholeEffects = 2;
 
@@ -139,6 +140,25 @@ namespace Evolution.Creatures
             for (int t = 0; t < Types; t++) { prof.killDamage[t] = Durability.Needed(hp, prof.parts[0].layers, (DamageType)t); prof.killedBy[t] = "wounds"; }
             return prof;
         }
+
+        /// <summary>
+        /// Phase 26, step 230: health measured by the tolerance trials: the energy of blunt blows, and of sharp ones, the body takes
+        /// before it is dead (no layers: its tissues are already in the measure). A hit takes its damage over that type's health.
+        /// </summary>
+        public static DamageProfile Measured(float blunt, float sharp)
+        {
+            float b = float.IsInfinity(blunt) || blunt <= 0f ? 1e6f : blunt, s = float.IsInfinity(sharp) || sharp <= 0f ? 1e6f : sharp;
+            var prof = Whole(b);
+            prof.measuredHealth = new float[Types];
+            prof.measuredHealth[(int)DamageType.Bludgeoning] = b;
+            prof.measuredHealth[(int)DamageType.Piercing] = s;
+            for (int t = 0; t < Types; t++) prof.killDamage[t] = prof.measuredHealth[t];
+            return prof;
+        }
+
+        /// <summary>Damage a hit of this type does to the health number (its raw damage through the layers, or over the measured health).</summary>
+        public float Through(int part, float damage, DamageType type) =>
+            measuredHealth != null ? parts[part].hp * damage / Mathf.Max(1e-6f, measuredHealth[(int)type]) : Durability.Pass(damage, parts[part].layers, type);
 
         /// <summary>
         /// Raw damage that kills a body with this profile, on average, from blows of <paramref name="blow"/> joules of each type in
@@ -494,7 +514,7 @@ namespace Evolution.Creatures
             }
             var hp = p.parts[part];
             bool wasOk = target.damage[part] < hp.hp;
-            float d1 = Durability.Pass(damage, hp.layers, type) / Mathf.Max(0.05f, target.toughness);
+            float d1 = p.Through(part, damage, type) / Mathf.Max(0.05f, target.toughness);
             target.damage[part] += d1;
             string what = quiet ? null : d1 <= 0f ? $"stopped by the {hp.name}'s {(hp.layers.Length > 0 ? hp.layers[0].kind.ToString().ToLower() : "surface")}" : $"{hp.name} -{d1:0.0}";
             if (wasOk && target.damage[part] >= hp.hp) { target.partsDisabled++; if (!quiet) what += $" ({hp.name} disabled)"; }

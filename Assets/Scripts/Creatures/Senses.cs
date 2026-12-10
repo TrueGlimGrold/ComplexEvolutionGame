@@ -196,7 +196,7 @@ namespace Evolution.Creatures
             var p = defender.damage;
             float perHit = 0f;
             foreach (var part in p.parts)
-                if (part.host < 0 && part.kind == HitPartKind.Segment) perHit += part.coverage * Durability.Pass(atk.damagePerHit, part.layers, atk.type);
+                if (part.host < 0 && part.kind == HitPartKind.Segment) perHit += part.coverage * (p.measuredHealth != null ? part.hp * atk.damagePerHit / Mathf.Max(1e-6f, p.measuredHealth[(int)atk.type]) : Durability.Pass(atk.damagePerHit, part.layers, atk.type));
             float dps = perHit * atk.hitsPerSecond;
             return dps <= 1e-4f ? 1e6f : p.totalHp / dps;
         }

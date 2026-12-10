@@ -35,13 +35,13 @@ namespace Evolution.EditorTools
                 Check(Mathf.Abs(card.Loss(card.comfort - 100f) - card.lossCold100) < 1e-3f * card.lossCold100 && Mathf.Abs(card.Loss(card.comfort + 100f) - card.lossHot100) < 1e-3f * card.lossHot100,
                       "the curve passes through the trial's two losses (one slope for colder, one for hotter)");
 
-                // ---- 222: the default body's curve is the old rule ----
-                var def = CreatureForm.CreateDefault();
+                // ---- 222: the moving founder's curve is the old rule (it is the body the curve is fitted to) ----
+                var def = CreatureForm.FromGraph(Founders.Mover());
                 var dc = TemperatureTrial.Run(def, s);
                 float x = 30f / s.creatureTemperatureCostDegrees;
                 float old = def.body.energyUpkeep * (x + x * x);
                 Check(Mathf.Abs(dc.ColdLoss(30f) - old) < 0.01f * old && Mathf.Abs(dc.HotLoss(30f) - old) < 0.01f * old,
-                      $"the default body pays the old rule: 30 °C out of its range costs {dc.ColdLoss(30f):0.00} cold / {dc.HotLoss(30f):0.00} hot (old {old:0.00}) a day");
+                      $"the moving founder pays the old rule: 30 °C out of its range costs {dc.ColdLoss(30f):0.00} cold / {dc.HotLoss(30f):0.00} hot (old {old:0.00}) a day");
 
                 // ---- an insulated body ----
                 var g = Founders.Mover();

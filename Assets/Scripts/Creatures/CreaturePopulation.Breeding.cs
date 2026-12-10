@@ -43,7 +43,7 @@ namespace Evolution.Creatures
         /// <summary>Hit points compared to an adult (they scale like mass^(2/3), as in the damage profile).</summary>
         public static float Toughness(Creature c) => c.growth >= 0.999f ? 1f : Mathf.Pow(c.growth, 2f / 3f);
         /// <summary>Walking speed compared to an adult: the gait race's walk scaled down to its length (the same strides, shorter).</summary>
-        public float SpeedScale(Creature c) => LengthScale(c) * Decay(c);
+        public float SpeedScale(Creature c) => LengthScale(c) * Decay(c) * WindSlowing(c);
         /// <summary>Bite rate compared to an adult (mouth area: mass^(2/3)).</summary>
         public float BiteScale(Creature c) => Toughness(c) * Decay(c);
         /// <summary>Its body length now.</summary>

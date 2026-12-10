@@ -53,7 +53,11 @@ namespace Evolution.World
         }
 
         /// <summary>What a biome sets besides the World Editor's numbers.</summary>
-        public class Climate { public float latitude = 40f; }
+        public class Climate { public float latitude = 40f; /** Step 227b: wind (m/s) across the biome. */ public float wind; }
+
+        /// <summary>Step 227b: each biome's wind before it hardens: Cold, Barren, Crags and Salt strong, Heat, Depths and Shifting light, the Paradises calm.</summary>
+        public static float BaseWind(string biome) => biome switch { Cold or Barren or Crags or Salt => 8f, Heat or Depths or Shifting => 3f, _ => 0f };
+        static Condition Windier() => new Condition { name = "windier", apply = (w, c, n) => c.wind = Rise(c.wind, 1.5f, n) };
 
         static float Rise(float v, float step, int n) => v + step * n;
         static float Fall(float v, int n) => v * Mathf.Pow(0.9f, n);
@@ -72,11 +76,13 @@ namespace Evolution.World
                 new Condition { name = "colder", apply = (w, c, n) => { w.coldEdgeTemperature = Rise(w.coldEdgeTemperature, -2.4f, n); w.warmEdgeTemperature = Rise(w.warmEdgeTemperature, -2.4f, n); } },
                 new Condition { name = "darker", apply = (w, c, n) => w.sunlight = Fall(w.sunlight, n) },
                 new Condition { name = "longer winter nights", apply = (w, c, n) => c.latitude = Toward(c.latitude, 90f, n) },
+                Windier(),
             },
             [Barren] = new[]
             {
                 new Condition { name = "fewer nutrients", apply = (w, c, n) => { w.mineralRichness = Fall(w.mineralRichness, n); w.nitrogenDeposition = Fall(w.nitrogenDeposition, n); } },
                 new Condition { name = "less rain", apply = (w, c, n) => { w.minRainfall = Fall(w.minRainfall, n); w.maxRainfall = Fall(w.maxRainfall, n); } },
+                Windier(),
             },
             [Depths] = new[]
             {
@@ -90,6 +96,7 @@ namespace Evolution.World
                 new Condition { name = "more caves", apply = (w, c, n) => w.caves = Rise(w.caves, 0.05f, n) },
                 new Condition { name = "fewer nutrients", apply = (w, c, n) => w.mineralRichness = Fall(w.mineralRichness, n) },
                 new Condition { name = "colder", apply = (w, c, n) => { w.coldEdgeTemperature = Rise(w.coldEdgeTemperature, -2.4f, n); w.warmEdgeTemperature = Rise(w.warmEdgeTemperature, -2.4f, n); } },
+                Windier(),
             },
             [Salt] = new[]
             {
@@ -98,6 +105,7 @@ namespace Evolution.World
                 new Condition { name = "fewer of every other nutrient", apply = (w, c, n) => { w.mineralRichness = Fall(w.mineralRichness, n); w.nitrogenDeposition = Fall(w.nitrogenDeposition, n); } },
                 new Condition { name = "less rain", apply = (w, c, n) => { w.minRainfall = Fall(w.minRainfall, n); w.maxRainfall = Fall(w.maxRainfall, n); } },
                 new Condition { name = "hotter", apply = (w, c, n) => { w.coldEdgeTemperature = Rise(w.coldEdgeTemperature, 2.4f, n); w.warmEdgeTemperature = Rise(w.warmEdgeTemperature, 2.4f, n); } },
+                Windier(),
             },
         };
 
@@ -122,6 +130,7 @@ namespace Evolution.World
         {
             string b = lv?.biome ?? ParadiseWater;
             var w = Paradise(b != ParadiseDry);
+            if (climate != null) climate.wind = BaseWind(b);
             if (Hardens(b) && Conditions.TryGetValue(b, out var conds))
                 for (int i = 0; i < conds.Length && i < lv.steps.Length; i++)
                     if (lv.steps[i] > 0) conds[i].apply(w, climate, lv.steps[i]);
@@ -145,11 +154,11 @@ namespace Evolution.World
         public static string Blurb(string biome) => biome switch
         {
             Heat => "Starts as a paradise; when life there is steady it gets hotter and rockier, without end.",
-            Cold => "Starts as a paradise; when life there is steady it gets colder, darker and its winter nights longer, without end.",
-            Barren => "Starts as a paradise; when life there is steady it gets fewer nutrients and less rain, without end.",
+            Cold => "Starts as a paradise with strong wind; when life there is steady it gets colder, darker, windier and its winter nights longer, without end.",
+            Barren => "Starts as a paradise with strong wind; when life there is steady it gets fewer nutrients, less rain and more wind, without end.",
             Depths => "Starts as a paradise; when life there is steady its water gets deeper, it floods more and gets more rain, without end.",
-            Crags => "Starts as a paradise; when life there is steady it gets steeper, with more caves, fewer nutrients and colder, without end.",
-            Salt => "Starts as a paradise; when life there is steady it gets saltier, poorer in every other nutrient, drier and hotter, without end.",
+            Crags => "Starts as a paradise with strong wind; when life there is steady it gets steeper, with more caves, fewer nutrients, colder and windier, without end.",
+            Salt => "Starts as a paradise with strong wind; when life there is steady it gets saltier, poorer in every other nutrient, drier, hotter and windier, without end.",
             ParadiseWater => "A paradise for life with sea, lakes and rivers. It never changes.",
             ParadiseDry => "A paradise for life with no open water. It never changes.",
             Shifting => "Changes itself at random and keeps a change only if it leaves it the most biologically unique biome.",

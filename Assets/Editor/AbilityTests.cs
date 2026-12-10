@@ -108,7 +108,7 @@ namespace Evolution.EditorTools
                 Note("legged stage steps: " + StageTimes(rc));
                 Note($"rig sizes: worm {wt.Template.Parts} parts / {wt.Template.segs.Count} segments / {wt.Template.Dofs} dofs, legged {rt.Template.Parts} / {rt.Template.segs.Count} / {rt.Template.Dofs}, sections {wt.Template.graph.sections.Count} / {rt.Template.graph.sections.Count}");
                 Note("worm stage steps: " + StageTimes(worm));
-                Check(rc.attacks.Select(a => a.source).Distinct().Count() >= 3, $"155 every damage source is tried: {Describe(rc.attacks)}");
+                Check(rc.attacks.Select(a => a.source).Distinct().Count() >= 2, $"155 / 225 the damage sources are tried on the ball, and those that hit it are attacks: {Describe(rc.attacks)}");
 
                 // ---- 158: budget ----
                 // At 10x speed (10 days a second) a world makes about 0.44 new forms a second (2,426 forms in 150 years, Phase 13

@@ -63,10 +63,24 @@ namespace Evolution.Creatures
             return t;
         }
 
+        /// <summary>
+        /// The warmth (degrees above the air) of the body that pays exactly the old rule: the moving founder (fitted to it, as its
+        /// health is; the old default creature ran 12 degrees above the air, the founder runs 4, so fitting to the old creature
+        /// charged the founders three times the old cost in the cold and they died out on half the 150-year checks).
+        /// </summary>
+        public static float ReferenceWarmth(Sim.SimSettings s)
+        {
+            if (_refWarmth < 0f) { _refWarmth = s.creatureWarmth; _refWarmth = Mathf.Max(0.01f, CreatureForm.FromGraph(Body.Founders.Mover()).Warmth(s)); }
+            return _refWarmth;
+        }
+        static float _refWarmth = -1f;
+        public static bool FitToFounder = true;
+
         public static TemperatureCard Run(CreatureForm f, Sim.SimSettings s)
         {
             float upkeep = Mathf.Max(1e-6f, f.body.energyUpkeep);
             float warmth = Mathf.Max(0.01f, f.Warmth(s));
+            float refW = FitToFounder ? ReferenceWarmth(s) : s.creatureWarmth;
             // In the engine's units: it makes 'upkeep' energy of heat a day and that keeps it 'warmth' degrees above the air.
             float conductance = upkeep / warmth;   // energy a day per degree
             float lo = s.creatureColdLimit, hi = s.creatureHeatLimit, mid = 0.5f * (lo + hi);
@@ -81,10 +95,10 @@ namespace Evolution.Creatures
             float heatNeeded = conductance * Mathf.Max(0f, lo - cold);
             // 100 °C above: the heat it has to shed to come back to the top of its range; the better insulated, the harder.
             float hot = Settle(card.comfort + 100f, upkeep, conductance, mid);
-            float heatToShed = conductance * Mathf.Max(0f, hot - hi) * (warmth / Mathf.Max(0.01f, s.creatureWarmth)) * (warmth / Mathf.Max(0.01f, s.creatureWarmth));
-            // The default body (warmth = creatureWarmth): its losses are the old rule's, upkeep × shape(gap).
+            float heatToShed = conductance * Mathf.Max(0f, hot - hi) * (warmth / refW) * (warmth / refW);
+            // The reference body (the moving founder): its losses are the old rule's, upkeep × shape(gap).
             float shape = TemperatureCardShape(gap, card.shapeDegrees);
-            float kCold = s.creatureWarmth * shape / Mathf.Max(1e-6f, gap);   // heatNeeded of the default body = upkeep × gap / creatureWarmth
+            float kCold = refW * shape / Mathf.Max(1e-6f, gap);   // heatNeeded of the reference body = upkeep × gap / its warmth
             card.lossCold100 = heatNeeded * kCold;
             card.lossHot100 = heatToShed * kCold;
             // A body can burn heat, or shed it, only so fast: each loss stays within a range of the default body's (its upkeep times the shape)

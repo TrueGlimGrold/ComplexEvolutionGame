@@ -77,13 +77,13 @@ namespace Evolution.EditorTools
                 var front = pointed.sections[1];
                 var horn = Organism.TissueDefaults.Skin().Clone(); horn.name = "Hard tissue"; horn.hardness = 8f; horn.RecalculateDerived();
                 pointed.tissues.Add(horn);
-                var cone = new Section { parent = 1, attach = 1f, shape = SectionShape.Cone, a = front.b, b = front.b + front.Direction * 0.06f, r0 = 0.004f, r1 = 0f, label = BodyConvert.Point };
+                var cone = new Section { parent = 1, attach = 1f, shape = SectionShape.Cone, a = front.b, b = front.b + front.Direction * 0.15f, r0 = 0.02f, r1 = 0f, label = BodyConvert.Point };   // (Phase 26: big enough to land hits on the ball)
                 cone.layers.Add(new SectionLayer { tissue = pointed.tissues.Count - 1 });
                 pointed.Add(cone);
             }
             var pointCard = AbilityTrial.RunNow(pointed, out _);
             var pointAtk = AttackProfile.FromCard(pointCard, -1).attacks.FirstOrDefault(a => a.part == pointed.sections.Count - 1);
-            Check(pointAtk != null && pointAtk.type == DamageType.Piercing && pointAtk.damagePerHit > 0f, $"a small hard cone of tissue attacks as piercing: {pointAtk?.Describe()}");
+            Check(pointAtk != null && pointAtk.type == DamageType.Piercing && pointAtk.damagePerHit > 0f, $"a small hard cone of tissue attacks as piercing: {pointAtk?.Describe()} (card: {string.Join("; ", pointCard.attacks.Select(a => $"{a.source} {a.damage:0.###} {a.type} blunt {a.blunt:0.###} sharp {a.sharp:0.###}"))})");
             var pointedForm = CreatureForm.FromGraph(pointed, null);
             Check(Combat.PointRetaliation(pointedForm) > 0f && Combat.PointRetaliation(CreatureForm.FromGraph(Founders.Mover(), null)) == 0f, "its points hurt whoever strikes it; a body without points doesn't");
             Check(pa.Best != null, $"each form fights with its best attack (plain: {pa.Best?.name}, {pa.Best?.Dps:0.0} J/s)");

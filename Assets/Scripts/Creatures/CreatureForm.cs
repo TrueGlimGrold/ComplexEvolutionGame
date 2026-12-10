@@ -35,7 +35,37 @@ namespace Evolution.Creatures
         /// <summary>How far and widely it senses other creatures (worked out on first use; its looking trial refines it).</summary>
         public SenseProfile senses;
         /// <summary>Phase 15 ability card (null until its trials have run, and only with SimSettings.abilityCards).</summary>
-        [System.NonSerialized] public Body.Trials.AbilityCard ability;
+        /// <summary>Its trial results. Step 227: once measured, its bite (kg a day) is the bite trial's, not worked out from its gut.</summary>
+        public Body.Trials.AbilityCard ability { get => _ability; set { _ability = value; ApplyBite(); } }
+        [System.NonSerialized] Body.Trials.AbilityCard _ability;
+        public static bool MeasuredBite = true;
+        /// <summary>
+        /// Step 227b: the force (N) wind of <paramref name="speed"/> m/s puts on it: air pressure (½ ρ v², ρ = 1.2) on the side it
+        /// shows the wind (each section's length times its width, the part above the ground).
+        /// </summary>
+        public float WindForce(float speed)
+        {
+            if (speed <= 0f) return 0f;
+            if (_windArea < 0f)
+            {
+                _windArea = 0f;
+                if (graph != null) foreach (var s in graph.sections) _windArea += 2f * s.MaxRadius * Mathf.Max(s.Length, 2f * s.MaxRadius) * (1f - Body.BodyMeasure.BuriedShare(s));
+                else _windArea = 2f * Radius * Length;
+            }
+            return 0.6f * speed * speed * _windArea;
+        }
+        [System.NonSerialized] float _windArea = -1f;
+
+        /// <summary>Step 230: once its tolerance trials have run, an exact body's health is what they measured.</summary>
+        public static bool MeasuredHealth = true;
+        void ApplyBite()
+        {
+            if (_ability == null || body == null) return;
+            if (MeasuredHealth && graph != null && _ability.tolerance != null)
+                damage = DamageProfile.Measured(_ability.tolerance.bluntHealth, _ability.tolerance.sharpHealth);
+            if (body.biteRate <= 0f || !MeasuredBite || _ability.biteKgPerDay <= 0f) return;
+            body.biteRate = _ability.biteKgPerDay;
+        }
         public bool lookPending;
         /// <summary>The compact genome: which starting creature it descends from plus the genes that differ.</summary>
         public CreatureGenome genome;
@@ -281,7 +311,7 @@ namespace Evolution.Creatures
             damage = graph != null && ExactHealth && (!rooted || ExactHealthRooted) ? ExactDamage() : DamageProfile.Compute(body);   // step 215
             attacks = null;
             senses = null;
-            temperature = null;
+            temperature = null; _windArea = -1f;
             dailyNeeds = CreatureNutrition.DailyNeeds(body);
             absorption = CreatureNutrition.Efficiencies(gut);
             absorption[CreatureNutrition.OxygenIndex] = 0f;   // nothing breathes through food
@@ -323,6 +353,7 @@ namespace Evolution.Creatures
             absorption = m.canEat && gutTissue != null ? CreatureNutrition.Efficiencies(gutTissue) : new float[n];
             absorption[CreatureNutrition.OxygenIndex] = 0f;
             body.biteRate = m.canEat ? 10f * Mathf.Pow(Mathf.Max(0f, m.gutVolume) / 0.0367f, 2f / 3f) : 0f;
+            ApplyBite();
             for (int k = 0; k < soilContent.Length; k++)
             {
                 var nut = Soil.Nutrients[k];

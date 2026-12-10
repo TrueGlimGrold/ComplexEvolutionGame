@@ -19,6 +19,8 @@ namespace Evolution.Body.Trials
         public float damage, reach, speed, cooldown, energy;
         public float holdMass, holdDamagePerSecond;
         public DamageType type;
+        /// <summary>Phase 26: the hit's two scores (the higher is its type and damage), and how long its clip takes to land the first hit.</summary>
+        public float blunt, sharp, duration;
         public float DamagePerSecond => damage / Mathf.Max(0.1f, cooldown);
     }
 
@@ -60,6 +62,14 @@ namespace Evolution.Body.Trials
         public List<AttackAbility> attacks = new List<AttackAbility>();
         public int bestAttack = -1;
         public float reachHeight, reachForward, eyeHeight;
+        /// <summary>Step 227, the bite trial: bites a second on the hanging ball, and kg a day its intake would take from tissue as soft as
+        /// the ball's (0 = not measured: it has no intake or never bit it).</summary>
+        public float bitesPerSecond, biteKgPerDay;
+        /// <summary>Steps 228-231: blunt and sharp tolerance, the wounded body and the crush mass (null = not run).</summary>
+        public ToleranceResult tolerance;
+        /// <summary>Step 227a, the grip trial: how hard (N) it must be pulled to come out of the ground (its weight plus what its gripping
+        /// tissue in the ground holds), and how hard it can hold another body (its strongest hold at its reach).</summary>
+        public float anchor, hold;
         // Clips by name: run, walk, climb30..climb180, swim, flap, glide, hover, jump, search, attack, righting.
         public Dictionary<string, AbilityClip> clips = new Dictionary<string, AbilityClip>();
         /// <summary>Milliseconds each stage took (step 158 budget).</summary>
@@ -84,6 +94,14 @@ namespace Evolution.Body.Trials
             c.jumpHeight *= l; c.jumpDistance *= l;
             if (!float.IsInfinity(c.safeFall)) c.safeFall *= l;
             c.crushMass *= m; c.carryMass *= m;
+            c.biteKgPerDay *= Mathf.Pow(m, 2f / 3f);
+            c.anchor *= m; c.hold *= m;
+            if (c.tolerance != null)
+            {
+                var tr = c.tolerance.MemberwiseCloneShallow();
+                tr.bluntHealth *= m; tr.sharpHealth *= m; tr.crushMass *= m;
+                c.tolerance = tr;
+            }
             c.runCostPerMetre *= m; c.walkCostPerMetre *= m; c.climbCostPerMetre *= m; c.swimCostPerMetre *= m; c.flyCostPerMetre *= m;
             c.key = 0;   // not a measured card: never stored or shared as one
             return c;
@@ -102,7 +120,9 @@ namespace Evolution.Body.Trials
             sb.Append($", jump {F(jumpHeight)} m up / {F(jumpDistance)} m");
             sb.Append($", crush {F(crushMass)} kg, carries {F(carryMass)} kg, safe fall {F(safeFall)} m, {(rightsItself ? "rights itself" : "can't right itself")}");
             var b = Best;
-            if (b != null) sb.Append($", best attack {b.source}: {F(b.damage)} dmg every {F(b.cooldown)} s, reach {F(b.reach)} m");
+            if (b != null) sb.Append($", best attack {b.source}: {F(b.damage)} {(b.type == DamageType.Piercing ? "sharp" : "blunt")} every {F(b.cooldown)} s, reach {F(b.reach)} m");
+            if (biteKgPerDay > 0f) sb.Append($", bites {F(biteKgPerDay)} kg a day ({F(bitesPerSecond)} bites a second)");
+            if (tolerance != null) sb.Append($", {tolerance.Describe()}");
             sb.Append($", reach {F(reachHeight)} m up / {F(reachForward)} m out");
             return sb.ToString();
         }
@@ -140,6 +160,18 @@ namespace Evolution.Body.Trials
         public object tag;
         /// <summary>Starting velocity (world), e.g. a glider launching at its own flying speed.</summary>
         public Vector3 launch;
+        /// <summary>Phase 26: a ball hanging on a rope in front of the body (centre relative to the lane origin, radius 0 = none).</summary>
+        public Vector3 targetCentre;
+        public float targetRadius, targetMass;
+        /// <summary>The ball falls freely (the tolerance trial's dropped ball) instead of hanging on a rope.</summary>
+        public bool targetFree;
+    }
+
+    /// <summary>One hit on the hanging ball (step 225): which section struck, when, the impulse it gave and how fast it was moving.</summary>
+    public struct HitRecord
+    {
+        public int section;
+        public float time, impulse, speed, along;
     }
 
     /// <summary>One stage's lanes inside a wave's shared arena.</summary>
@@ -150,6 +182,7 @@ namespace Evolution.Body.Trials
         public List<RigInstance> lanes;
         public float seconds, Time;
         public float[] tipSpeed, tipReach;
+        public List<HitRecord>[] hits;
 
         public void Bind(RigTrialArena a) => lanes = a.lanes.GetRange(first, specs.Count);
 
@@ -158,6 +191,8 @@ namespace Evolution.Body.Trials
             tipSpeed = new float[specs.Count]; tipReach = new float[specs.Count];
             Array.Copy(a.tipSpeed, first, tipSpeed, 0, specs.Count);
             Array.Copy(a.tipReach, first, tipReach, 0, specs.Count);
+            hits = new List<HitRecord>[specs.Count];
+            for (int i = 0; i < specs.Count; i++) hits[i] = a.hits[first + i];
         }
     }
 
@@ -179,6 +214,11 @@ namespace Evolution.Body.Trials
         public bool Done => Built && Time >= seconds - 1e-4f;
         readonly PhysicsMaterial _ground;
         public readonly float[] tipSpeed, tipReach;
+        /// <summary>Phase 26: each lane's hanging ball (null = none) and the hits it took.</summary>
+        public readonly Rigidbody[] targets;
+        public readonly List<HitRecord>[] hits;
+        readonly Vector3[] _targetVel;
+        readonly int[] _contact;   // the section touching the ball now (-1 = none), so one swing counts as one hit
         /// <summary>Time spent inside the physics engine (the rest is muscles, fluids and tracking).</summary>
         public static long SimTicks, BuildTicks, DisposeTicks;
 
@@ -195,6 +235,8 @@ namespace Evolution.Body.Trials
             _ground = new PhysicsMaterial("ground") { staticFriction = 1f, dynamicFriction = 1f, bounciness = 0f };
             _spacing = Mathf.Max(4f, t.size * 4f + 2f);
             tipSpeed = new float[specs.Count]; tipReach = new float[specs.Count];
+            targets = new Rigidbody[specs.Count]; hits = new List<HitRecord>[specs.Count]; _targetVel = new Vector3[specs.Count]; _contact = new int[specs.Count];
+            for (int i = 0; i < specs.Count; i++) { hits[i] = new List<HitRecord>(); _contact[i] = -1; }
         }
 
         /// <summary>Builds the next lane.</summary>
@@ -222,6 +264,7 @@ namespace Evolution.Body.Trials
                 low = Mathf.Min(low, (sp.rotation * s.a).y - r, (sp.rotation * s.b).y - r);
             }
             var lift = t.rooted ? Vector3.up * sp.height : Vector3.up * (-low + 0.003f + sp.height);
+            BoxCollider groundBox = null;
             if (sp.env.ground)
             {
                 var g = new GameObject("ground", typeof(BoxCollider)) { hideFlags = _flags };
@@ -230,6 +273,7 @@ namespace Evolution.Body.Trials
                 var box = g.GetComponent<BoxCollider>();
                 box.size = new Vector3(_spacing * 0.9f, 1f, 400f);
                 box.sharedMaterial = _ground;
+                groundBox = box;
             }
             foreach (var surf in sp.env.surfaces)
             {
@@ -242,10 +286,81 @@ namespace Evolution.Body.Trials
                 cap.direction = 1; cap.radius = surf.radius; cap.height = 50f;
                 cap.sharedMaterial = _ground;
             }
+            if (sp.targetRadius > 0f) targets[i] = HangBall(laneRoot.transform, origin + sp.targetCentre, sp.targetRadius, sp.targetMass, sp.targetFree);
+            if (targets[i] != null && !sp.targetFree && groundBox != null) Physics.IgnoreCollision(targets[i].GetComponent<Collider>(), groundBox);   // (a hanging ball passes through the ground)
             var inst = new RigInstance(t, sp.env, sp.drive, laneRoot.transform, origin, sp.rotation, lift, _ground, _flags, i);
             if (sp.launch != Vector3.zero) { foreach (var rb in inst.parts) if (!rb.isKinematic) rb.linearVelocity = sp.launch; inst.Refresh(); }
             lanes.Add(inst);
             Physics.SyncTransforms();
+        }
+
+        /// <summary>
+        /// Phase 26: a ball on a rope, hanging at rest with its centre at <paramref name="centre"/>. The rope (a limit, not a spring)
+        /// is ten times the ball's size, so a hit swings it away instead of bouncing it back.
+        /// </summary>
+        Rigidbody HangBall(Transform parent, Vector3 centre, float radius, float mass, bool free = false)
+        {
+            var go = new GameObject("hanging ball", typeof(SphereCollider), typeof(Rigidbody)) { hideFlags = _flags };
+            go.transform.SetParent(parent, false);
+            go.transform.position = centre;
+            go.GetComponent<SphereCollider>().radius = radius;
+            go.GetComponent<SphereCollider>().sharedMaterial = _ground;
+            var rb = go.GetComponent<Rigidbody>();
+            rb.mass = Mathf.Max(0.01f, mass);
+            rb.linearDamping = 0f; rb.angularDamping = 0.05f;
+            rb.interpolation = RigidbodyInterpolation.None;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            if (free) return rb;
+            float rope = 10f * radius;
+            var j = go.AddComponent<ConfigurableJoint>();
+            j.autoConfigureConnectedAnchor = false;
+            j.anchor = Vector3.zero;
+            j.connectedAnchor = centre + Vector3.up * rope;
+            j.xMotion = j.yMotion = j.zMotion = ConfigurableJointMotion.Limited;
+            j.linearLimit = new SoftJointLimit { limit = rope };
+            return rb;
+        }
+
+        readonly Dictionary<int, float> _closing = new Dictionary<int, float>();
+
+        /// <summary>
+        /// Step 225: which section is touching the ball, and the push it gives: the ball's change of velocity along the line from
+        /// the striking surface to its centre, times its mass, summed over one contact (one swing = one hit).
+        /// </summary>
+        void WatchBall(int i, RigInstance l)
+        {
+            var ball = targets[i];
+            Vector3 c = ball.worldCenterOfMass;
+            float rBall = specs[i].targetRadius;
+            int best = -1; float bestGap = float.MaxValue, bestU = 0f; Vector3 bestP = c;
+            var g = _t.graph;
+            for (int si = 0; si < g.sections.Count; si++)
+            {
+                Vector3 a = l.SectionWorld(si, false), b = l.SectionWorld(si, true), ab = b - a;
+                float u = ab.sqrMagnitude > 1e-10f ? Mathf.Clamp01(Vector3.Dot(c - a, ab) / ab.sqrMagnitude) : 0f;
+                Vector3 p = a + ab * u;
+                float gap = (c - p).magnitude - g.sections[si].RadiusAt(u) - rBall;
+                if (gap < bestGap) { bestGap = gap; best = si; bestU = u; bestP = p; }
+            }
+            Vector3 n = c - bestP; n = n.sqrMagnitude > 1e-10f ? n.normalized : Vector3.forward;
+            Vector3 v = ball.linearVelocity, dv = v - _targetVel[i];
+            _targetVel[i] = v;
+            float closing = best >= 0 ? Vector3.Dot(l.SectionPointVelocity(best, bestP) - v, n) : 0f;
+            bool touching = best >= 0 && bestGap < 0.003f + 0.01f * _t.size && Time >= 0.05f;   // (touches while it settles are not hits)
+            if (touching)
+            {
+                if (_contact[i] != best)
+                {
+                    _closing.TryGetValue(i, out float before);
+                    hits[i].Add(new HitRecord { section = best, time = Time, speed = Mathf.Max(0f, Mathf.Max(before, closing)), along = bestU });
+                    _contact[i] = best;
+                }
+                var h = hits[i][hits[i].Count - 1];
+                h.impulse += ball.mass * Mathf.Max(0f, Vector3.Dot(dv, n));
+                hits[i][hits[i].Count - 1] = h;
+            }
+            else _contact[i] = -1;
+            _closing[i] = closing;
         }
 
         readonly List<GameObject> _laneRoots = new List<GameObject>();
@@ -280,6 +395,7 @@ namespace Evolution.Body.Trials
                     var h = tip - l.startCom; h.y = 0f;
                     tipReach[i] = Mathf.Max(tipReach[i], h.magnitude);
                 }
+                if (targets[i] != null && !l.broken && !l.frozen) WatchBall(i, l);
             }
             Time += Dt;
         }
@@ -378,6 +494,22 @@ namespace Evolution.Body.Trials
         public bool SettingUp => !Done && (_arena == null || !_arena.Built);
         public float StageTime(string stage) { var r = _active.Find(x => x.name == stage)?.run; return r != null ? r.Time : 0f; }
         public float StageSeconds(string stage) { var s = _stages.Find(x => x.name == stage); return s != null ? s.seconds : 0f; }
+
+        /// <summary>Step 232: each lane's ball in a stage (null where there is none), and the hits it has taken so far.</summary>
+        public List<(Rigidbody ball, float radius, List<HitRecord> hits)> BallsOf(string stage)
+        {
+            var r = _active.Find(x => x.name == stage)?.run;
+            if (r == null || _arena == null) return null;
+            var l = new List<(Rigidbody, float, List<HitRecord>)>();
+            for (int i = 0; i < r.specs.Count; i++)
+            {
+                int k = r.first + i;
+                l.Add(k < _arena.targets.Length ? (_arena.targets[k], r.specs[i].targetRadius, _arena.hits[k]) : (null, 0f, null));
+            }
+            return l;
+        }
+        /// <summary>A hit scored as the attack trial scores it.</summary>
+        public AttackAbility Score(HitRecord h) => ScoreHit(h);
 
         public RigTemplate Template => _t;
 
@@ -773,37 +905,98 @@ namespace Evolution.Body.Trials
                 },
             });
 
-            // ---- 155: attacks, one per damage source ----
+            // ---- 155 / 225-226: attacks, measured on a hanging ball ----
             _stages.Add(new Stage
             {
-                name = "attack", seconds = 2f, skip = () => Immobile,
+                name = "attack", seconds = 1.5f, skip = () => Immobile,
                 lanes = () =>
                 {
                     var l = new List<LaneSpec>();
                     foreach (int src in AttackSources())
-                        for (int v = 0; v < 2; v++)
-                        {
-                            var d = RandomDrive(0.3f, 1.0f);
-                            d.sharpness = 0.8f;
-                            for (int k = 0; k < d.amp.Length; k++) d.amp[k] = Mathf.Max(0.6f, d.amp[k]);
-                            l.Add(new LaneSpec { drive = d, trackSection = src, tag = src });
-                        }
+                        foreach (var spot in BallSpots(src))
+                            for (int v = 0; v < AttackPatterns; v++)
+                            {
+                                var d = v == 0 && _bestRun != null ? _bestRun.Mutated(_rng, 0.3f) : RandomDrive(0.3f, 1.0f);   // (one from its best movement, one new)
+                                d.sharpness = 0.8f;
+                                for (int k = 0; k < d.amp.Length; k++) { d.amp[k] = Mathf.Max(0.7f, d.amp[k]); d.bias[k] = 0f; }   // (a full swing, centred, so it reaches both sides)
+                                l.Add(new LaneSpec { drive = d, trackSection = src, tag = src, targetCentre = spot, targetRadius = BallRadius(src), targetMass = _t.totalMass });
+                            }
                     return l;
                 },
                 finish = a =>
                 {
-                    var bySource = new Dictionary<int, int>();
+                    // Each source's best hit on the ball (any lane; only hits by that section itself) becomes its attack.
+                    var best = new Dictionary<int, AttackAbility>();
+                    var bestLane = new Dictionary<int, int>();
                     for (int i = 0; i < a.lanes.Count; i++)
                     {
                         if (a.lanes[i].broken) continue;
                         int src = (int)a.specs[i].tag;
-                        if (!bySource.TryGetValue(src, out int b) || a.tipSpeed[i] > a.tipSpeed[b]) bySource[src] = i;
+                        var hits = a.hits[i];
+                        int n = 0; float first = -1f, last = 0f;
+                        AttackAbility top = null;
+                        foreach (var h in hits)
+                        {
+                            if (h.section != src || h.impulse * h.speed <= 1e-6f) continue;   // (a touch that gives no push is not a hit)
+                            n++; if (first < 0f) first = h.time; last = h.time;
+                            var x = ScoreHit(h);
+                            if (top == null || x.damage > top.damage) top = x;
+                        }
+                        if (top == null) continue;
+                        top.section = src;
+                        top.source = $"attack (section {src})";
+                        // Its clip: one swing (from the start to the first hit), then hits every so often.
+                        top.duration = first;
+                        top.cooldown = n >= 2 ? Mathf.Max(0.2f, (last - first) / (n - 1)) : Mathf.Max(0.2f, a.specs[i].drive.period);
+                        var c = a.specs[i].targetCentre; var com = _t.Com; com.y = 0f; c.y = 0f;
+                        top.reach = Mathf.Max(0f, (c - com).magnitude - a.specs[i].targetRadius);
+                        Hold(top, src);
+                        if (!best.TryGetValue(src, out var had) || top.DamagePerSecond > had.DamagePerSecond) { best[src] = top; bestLane[src] = i; }
                     }
-                    foreach (var kv in bySource)
-                        Card.attacks.Add(MakeAttack(kv.Key, a.tipSpeed[kv.Value], a.tipReach[kv.Value], a.specs[kv.Value].drive.period));
+                    MeasureBite(a);
+                    foreach (var kv in best)
+                    {
+                        Card.attacks.Add(kv.Value);
+                        _attackClips[kv.Key] = a.lanes[bestLane[kv.Key]].Clip(0f);
+                    }
                     TrackReach(a);
-                    // Keep the clip of whichever turns out best (decided in Finish).
-                    foreach (var kv in bySource) _attackClips[kv.Key] = a.lanes[kv.Value].Clip(0f);
+                },
+            });
+
+            // ---- 228-231: tolerance. A 1 kg ball dropped from 1 m on each main section; the energy each section takes is measured ----
+            _stages.Add(new Stage
+            {
+                name = "tolerance", seconds = 0.7f,
+                lanes = () =>
+                {
+                    var l = new List<LaneSpec>();
+                    var g = _t.graph;
+                    float lift = LaneLift(), top = float.MinValue;
+                    foreach (var s in g.sections) top = Mathf.Max(top, Mathf.Max(s.a.y, s.b.y) + s.MaxRadius);
+                    var order = new List<int>();
+                    for (int i = 0; i < g.sections.Count; i++) order.Add(i);
+                    order.Sort((x, y) => _t.sectionMass[y].CompareTo(_t.sectionMass[x]));
+                    for (int k = 0; k < order.Count && k < 4; k++)
+                    {
+                        var s = g.sections[order[k]];
+                        var c = 0.5f * (s.a + s.b); c.y = top + lift + Tolerance.DropHeight + Tolerance.DropRadius;
+                        var d = new DriveGenome { amp = new float[Dofs], bias = new float[Dofs], phase = new float[Dofs], gripStart = new float[Parts], gripLength = new float[Parts] };   // (it holds still)
+                        l.Add(new LaneSpec { drive = d, tag = order[k], targetCentre = c, targetRadius = Tolerance.DropRadius, targetMass = Tolerance.DropMass, targetFree = true });
+                    }
+                    return l;
+                },
+                finish = a =>
+                {
+                    var shares = new List<float[]>();
+                    for (int i = 0; i < a.lanes.Count; i++)
+                    {
+                        var sh = new float[_t.graph.sections.Count];
+                        foreach (var h in a.hits[i]) sh[h.section] += 0.5f * h.impulse * h.speed;
+                        float sum = 0f; foreach (var e in sh) sum += e;
+                        if (sum > 0f) shares.Add(sh);
+                    }
+                    float height = 0f; foreach (var s in _t.graph.sections) height = Mathf.Max(height, Mathf.Max(s.a.y, s.b.y) + s.MaxRadius - _t.lowest);
+                    Card.tolerance = Tolerance.From(_t.graph, shares, height, _t.rooted);
                 },
             });
 
@@ -935,13 +1128,71 @@ namespace Evolution.Body.Trials
             return list;
         }
 
-        AttackAbility MakeAttack(int si, float tipSpeed, float reach, float period)
+        /// <summary>Calibration of measured hits to this engine's damage (fixed by the moving founder: its best hit does what its old worked-out attack did; see AttackTrialTests).</summary>
+        public static float HitDamageScale = 1.8f;
+        /// <summary>The contact radius (m) at which a hit is as sharp as it is blunt: smaller points pierce, broader faces bludgeon.</summary>
+        public const float SharpRadius = 0.02f;
+
+        /// <summary>How far the body's lowest point is lifted (as the arena does for a body that isn't rooted).</summary>
+        float LaneLift()
+        {
+            if (_t.rooted) return 0f;
+            float low = float.MaxValue;
+            foreach (var s in _t.graph.sections) low = Mathf.Min(low, s.a.y - s.MaxRadius, s.b.y - s.MaxRadius);
+            return -low + 0.003f;
+        }
+
+        /// <summary>Step 231: the crush mass comes from the tolerance trial.</summary>
+        public static bool MeasuredCrush = true;
+
+        /// <summary>Swing patterns tried at each spot.</summary>
+        public static int AttackPatterns = 3;
+
+        float BallRadius(int src) => Mathf.Max(0.5f * _t.graph.sections[src].MaxRadius, 0.15f * _t.size, 0.01f);
+
+        /// <summary>
+        /// Step 225: where the ball hangs for one striking section: in front, at the height of its tip, where the tip could swing
+        /// to (25 and 50 degrees to each side, just inside the circle the tip sweeps). Spots
+        /// that touch the body at the start are left out.
+        /// </summary>
+        List<Vector3> BallSpots(int src)
         {
             var g = _t.graph;
+            var list = new List<Vector3>();
+            float lift = LaneLift(), rB = BallRadius(src);
+            Vector3 com = _t.Com, tip = g.sections[src].b;
+            Vector3 d = tip - com; d.y = 0f;
+            float R = Mathf.Max(0.01f, d.magnitude), th0 = Mathf.Atan2(d.x, d.z);
+            float y = tip.y + lift;   // (the ball passes through the ground: it hangs level with the tip, whatever its size)
+            foreach (float deg in new[] { 25f, -25f, 50f, -50f })
+            {
+                float Rc = deg == 0f ? R + rB + 0.01f * _t.size : R + 0.7f * rB;
+                float th = th0 + deg * Mathf.Deg2Rad;
+                var c = new Vector3(com.x + Rc * Mathf.Sin(th), y, com.z + Rc * Mathf.Cos(th));
+                bool clear = true;
+                foreach (var s in g.sections)
+                {
+                    Vector3 a = s.a + Vector3.up * lift, ab = s.b - s.a;
+                    float u = ab.sqrMagnitude > 1e-10f ? Mathf.Clamp01(Vector3.Dot(c - a, ab) / ab.sqrMagnitude) : 0f;
+                    if ((c - (a + ab * u)).magnitude < s.RadiusAt(u) + rB + 0.002f) { clear = false; break; }
+                }
+                if (clear) list.Add(c);
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// Steps 225-226: one hit on the ball, scored. Its energy is the striking part's mass at the speed it struck the ball (plus
+        /// any spring in the moving part, released in the strike). The hardness of the striking surface decides how much of it
+        /// does harm; the radius of the surface where it struck decides how: a point (or a thin edge) puts it all into one spot
+        /// and is sharp, a broad face spreads it and is blunt. Both are scored; the higher is the hit's type.
+        /// </summary>
+        AttackAbility ScoreHit(HitRecord h)
+        {
+            var g = _t.graph;
+            int si = h.section, p = _t.partOf[si];
             var s = g.sections[si];
-            int p = _t.partOf[si];
-            // Springs in the moving part add speed (what a tongue or a mantis strike would use).
-            float elastic = 0f, partMass = _t.partMass[p];
+            float elastic = 0f;
             foreach (int k in _t.partSections[p])
             {
                 float inner = 0f;
@@ -952,38 +1203,64 @@ namespace Evolution.Body.Trials
                     inner = l.outer;
                 }
             }
-            float v = tipSpeed + Mathf.Sqrt(2f * elastic / Mathf.Max(1e-4f, partMass));
-            float energy = 0.5f * partMass * v * v;
-            var outer = g.Outer(s);
-            float hardness = outer.hardness, sharp;
-            DamageType type;
-            string name;
-            if (si == _t.mouthSection)
+            float energy = 0.5f * _t.partMass[p] * h.speed * h.speed + elastic;   // (the striking part's mass at the speed it struck the ball)
+            float hardness = g.Outer(s).hardness;
+            if (si == _t.mouthSection) foreach (var l in s.layers) if (g.tissues[l.tissue].type == TissueType.Gut) hardness = Mathf.Max(hardness, g.tissues[l.tissue].hardness);
+            float rc = Mathf.Max(0.001f, s.RadiusAt(h.along) / (s.shape == SectionShape.Blob ? 1f : Mathf.Max(1f, s.aspect)));
+            float harm = energy * hardness / (hardness + 2f) * HitDamageScale;
+            float blunt = harm * Mathf.Min(1f, rc / SharpRadius), sharp = harm * Mathf.Min(4f, SharpRadius / rc) * 0.5f;
+            var x = new AttackAbility
             {
-                sharp = 0.3f;   // (mouth types are gone, Phase 20: the shape of the part decides; a surface is a large point)
-                foreach (var l in s.layers) if (g.tissues[l.tissue].type == TissueType.Gut) hardness = Mathf.Max(hardness, g.tissues[l.tissue].hardness);
-                type = DamageTypes.ForPoint(sharp);
-                name = $"attack (section {si})";
-            }
-            else if (s.shape == SectionShape.Cone)
+                speed = h.speed, energy = energy, blunt = blunt, sharp = sharp,
+                type = sharp > blunt ? DamageType.Piercing : DamageType.Bludgeoning, damage = Mathf.Max(blunt, sharp),
+            };
+            return x;
+        }
+
+        /// <summary>Calibration of the bite trial to this engine's kg a day (fixed by the moving founder; see AttackTrialTests).</summary>
+        public static float BiteScale = 0.355f;
+
+        /// <summary>
+        /// Step 227: the bite trial. The intake section's hits on the ball are bites; each takes from it in proportion to its energy
+        /// times how much harder the intake is than the ball's tissue (soft: hardness 0). The best lane's kg a second, scaled, is
+        /// the body's bite, and its hits a second its bites a second.
+        /// </summary>
+        void MeasureBite(StageRun a)
+        {
+            int m = _t.mouthSection;
+            if (m < 0) return;
+            var g = _t.graph;
+            float intake = 0f;
+            foreach (var l in g.sections[m].layers) if (g.tissues[l.tissue].intake > 0f || g.tissues[l.tissue].type == TissueType.Gut) intake = Mathf.Max(intake, g.tissues[l.tissue].hardness);
+            if (intake <= 0f) intake = g.Outer(g.sections[m]).hardness;
+            float bestRate = 0f, bestBites = 0f;
+            for (int i = 0; i < a.lanes.Count; i++)
             {
-                sharp = Mathf.Clamp01(1f - s.r0 / Mathf.Max(1e-4f, s.Length));
-                type = DamageTypes.ForPoint(sharp);
-                name = $"attack (section {si})";
+                if (a.lanes[i].broken || (int)a.specs[i].tag != m) continue;
+                float kg = 0f; int n = 0;
+                foreach (var h in a.hits[i])
+                {
+                    if (h.section != m || h.impulse * h.speed <= 1e-6f) continue;
+                    kg += 0.5f * _t.partMass[_t.partOf[m]] * h.speed * h.speed * intake / (intake + 1f);
+                    n++;
+                }
+                float rate = kg / Mathf.Max(0.1f, a.seconds);
+                if (rate > bestRate) { bestRate = rate; bestBites = n / Mathf.Max(0.1f, a.seconds); }
             }
-            else { sharp = 0.2f; type = DamageType.Bludgeoning; name = $"attack (section {si})"; }
-            float damage = energy * hardness / (hardness + 2f) * (0.5f + sharp);
-            // Holding: the strongest joint behind the striking part, against the weight at the reach.
+            Card.biteKgPerDay = bestRate * BiteScale;
+            Card.bitesPerSecond = bestBites;
+        }
+
+        /// <summary>Holding: the strongest joint behind the striking part, against the weight at the reach; long chains can squeeze.</summary>
+        void Hold(AttackAbility x, int si)
+        {
+            var g = _t.graph;
+            int p = _t.partOf[si];
+            float sharpness = x.type == DamageType.Piercing ? 0.8f : 0.2f;
             float torque = 0f; int chainJoints = 0; float chainR = 0f;
             foreach (var j in _t.joints) if (j.part == p || IsAncestorPart(j.part, p)) { torque = Mathf.Max(torque, j.torque); chainJoints++; chainR += g.sections[j.section].MaxRadius; }
-            float hold = torque / (9.81f * Mathf.Max(0.05f, reach)) * Mathf.Clamp01(outer.grip + sharp);
-            // Long chains can wrap and squeeze (holding attacks): torque along the chain over its thickness.
-            float squeeze = chainJoints >= 3 ? torque * chainJoints / Mathf.Max(0.01f, chainR / chainJoints) * 0.001f : 0f;
-            return new AttackAbility
-            {
-                source = name, section = si, damage = damage, reach = reach, speed = v, cooldown = Mathf.Max(0.2f, period), energy = energy,
-                holdMass = hold, holdDamagePerSecond = squeeze, type = type,
-            };
+            x.holdMass = torque / (9.81f * Mathf.Max(0.05f, x.reach)) * Mathf.Clamp01(g.Outer(g.sections[si]).grip + sharpness);
+            x.holdDamagePerSecond = chainJoints >= 3 ? torque * chainJoints / Mathf.Max(0.01f, chainR / chainJoints) * 0.001f : 0f;
         }
 
         bool IsAncestorPart(int jointPart, int p)
@@ -1026,7 +1303,7 @@ namespace Evolution.Body.Trials
                 }
                 crush = Mathf.Min(crush, force / 9.81f);
             }
-            Card.crushMass = crush == float.MaxValue ? 0f : crush;
+            Card.crushMass = Card.tolerance != null && Card.tolerance.crushMass > 0f && MeasuredCrush ? Card.tolerance.crushMass : crush == float.MaxValue ? 0f : crush;   // (231: measured, when the tolerance trial ran)
             if (_t.rooted) Card.safeFall = 0f;
 
             // 154: senses. Phase 20 (step 192): sight only, from tissue that senses light on the surface. More of it sees further; it
@@ -1047,15 +1324,33 @@ namespace Evolution.Body.Trials
                 Card.senses.Add(new SenseAbility { sense = Organism.Sense.Light, range = SightBase * effect * (1.25f - 0.5f * spreadShare) * horizon, fieldOfView = 100f + 230f * spreadShare, scanSpeed = _scan });
             }
 
-            // 155: a body slam from running, and a bite for a mouth that can't move (it eats what comes to it).
-            if (Card.run > 0f)
-            {
-                var o = g.Outer(g.sections[0]);
-                float e = 0.5f * _t.totalMass * Card.run * Card.run;
-                Card.attacks.Add(new AttackAbility { source = "attack (whole body)", section = 0, damage = e * o.hardness / (o.hardness + 2f) * 0.5f, reach = 0.5f * _t.size, speed = Card.run, cooldown = 1f, energy = e, type = DamageType.Bludgeoning });
-            }
+            // 155: a bite for a mouth that can't move (it eats what comes to it). (Phase 26: no worked-out body slam: only hits on the ball count.)
             if (Immobile && _t.mouthSection >= 0 && st.canEat)
-                Card.attacks.Add(MakeAttack(_t.mouthSection, 0.3f, 0.5f * g.sections[_t.mouthSection].MaxRadius + 0.05f, 1f));
+            {
+                // (It can't swing, so it is scored as a part closing at 0.3 m/s on what touches it.)
+                var x = ScoreHit(new HitRecord { section = _t.mouthSection, impulse = _t.sectionMass[_t.mouthSection] * 0.3f, speed = 0.3f, along = 1f });
+                x.section = _t.mouthSection; x.source = $"attack (section {_t.mouthSection})"; x.reach = 0.5f * g.sections[_t.mouthSection].MaxRadius + 0.05f; x.cooldown = 1f;
+                Hold(x, _t.mouthSection);
+                Card.attacks.Add(x);
+            }
+            // 227a: the grip trial. Pulled out of the ground: each buried surface holds as its tissue grips (the adhesion the trial
+            // physics uses: stress × grip² × (1 - slickness) × area), and its weight comes up with it. Holding another body: its
+            // strongest hold (the joints behind a striking part, at its reach, through the grip of what strikes).
+            {
+                float anchor = _t.totalMass * 9.81f;
+                foreach (var s in g.sections)
+                {
+                    float buried = BodyMeasure.BuriedShare(s);
+                    if (buried < BodyMeasure.MinBuried) continue;
+                    var o = g.Outer(s);
+                    float side = (s.shape == SectionShape.Blob ? 4f * Mathf.PI * s.r0 * s.r0 : 2f * Mathf.PI * s.MaxRadius * s.Length) * buried;
+                    anchor += TrialEnv.AdhesionStress * o.grip * o.grip * (1f - o.slickness) * side;
+                }
+                Card.anchor = anchor;
+                float hold = 0f;
+                foreach (var a in Card.attacks) hold = Mathf.Max(hold, a.holdMass * 9.81f);
+                Card.hold = hold;
+            }
             float best = 0f;
             for (int i = 0; i < Card.attacks.Count; i++)
                 if (Card.attacks[i].DamagePerSecond > best) { best = Card.attacks[i].DamagePerSecond; Card.bestAttack = i; }

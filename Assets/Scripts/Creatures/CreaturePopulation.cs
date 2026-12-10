@@ -294,11 +294,34 @@ namespace Evolution.Creatures
             _sim.Log($"{what} {planted} rooted bodies were planted ({r.stats?.Abilities()}; {r.body.mass:0.#} kg, {r.graph.sections.Count} section).");
         }
 
+        /// <summary>
+        /// Step 227b: a body that doesn't move settles only where the wind pushes it less hard than it is anchored (its grip trial);
+        /// otherwise it is knocked over and its arrival or seedling fails there.
+        /// </summary>
+        public bool WindLets(CreatureForm f)
+        {
+            var s = _sim.settings;
+            if (!s.windTrials || s.windSpeed <= 0f || f.ability == null || f.ability.run > 0f) return true;
+            return f.WindForce(s.windSpeed) <= f.ability.anchor;
+        }
+
+        /// <summary>Step 227b: a moving body is slowed by the share of its strength (its weight on its grip) the wind takes.</summary>
+        public float WindSlowing(Creature c)
+        {
+            var s = _sim.settings;
+            if (!s.windTrials || s.windSpeed <= 0f) return 1f;
+            float g = Mathf.Max(0.01f, c.growth);
+            float force = c.form.WindForce(s.windSpeed) * Mathf.Pow(g, 2f / 3f);
+            float strength = c.form.body.mass * g * 9.81f * (0.5f + (c.form.stats?.grip ?? 0.2f));
+            return Mathf.Clamp(1f - 0.5f * force / Mathf.Max(1e-4f, strength), 0.2f, 1f);
+        }
+
         /// <summary>Whether a body can live in a cell: land, or water if it can swim (step 184; ice and the map's edge hold nothing).</summary>
         public bool CanLiveAt(CreatureForm f, int cell)
         {
             if (cell < 0) return false;
             var w = _sim.world;
+            if (!WindLets(f)) return false;   // step 227b
             if (!w.blocked[cell]) return true;
             return w.openWater[cell] && f.ability != null && Mathf.Max(f.ability.swimSurface, f.ability.swimSubmerged) > 0f;
         }
@@ -759,6 +782,14 @@ namespace Evolution.Creatures
             finally { Combat.quiet = wasQuiet; }
         }
 
+        /// <summary>Step 227a: whether <paramref name="h"/> holds <paramref name="o"/> harder than it can pull away (their grip trials).</summary>
+        bool Holds(Creature h, Creature o)
+        {
+            if (!_sim.settings.gripTrials) return false;
+            var a = h.form.ability; var b = o.form.ability;
+            return a != null && b != null && a.hold * h.growth > Mathf.Max(b.hold, b.anchor) * Mathf.Max(0.05f, o.growth);
+        }
+
         EncounterResult EncounterInner(Creature a, Creature b, List<string> log, Func<Creature, Creature, EncounterMove> decide, EncounterResult r, bool gate)
         {
             var ca = AsCombatant(a); var cb = AsCombatant(b);
@@ -786,9 +817,11 @@ namespace Evolution.Creatures
             while (t < EncounterSeconds && !ca.Dead && !cb.Dead)
             {
                 // Moving: an attacker out of reach closes in; a body running away moves off; one carrying on stays.
+                // Step 227a: a body struck and held by one that holds harder than it can pull can't run while it is in reach.
+                bool heldA = r.hitsB > 0 && gap <= reachB && Holds(b, a), heldB = r.hitsA > 0 && gap <= reachA && Holds(a, b);
                 float d = 0f;
-                if (mA == EncounterMove.Attack && gap > reachA) d -= vA; else if (mA == EncounterMove.Flee) d += vA * flee;
-                if (mB == EncounterMove.Attack && gap > reachB) d -= vB; else if (mB == EncounterMove.Flee) d += vB * flee;
+                if (mA == EncounterMove.Attack && gap > reachA) d -= vA; else if (mA == EncounterMove.Flee && !heldA) d += vA * flee;
+                if (mB == EncounterMove.Attack && gap > reachB) d -= vB; else if (mB == EncounterMove.Flee && !heldB) d += vB * flee;
                 gap = Mathf.Max(0f, gap + d * EncounterStep);
                 t += EncounterStep;
                 // Striking, each at its own pace; after each of its moves a body thinks again.

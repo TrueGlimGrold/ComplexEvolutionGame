@@ -43,6 +43,7 @@ namespace Evolution.Sim
                 ? new Dictionary<string, WorldSettings>(settings.embeddedBiomes) : new Dictionary<string, WorldSettings>();
             ts.embeddedBiomes[biome] = ws;
             ts.latitude = climate.latitude;
+            ts.windSpeed = climate.wind;   // step 227b
         }
 
         /// <summary>Once a year: each evolving biome notes its bodies, and hardens or tries a change when its time has come.</summary>

@@ -109,6 +109,11 @@ namespace Evolution.Sim
         public float creatureTemperatureCostDegrees = 12f;
         [Tooltip("Phase 25: each body pays its own temperature curve from its temperature trial (off: every body pays the default body's curve).")]
         public bool temperatureTrials = true;
+        [Tooltip("Phase 26 (step 227a): grip trials. An eater that holds harder than a body is anchored in the ground can reach its buried part; a body held harder than it can pull can't run from an encounter.")]
+        public bool gripTrials = true;
+        [Tooltip("Phase 26 (step 227b): wind across this world or tile (m/s; set by its biome). A still body the wind pushes harder than it is anchored can't settle there; a moving one is slowed by the share of its strength the wind takes.")]
+        public float windSpeed = 0f;
+        public bool windTrials = true;
         [Tooltip("Phase 25: a body's temperature losses stay within this many times the default body's, either way (a body burns or sheds heat only so fast).")]
         [Range(1f, 100f)] public float temperatureLossRange = 4f;
 

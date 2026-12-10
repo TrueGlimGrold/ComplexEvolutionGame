@@ -24,6 +24,8 @@ namespace Evolution.BodyEditing
         readonly Dictionary<RigInstance, (Vector3[] pos, Quaternion[] rot)> _lastPose = new Dictionary<RigInstance, (Vector3[], Quaternion[])>();
         Mesh _quad;
         Material _waterMat;
+        Mesh _sphere;
+        Material _ballMat, _ballHitMat;
 
         /// <summary>Speeds offered while watching (0 = as fast as the computer can).</summary>
         static readonly float[] WatchSpeeds = { 0.25f, 1f, 4f, 0f };
@@ -147,6 +149,22 @@ namespace Evolution.BodyEditing
                     if (p == 0 && !lane.broken) { mean += at; counted++; }
                 }
             }
+            // Step 232: the hanging ball (attacks, the bite) and the dropped ball (tolerance), flashing red for a moment when hit.
+            var balls = _trial.BallsOf(_watchStage);
+            if (balls != null)
+            {
+                if (_sphere == null) { var sp = GameObject.CreatePrimitive(PrimitiveType.Sphere); _sphere = sp.GetComponent<MeshFilter>().sharedMesh; Destroy(sp); }
+                if (_ballMat == null) { _ballMat = new Material(bodyMaterial) { color = new Color(0.75f, 0.7f, 0.55f) }; _ballHitMat = new Material(bodyMaterial) { color = new Color(0.9f, 0.2f, 0.15f) }; }
+                float now = _trial.StageTime(_watchStage);
+                for (int i = 0; i < balls.Count && i < lanes.Count; i++)
+                {
+                    var (ball, radius, hits) = balls[i];
+                    if (ball == null) continue;
+                    var shift = new Vector3((i - (lanes.Count - 1) * 0.5f) * spacing, 0f, 0f);
+                    bool justHit = hits != null && hits.Count > 0 && now - hits[hits.Count - 1].time < 0.15f;
+                    Graphics.DrawMesh(_sphere, transform.localToWorldMatrix * Matrix4x4.TRS(shift + ball.position - lanes[i].origin, ball.rotation, Vector3.one * radius * 2f), justHit ? _ballHitMat : _ballMat, 0);
+                }
+            }
             // Each lane's world: its water (a see-through block up to its surface), and the floor only where the trial has ground.
             bool anyGround = false;
             for (int i = 0; i < lanes.Count; i++)
@@ -197,6 +215,23 @@ namespace Evolution.BodyEditing
             if (env != null) GUILayout.Label(EnvText(env), _small);
             var lanes = _watchStage != null ? _trial.LanesOf(_watchStage) : null;
             if (lanes != null) GUILayout.Label($"{lanes.Count} tries side by side, each moving its muscles a different way; the best is kept.", _small);
+            // Step 232: a hit counter and the best hit so far, with its blunt and sharp scores.
+            var balls = _watchStage != null ? _trial.BallsOf(_watchStage) : null;
+            if (balls != null && balls.Exists(b => b.ball != null))
+            {
+                int n = 0; AttackAbility best = null;
+                foreach (var b in balls)
+                    if (b.hits != null)
+                        foreach (var h in b.hits)
+                        {
+                            if (h.impulse * h.speed <= 1e-6f) continue;
+                            n++;
+                            var x = _trial.Score(h);
+                            if (best == null || x.damage > best.damage) best = x;
+                        }
+                string what = _watchStage == "tolerance" ? "a 1 kg ball dropped from 1 m on each main section; where it lands sets how many drops and stabs it takes" : "a ball hanging in front of it, struck try after try";
+                GUILayout.Label($"{what}. Hits so far: {n}" + (best != null ? $"; best {best.damage:0.##} ({best.type}: blunt {best.blunt:0.##}, sharp {best.sharp:0.##}) at {best.speed:0.##} m/s" : ""), _small);
+            }
             GUILayout.BeginHorizontal();
             GUILayout.Label("Speed", GUILayout.Width(44));
             foreach (float sp in WatchSpeeds)
