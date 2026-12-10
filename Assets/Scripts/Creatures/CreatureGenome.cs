@@ -242,12 +242,13 @@ namespace Evolution.Creatures
         {
             // No brain genes, or genes of the old mode brain (before Phase 16): the founders' instincts.
             int v = g.I("brain.v", 1);
-            if (!g.Has("brain.hidden") || (v != CreatureBrain.Version && v != 2)) return CreatureBrain.Founder(new Random(FounderBrainSeed));
+            if (!g.Has("brain.hidden") || v < 2 || v > CreatureBrain.Version) return CreatureBrain.Founder(new Random(FounderBrainSeed));
             // Version 2 (before 2026-12-07) had one input fewer: its rows are read with the old width, and the new input starts at 0.
             int stride = v == 2 ? CreatureBrain.InputsV2 : CreatureBrain.Inputs;
             var b = new CreatureBrain { direct = new float[CreatureBrain.Outputs * CreatureBrain.Inputs] };
             for (int o = 0; o < CreatureBrain.Outputs; o++)
                 for (int i = 0; i < stride; i++) b.direct[o * CreatureBrain.Inputs + i] = g.F($"brain.d.{o * stride + i}", 0f);
+            if (v < 4) b.direct[(int)CreatureActivity.Dormant * CreatureBrain.Inputs + CreatureBrain.Bias] = -4f;   // before step 213b: dormancy starts as a rare option
             int hidden = g.I("brain.hidden", 0);
             for (int h = 0; h < hidden; h++)
             {

@@ -62,7 +62,7 @@ namespace Evolution.Creatures
                 _gridPos[i] = c.pos;
                 float v = c.form.SpeedPerDay(s.crawlSecondsPerDay) * Mathf.Max(1f, c.fx.speed) * Mathf.Max(1f, SpeedScale(c));
                 if (v > maxSpeed) maxSpeed = v;
-                if (c.form.plan.length > _maxLength) _maxLength = c.form.plan.length;
+                if (c.form.Length > _maxLength) _maxLength = c.form.Length;
             }
             // Fleeing is the fastest a creature moves; growing a little during the update is covered by the margin.
             _gridPad = maxSpeed * Mathf.Max(1f, s.fleeSpeedMultiplier) * days * 1.25f + 0.1f;
@@ -91,10 +91,10 @@ namespace Evolution.Creatures
                 else
                 {
                     _sSight[i] = sn.sightRange;
-                    _sReach[i] = Mathf.Max(sn.sightRange * 2f, 0.5f * c.form.body.plan.length + 3f);
+                    _sReach[i] = Mathf.Max(sn.sightRange * 2f, 0.5f * c.form.Length + 3f);
                 }
                 var b = c.form.body;
-                _bHalfLen[i] = 0.5f * b.plan.length;
+                _bHalfLen[i] = 0.5f * c.form.Length;
                 _bSize[i] = Detection.SizeFactor(b);
                 _bCamo[i] = Hidden(c);
                 maxHalf = Mathf.Max(maxHalf, _bHalfLen[i]);

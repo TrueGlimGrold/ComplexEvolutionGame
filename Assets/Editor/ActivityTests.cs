@@ -20,9 +20,9 @@ namespace Evolution.EditorTools
             int failures = 0;
             void Check(bool ok, string what) { if (!ok) failures++; sb.AppendLine((ok ? "  PASS " : "  FAIL ") + what); }
 
-            // ---- 159: eight activities, none naming a kind of target ----
+            // ---- 159: nine activities (Dormant since step 213b), none naming a kind of target ----
             var names = System.Enum.GetNames(typeof(CreatureActivity));
-            Check(names.Length == 8 && CreatureBrain.Outputs == 8, "eight activities: " + string.Join(", ", names));
+            Check(names.Length == 9 && CreatureBrain.Outputs == 9, "nine activities: " + string.Join(", ", names));
             Check(System.Enum.GetNames(typeof(CreatureState)).Length == 3, "three states: " + string.Join(", ", System.Enum.GetNames(typeof(CreatureState))));
             Check(System.Enum.GetNames(typeof(MoveMode)).Length == 7, "seven movement modes (burrowing and anchored removed): " + string.Join(", ", System.Enum.GetNames(typeof(MoveMode))));
 
@@ -72,7 +72,7 @@ namespace Evolution.EditorTools
                 for (int i = CreatureBrain.SelfInputs; i < CreatureBrain.Bias; i++) xs[i] = xc[i];
                 var outA = new float[CreatureBrain.Outputs];
                 founder.brain.Think(xs, outA);
-                Check(outA.All(v => !float.IsNaN(v)), "one pass of the brain per target scores all eight activities with it: " + string.Join(" ", Enumerable.Range(0, 8).Select(i => (CreatureActivity)i + ":" + outA[i].ToString("0.0"))));
+                Check(outA.All(v => !float.IsNaN(v)), "one pass of the brain per target scores all nine activities with it: " + string.Join(" ", Enumerable.Range(0, 9).Select(i => (CreatureActivity)i + ":" + outA[i].ToString("0.0"))));
                 foreach (var c in pop.creatures) if (!c.form.rooted) c.dead = true;
                 sim.Advance(0.01f);
                 sim.carcasses.Clear();

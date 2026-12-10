@@ -32,7 +32,7 @@ namespace Evolution.Sim
         {
             if (!settings.carcasses)
             {
-                DecomposeAt(c.pos, soilKg, c.form.plan.length);
+                DecomposeAt(c.pos, soilKg, c.form.Length);
                 return null;
             }
             // A baby leaves a small carcass. What was in the ground stays there and rots into it: only the part above it can be eaten,
@@ -46,7 +46,7 @@ namespace Evolution.Sim
                 for (int k = 0; k < soilKg.Length; k++) { under[k] = soilKg[k] * share; soilKg[k] -= under[k]; }
                 DecomposeAt(c.pos, under, Mathf.Max(0.5f, c.form.rootSpread));
             }
-            if (mass <= 1e-4f) { if (soilKg != null) DecomposeAt(c.pos, soilKg, c.form.plan.length); return null; }
+            if (mass <= 1e-4f) { if (soilKg != null) DecomposeAt(c.pos, soilKg, c.form.Length); return null; }
             var carcass = new Carcass { id = _nextFoodId++, pos = c.pos, kg = mass, startKg = mass, form = c.form, soilKg = soilKg, killer = c.killedBy, caveY = c.caveY };
             carcasses.Add(carcass);
             FoodChanged();
@@ -68,7 +68,7 @@ namespace Evolution.Sim
                     float frac = rot / Mathf.Max(1e-4f, c.startKg);
                     var part = new float[c.soilKg.Length];
                     for (int k = 0; k < part.Length; k++) part[k] = c.soilKg[k] * frac;
-                    DecomposeAt(c.pos, part, c.form.plan.length);
+                    DecomposeAt(c.pos, part, c.form.Length);
                 }
                 c.kg -= rot;
                 if (c.kg <= 1e-4f) { c.gone = true; carcasses.RemoveAt(i); FoodChanged(); }

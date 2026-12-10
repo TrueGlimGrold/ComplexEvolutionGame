@@ -162,12 +162,16 @@ namespace Evolution.Creatures
         public static float SizeFactor(CreatureBody b) => Mathf.Clamp(Mathf.Sqrt(b.mass / 100f), 0.3f, 2f);
 
         /// <param name="hidden">How far B can be seen (1 = fully; less when its outer colour matches the ground). Negative = 1.</param>
-        public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, CreatureBody aBody, CreatureBody bBody, Vector2 bPos, float hidden = -1f)
+        public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, CreatureBody aBody, CreatureBody bBody, Vector2 bPos, float hidden = -1f) =>
+            Notices(a, aPos, aHeadingDeg, aBody.plan.length, bBody, bBody.plan.length, bPos, hidden);
+
+        /// <summary>Step 216: with the two bodies' lengths measured from their own sections.</summary>
+        public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, float aLength, CreatureBody bBody, float bLength, Vector2 bPos, float hidden = -1f)
         {
             Vector2 to = bPos - aPos;
             float d = to.magnitude;
             float size = SizeFactor(bBody);
-            if (d <= 0.5f * (aBody.plan.length + bBody.plan.length)) return How.Contact;
+            if (d <= 0.5f * (aLength + bLength)) return How.Contact;
             if (hidden < 0f) hidden = 1f;
             if (a.sightRange > 0f && d <= a.sightRange * size * hidden)
             {

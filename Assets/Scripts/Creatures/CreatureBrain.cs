@@ -8,7 +8,7 @@ namespace Evolution.Creatures
     /// The eight universal activities (roadmap step 159). None of them names a kind of target: each is aimed at any body,
     /// carcass, water or place, and what it does depends only on the target's numbers (see <see cref="TargetView"/>).
     /// </summary>
-    public enum CreatureActivity { Approach, Avoid, Eat, Attack, Reproduce, Rest, WarmUp, CoolDown }
+    public enum CreatureActivity { Approach, Avoid, Eat, Attack, Reproduce, Rest, WarmUp, CoolDown, Dormant }   // Dormant: step 213b (designer, 2026-12-09)
 
     /// <summary>
     /// A small evolvable neural network, part of a creature form's DNA (roadmap step 161). For every candidate target the
@@ -22,7 +22,7 @@ namespace Evolution.Creatures
     public class CreatureBrain
     {
         /// <summary>Layout version of the brain genes (2 = Phase 16 activity brain; 1 was the old mode brain).</summary>
-        public const int Version = 3;   // 3 (2026-12-07): adds "target's line remembered" after the bias; version 2 genes are converted
+        public const int Version = 4;   // 3 (2026-12-07): adds "target's line remembered" after the bias; version 2 genes are converted; 4 (2026-12-09): adds the Dormant activity (older brains get a low bias for it)
 
         public static readonly string[] InputNames =
         {
@@ -53,11 +53,13 @@ namespace Evolution.Creatures
 
         public int Hidden => hiddenIn.Count;
         /// <summary>Connections that cost energy. The "target's line remembered" input (2026-12-07) is free: reading a memory costs nothing extra,
-        /// so adding it didn't make every brain dearer.</summary>
-        public int Connections => Outputs * InputsV2 + Hidden * (InputsV2 + Outputs);
+        /// so adding it didn't make every brain dearer. Likewise the Dormant output (step 213b) is free.</summary>
+        public int Connections => PaidOutputs * InputsV2 + Hidden * (InputsV2 + PaidOutputs);
+        /// <summary>Outputs that cost energy: the eight activities before dormancy (when it cost energy, every brain was dearer and the bodies that eat fell far on five of six quick checks).</summary>
+        public const int PaidOutputs = 8;
 
         /// <summary>Energy per day to keep this brain alive.</summary>
-        public float EnergyPerDay(float perNeuron, float perConnection) => (Hidden + Outputs) * perNeuron + Connections * perConnection;
+        public float EnergyPerDay(float perNeuron, float perConnection) => (Hidden + PaidOutputs) * perNeuron + Connections * perConnection;
 
         public float W(CreatureActivity o, int i) => direct[(int)o * Inputs + i];
         void SetW(CreatureActivity o, int i, float v) => direct[(int)o * Inputs + i] = v;
@@ -106,6 +108,7 @@ namespace Evolution.Creatures
             b.SetW(CreatureActivity.Rest, Energy, 3f);
             b.SetW(CreatureActivity.Rest, StoreFirst, 2f);           // water store
             b.SetW(CreatureActivity.Rest, Bias, -2f);        // full and unhurt: rest rather than wander
+            b.SetW(CreatureActivity.Dormant, Bias, -4f);     // step 213b: an option it starts out rarely taking (evolution may change that)
 
             b.SetW(CreatureActivity.WarmUp, Warmth, -6f);
             b.SetW(CreatureActivity.WarmUp, Warmer, 3f);

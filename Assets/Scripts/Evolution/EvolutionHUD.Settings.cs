@@ -151,7 +151,7 @@ namespace Evolution.Sim
             "A body with a mouth and gut eats any body it can reach (alive or dead) and drinks water; what they get depends on their mouth and gut. Each food gives energy and some of the ten nutrients. " +
             "A body that runs out of a nutrient starves even with plenty of energy. Bodies that catch light and take from the soil get their food that way instead.\n\n" +
             "<b>Senses and the brain</b>\n" +
-            "Each body has a small evolving neural network. For every target it notices (a body, a carcass, water, a spot nearby) it scores eight activities: approach, avoid, eat, attack, reproduce, rest, warm up, cool down. The best pair wins. " +
+            "Each body has a small evolving neural network. For every target it notices (a body, a carcass, water, a spot nearby) it scores nine activities: approach, avoid, eat, attack, reproduce, rest, warm up, cool down, and go dormant (using a tenth of the energy until something happens). The best pair wins. " +
             "It sees, hears and smells others, within ranges its body allows. Camouflage hides it, best when its skin matches the ground.\n\n" +
             "<b>Fights</b>\n" +
             "A body that attacks another and reaches it fights it: blows land on body parts and are resisted layer by layer. Hard points of tissue hurt the attacker, and poisonous skin sickens whoever eats it. " +

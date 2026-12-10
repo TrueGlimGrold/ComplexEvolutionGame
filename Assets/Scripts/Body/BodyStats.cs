@@ -68,6 +68,8 @@ namespace Evolution.Body
 
         // ---- Shape ----
         public float height, lowest, crownRadius, footprintRadius;
+        /// <summary>Step 216: its length along its spine (the root and the sections that carry the body on) and the thickest radius there (m).</summary>
+        public float length, radius;
         /// <summary>Phase 19: how far from its centre it spreads above the ground (its shade on the cells around it) and below it
         /// (the cells its soil tissue reaches), metres.</summary>
         public float spread, rootSpread;
@@ -234,6 +236,7 @@ namespace Evolution.Body
                 regen += ls.mass * tis.regenerationRate;
             }
             float tissueMass = st.mass;
+            Spine(g, out st.length, out st.radius);
             Intake(g, st);
             float mt = Mathf.Max(1e-6f, st.mass);
             st.lifespanDays = life / Mathf.Max(1e-6f, tissueMass);
@@ -247,6 +250,34 @@ namespace Evolution.Body
             Heat(g, st);
             st.rooted = st.soilUptake > 0f;
             return st;
+        }
+
+        /// <summary>
+        /// Step 216: the spine: from the root, the first child that continues the body (a tube with the root's label, else the
+        /// thickest, attached at its parent's end). Its length and the thickest radius along it are the body's length and radius.
+        /// </summary>
+        public static List<int> Spine(BodyGraph g, out float length, out float radius)
+        {
+            var spine = new List<int>();
+            length = 0f; radius = 0f;
+            if (g.sections.Count == 0) return spine;
+            spine.Add(0);
+            var seen = new HashSet<int> { 0 };
+            while (true)
+            {
+                int cur = spine[spine.Count - 1], next = -1; float best = 0f;
+                foreach (int c in g.Children(cur))
+                {
+                    var s = g.sections[c];
+                    if (s.shape != SectionShape.Tube || seen.Contains(c)) continue;
+                    float score = s.MaxRadius * (s.label == g.sections[0].label ? 10f : 1f) * (s.attach > 0.9f ? 1f : 0.1f);
+                    if (score > best) { best = score; next = c; }
+                }
+                if (next < 0) break;
+                spine.Add(next); seen.Add(next);
+            }
+            foreach (int i in spine) { length += g.sections[i].Length; radius = Mathf.Max(radius, g.sections[i].MaxRadius); }
+            return spine;
         }
 
         /// <summary>Volume and outer area of the shell between fractions fi and fo of a section's radius.</summary>

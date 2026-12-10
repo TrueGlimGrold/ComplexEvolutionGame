@@ -62,6 +62,9 @@ namespace Evolution.World
             Directory.CreateDirectory(Folder);
             if (Directory.GetFiles(Folder, "*.json").Length == 0)
                 foreach (var b in Presets()) Save(b);
+            // Phase 23: the evolving biomes, as they start (each a paradise; a world run as tiles moves them on from there).
+            foreach (var e in EvolvingBiomes.All)
+                if (!Exists(e)) Save(new Biome { name = e, description = EvolvingBiomes.Blurb(e), settings = EvolvingBiomes.SettingsAt(new BiomeLevel { biome = e }, new EvolvingBiomes.Climate()) });
             var names = new List<string>();
             foreach (var f in Directory.GetFiles(Folder, "*.json")) names.Add(Path.GetFileNameWithoutExtension(f));
             names.Sort(StringComparer.OrdinalIgnoreCase);

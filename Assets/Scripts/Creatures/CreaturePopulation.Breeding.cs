@@ -47,7 +47,7 @@ namespace Evolution.Creatures
         /// <summary>Bite rate compared to an adult (mouth area: mass^(2/3)).</summary>
         public float BiteScale(Creature c) => Toughness(c) * Decay(c);
         /// <summary>Its body length now.</summary>
-        public static float Length(Creature c) => c.form.body.plan.length * LengthScale(c);
+        public static float Length(Creature c) => c.form.Length * LengthScale(c);
 
         /// <summary>A side's chance of winning a fight, counting how grown each side is.</summary>
         public float Odds(Creature me, Creature them) =>
@@ -151,7 +151,7 @@ namespace Evolution.Creatures
             for (int t = 0; t < 6 && !found; t++)
             {
                 pos = mf.rooted ? mother.pos + Dir(Rand(0f, 360f)) * Reach(mother) * Rand(0.5f, 1f)
-                                : mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * body.plan.length * 0.6f;
+                                : mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * mf.Length * 0.6f;
                 found = w.InBounds(pos) && CanLiveAt(mf, w.CellOf(pos));
             }
             if (!found) pos = mother.pos;

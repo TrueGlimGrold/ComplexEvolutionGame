@@ -47,13 +47,18 @@ namespace Evolution.EditorTools
                     int cell = Enumerable.Range(0, w.CellCount).FirstOrDefault(c => pop.CanLiveAt(form, c) && w.waterDistance[c] > w.cellSize * 3f);
                     var placed = pop.Place(form, w.CellCenter(cell), 3, false);
                     bool released = placed.Count == 3 && placed.All(c => !c.dead);
-                    int formsBefore = pop.forms.Count;
+                    // Up to five births: a mutation can be too small to change a stored gene (a thickness by less than its step).
                     var mother = placed.FirstOrDefault();
-                    if (mother != null) { mother.energy = form.body.cost * 10f; pop.GiveBirth(mother); }
-                    var kidForm = pop.forms.Count > formsBefore ? pop.forms[pop.forms.Count - 1] : null;
-                    bool mutated = kidForm != null && kidForm.Exact
-                                   && BodyGenome.Of(kidForm.graph).genes.Hash() != BodyGenome.Of(form.graph).genes.Hash()
-                                   && kidForm.graph.Buildable;
+                    CreatureForm kidForm = null; bool mutated = false;
+                    for (int tryBirth = 0; tryBirth < 5 && mother != null && !mutated; tryBirth++)
+                    {
+                        int formsBefore = pop.forms.Count;
+                        mother.energy = form.body.cost * 10f; pop.GiveBirth(mother);
+                        kidForm = pop.forms.Count > formsBefore ? pop.forms[pop.forms.Count - 1] : null;
+                        mutated = kidForm != null && kidForm.Exact
+                                  && BodyGenome.Of(kidForm.graph).genes.Hash() != BodyGenome.Of(form.graph).genes.Hash()
+                                  && kidForm.graph.Buildable;
+                    }
                     Check(released && mutated, $"{name} ({g.sections.Count} sections): released ({placed.Count}, alive {placed.Count(c => !c.dead)}) and its offspring mutates ({kidForm?.mutation}; exact {kidForm?.Exact}, buildable {kidForm?.graph?.Buildable})");
                     foreach (var c in pop.creatures) c.dead = true;
                     sim.Advance(0.01f);

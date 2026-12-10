@@ -187,7 +187,7 @@ namespace Evolution.Creatures
         public int born, starved, oldAge, malnourished, gaitImprovements, froze, overheated, killed;
         /// <summary>Deaths from running out of oxygen (step 171).</summary>
         public int suffocated;
-        public int fights, flights, standoffs, huntsEnded, rests, births, poisoned, thorned, chasedOff, gaveWay;
+        public int fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
         public float killedKgEaten, scavengedKg, thornDamage;
         public float hpHealed;
         /// <summary>Malnutrition deaths per tracked nutrient.</summary>
@@ -974,7 +974,7 @@ namespace Evolution.Creatures
             }
             var placed = new List<Creature>();
             var w = _sim.world;
-            float step = 0.8f * Mathf.Max(0.5f, form.plan.length);
+            float step = 0.8f * Mathf.Max(0.5f, form.Length);
             for (int k = 0; placed.Count < count && creatures.Count < _sim.settings.maxCreatures && k < count * 40; k++)
             {
                 // A sunflower spiral out from the spot, skipping water, ice and the world's edge.
@@ -1084,7 +1084,7 @@ namespace Evolution.Creatures
             int cell = w.CellOf(c.pos);
             if (cell >= 0 && w.waterDistance[cell] <= SenseRange(c.form.body) * c.fx.sight) return w.HeadingToWater(c.pos, c.heading);
             float best = c.heading, bestWet = -1f;
-            float d = Mathf.Max(3f, c.form.body.plan.length * 2f);
+            float d = Mathf.Max(3f, c.form.Length * 2f);
             for (int k = 0; k < 8; k++)
             {
                 float h = k * 45f + Rand(-15f, 15f);
@@ -1219,7 +1219,7 @@ namespace Evolution.Creatures
         /// (creatures crawl only a metre or two a day; a long trip to food that may be gone on arrival is a waste of a life).
         /// </summary>
         float FoodReach(Creature c, bool dark) =>
-            Mathf.Min(dark ? 0.5f * c.form.body.plan.length + 1f : SenseRange(c.form.body) * c.fx.sight, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * c.fx.speed * 10f));
+            Mathf.Min(dark ? 0.5f * c.form.Length + 1f : SenseRange(c.form.body) * c.fx.sight, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * c.fx.speed * 10f));
 
         static readonly float[] SteerAngles = { 35f, -35f, 70f, -70f, 105f, -105f };
 

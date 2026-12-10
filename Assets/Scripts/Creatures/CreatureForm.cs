@@ -67,6 +67,9 @@ namespace Evolution.Creatures
         /// </summary>
         public Body.BodyGraph graph;
         public bool Exact => graph != null;
+        /// <summary>Step 216: its length and radius (m), measured from its own sections (an old-style form: its plan's).</summary>
+        public float Length => stats != null ? Mathf.Max(0.2f, stats.length) : plan.length;
+        public float Radius => stats != null ? Mathf.Max(0.03f, stats.radius / 1.04f) : plan.radius;
 
         /// <summary>A form that runs on this exact body (copied), with this brain (or the founder brain).</summary>
         public static CreatureForm FromGraph(Body.BodyGraph g, CreatureBrain brain = null)
@@ -117,6 +120,40 @@ namespace Evolution.Creatures
             body.lifespanDays = m.lifespanDays * _kLife; body.regen = m.regen * _kRegen;
             // Its warmth: the heat its own upkeep makes over what its own surface loses (not the worm model's).
             if (m.heatConductance > 0f) { body.heatConductance = m.heatConductance * _kHeat; body.warmthRaw = body.energyUpkeep / Mathf.Max(1e-4f, body.heatConductance); }
+        }
+
+        /// <summary>
+        /// Step 215 (designer, 2026-12-09): an exact body's health is one number worked out from its own sections and their
+        /// tissues: each tissue's mass times how well it holds together (tough and strong tissue more), the whole growing with size
+        /// like the old hit points (mass to the 2/3). Fitted once so the default body has the hit points its old many-part profile
+        /// gave it in effect. The tolerance trials (steps 228-229) will measure it instead.
+        /// </summary>
+        public static bool ExactHealth = false;
+        static float _kHp = -1f;
+
+        public static float HitPointsOf(Body.BodyGraph g, Body.BodyStats m)
+        {
+            float held = 0f;
+            for (int t = 0; t < g.tissues.Count && t < m.layers.Length; t++)
+            {
+                var tis = g.tissues[t];
+                held += m.layers[t].mass * (0.6f + 0.08f * tis.toughness) * (1f + tis.tensileStrength / 100f);
+            }
+            return Durability.HpPerKg * Mathf.Pow(Mathf.Max(1e-4f, held), 2f / 3f);
+        }
+
+        float ExactHitPoints()
+        {
+            if (_kHp < 0f)
+            {
+                _kHp = 1f;   // (guards against re-entry while the default is built)
+                var d = CreateDefault();
+                var dg = Body.BodyConvert.FromCreature(d);
+                float raw = HitPointsOf(dg, Body.BodyMeasure.Measure(dg));
+                float had = d.damage.EffectiveHp();
+                _kHp = raw > 1e-6f ? had / raw : 1f;
+            }
+            return _kHp * HitPointsOf(graph, stats ?? Body.BodyMeasure.Measure(graph));
         }
 
         /// <summary>Walking speed (m/s in its trials) to this engine's gait-race speed, and walking cost to race work per metre (fixed by the default creature).</summary>
@@ -192,7 +229,7 @@ namespace Evolution.Creatures
             plan.EnsureSegments();
             body = CreatureBody.Build(plan, gut, muscle, skin, bone, cartilage, fat, chitin);
             if (graph != null) ApplyExact();
-            damage = DamageProfile.Compute(body);
+            damage = graph != null && ExactHealth ? DamageProfile.Whole(ExactHitPoints()) : DamageProfile.Compute(body);   // step 215
             attacks = null;
             senses = null;
             dailyNeeds = CreatureNutrition.DailyNeeds(body);

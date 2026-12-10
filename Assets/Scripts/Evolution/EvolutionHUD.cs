@@ -131,6 +131,7 @@ namespace Evolution.Sim
                 Creatures.CreatureActivity.Attack => (at ? "strike" : "attack", new Color(1f, 0.35f, 0.25f)),
                 Creatures.CreatureActivity.Reproduce => ("birth", new Color(1f, 0.5f, 0.8f)),
                 Creatures.CreatureActivity.Rest => ("rest", new Color(0.55f, 0.45f, 0.85f)),
+                Creatures.CreatureActivity.Dormant => ("dormant", new Color(0.4f, 0.4f, 0.6f)),
                 Creatures.CreatureActivity.WarmUp => (at ? "basking" : "→ warmth", new Color(1f, 0.6f, 0.3f)),
                 Creatures.CreatureActivity.CoolDown => (at ? "cooling" : "→ cool", new Color(0.4f, 0.8f, 0.9f)),
                 _ => ("?", Color.gray),
@@ -312,6 +313,9 @@ namespace Evolution.Sim
                             (cp.arrived ? "" : $"   <color=#b9b6ff>Moving bodies arrive in year {sim.settings.creatureArrivalYear:0}</color>"), _small);
             GUILayout.Label($"Background trials: <b>{cp.trials.Pending + cp.abilityTrials.Pending}</b> queued, {cp.trials.Completed} done, {cp.trials.CacheHits} reused from cache", _small);
             GUILayout.Label(SpeciesSummary(cp), _small);
+            var tw = _run.Tiles;   // Phase 23: where each evolving biome stands
+            if (tw != null && tw.levels.Count > 0)
+                GUILayout.Label("Biomes: " + string.Join(" · ", tw.levels.Values.Where(lv => lv.level > 0).Select(lv => lv.Name)) + (tw.biomeLog.Count > 0 ? "   <i>" + tw.biomeLog[tw.biomeLog.Count - 1] + "</i>" : ""), _small);
             if (alive == 0) GUILayout.Label("<color=#ff8070><b>Every body has died out.</b> Press New run.</color>", _label);
         }
 
@@ -658,6 +662,7 @@ namespace Evolution.Sim
                                                      : $"going to eat {what} ({c.moveMode.ToString().ToLower()})",
                 Creatures.CreatureActivity.Attack => $"going to attack {what} ({c.moveMode.ToString().ToLower()})",
                 Creatures.CreatureActivity.Rest => "resting",
+                Creatures.CreatureActivity.Dormant => "dormant (using little energy until something happens)",
                 Creatures.CreatureActivity.WarmUp => at ? "warming up" : "going to the warmest spot nearby",
                 Creatures.CreatureActivity.CoolDown => at ? "cooling down" : "going to the coolest spot nearby",
                 _ => c.activity.ToString(),

@@ -626,7 +626,7 @@ namespace Evolution.Sim
             if (orbit == null) return;
             Vector3? goal = null;
             if (SelectedCreature != null && !SelectedCreature.dead)
-                goal = Sim.world.At(SelectedCreature.pos, Mathf.Max(SelectedCreature.form.plan.radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)));
+                goal = Sim.world.At(SelectedCreature.pos, Mathf.Max(SelectedCreature.form.Radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)));
             if (!goal.HasValue) return;
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
             orbit.target = Vector3.Lerp(orbit.target, goal.Value, k);
@@ -683,7 +683,7 @@ namespace Evolution.Sim
                 foreach (var c in Sim.creatures.creatures)
                 {
                     float size = Creatures.CreaturePopulation.Reach(c);
-                    var p = Sim.creatures.Pos3(c) + Vector3.up * Mathf.Max(c.form.plan.radius, 0.5f * Creatures.CreaturePopulation.HeightNow(c));
+                    var p = Sim.creatures.Pos3(c) + Vector3.up * Mathf.Max(c.form.Radius, 0.5f * Creatures.CreaturePopulation.HeightNow(c));
                     if (RaySphere(ray, p, Mathf.Max(0.6f, size * 0.6f), out float hit) && hit < bestT)
                     { bestT = hit; bestCreature = c; }
                 }

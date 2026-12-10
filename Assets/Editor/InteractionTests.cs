@@ -32,10 +32,12 @@ namespace Evolution.EditorTools
             void Measure(CreatureForm f, int seed) { queue.RunNow(new AttackTrial(f, seed, (r, c) => f.attacks = r)); }
 
             int makeSeed = 100;
+            // Step 216: an exact body's size is its sections': grow the body itself (the old copy's plan no longer sets it).
+            void Grow(CreatureForm f, float length) { if (f.graph != null && f.Length > 0f) Evolution.Body.BodyMutator.ScaleSubtree(f.graph, 0, length / f.Length); }
             CreatureForm Make(System.Action<CreatureForm> change) { var f = preyForm.CloneDNA(); change(f); f.Rebuild(); Measure(f, makeSeed++); return f; }   // fixed seeds: repeatable attack trials
             var predatorForm = Make(f =>
             {
-                f.plan.length = 2.4f; f.plan.radius = 0.25f; f.plan.mouthSharpness = 0.9f; f.plan.mouthOpening = 0.9f;   // big, tearing jaws
+                f.plan.length = 2.4f; f.plan.radius = 0.25f; f.plan.mouthSharpness = 0.9f; f.plan.mouthOpening = 0.9f; Grow(f, 2.4f);   // big, tearing jaws
                 f.gut.SetAbsorption(Organism.Nutrient.Protein, 2f);
             });
             predatorForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = 10f;
@@ -133,18 +135,18 @@ namespace Evolution.EditorTools
             if (food != null)
             {
                 food.growth = 1f;
-                var weakForm = Make(f => { f.plan.length = 0.8f; f.plan.radius = 0.08f; });
-                var strongForm = Make(f => { f.plan.length = 2.4f; f.plan.radius = 0.25f; });
+                var weakForm = Make(f => { f.plan.length = 0.8f; f.plan.radius = 0.08f; Grow(f, 0.8f); });
+                var strongForm = Make(f => { f.plan.length = 2.4f; f.plan.radius = 0.25f; Grow(f, 2.4f); });
                 strongForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = -10f;
                 var weakEater = pop.Introduce(weakForm, food.pos + new Vector2(0.5f + CreaturePopulation.Reach(food) * 0.5f, 0f));
                 pop.Order(weakEater, CreatureActivity.Eat, Target.Of(food), true); weakEater.decisionTimer = 10f;
-                var bully = pop.Introduce(strongForm, food.pos + new Vector2(0f, -1.5f - CreaturePopulation.Reach(food) * 0.5f));
+                var bully = pop.Introduce(strongForm, food.pos + new Vector2(0f, -0.3f - CreaturePopulation.Reach(food) * 0.5f - strongForm.Length * 0.5f));   // close by: a new design walks only once its trials have run
                 pop.Order(bully, CreatureActivity.Eat, Target.Of(food)); bully.decisionTimer = 10f;
                 int chased = pop.chasedOff;
                 for (int k = 0; k < 20 && bully.state == CreatureState.Moving; k++) { bully.decisionTimer = 10f; weakEater.decisionTimer = 10f; sim.Advance(0.02f); }
                 Check(pop.chasedOff > chased && weakEater.activity == CreatureActivity.Avoid && bully.state == CreatureState.Acting,
                       $"a much stronger body chases a weaker one off its food (weak: {weakEater.activity} {weakEater.state}, strong: {bully.activity} {bully.state})");
-                var latecomer = pop.Introduce(weakForm, food.pos + new Vector2(0f, CreaturePopulation.Reach(food) * 0.5f + weakForm.body.plan.length * 0.5f + 0.06f));
+                var latecomer = pop.Introduce(weakForm, food.pos + new Vector2(0f, CreaturePopulation.Reach(food) * 0.5f + weakForm.Length * 0.5f + 0.06f));
                 pop.Order(latecomer, CreatureActivity.Eat, Target.Of(food)); latecomer.decisionTimer = 10f;
                 int gave = pop.gaveWay;
                 for (int k = 0; k < 20 && latecomer.state == CreatureState.Moving && latecomer.aim.body == food; k++) { bully.decisionTimer = 10f; latecomer.decisionTimer = 10f; sim.Advance(0.02f); }

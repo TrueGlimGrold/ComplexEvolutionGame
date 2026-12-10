@@ -121,7 +121,7 @@ namespace Evolution.Sim
             string family = root == s ? (s.parent == null && s.bornYear <= 0.01f ? "the first ancestor" : "the first of its own family") : $"of the family of {root.name}";
             GUILayout.Label($"<b>Species {s.name}</b>, {family}. " + (s.parent != null ? $"Split from {s.parent.name} in year {s.bornYear:0}. " : $"Began in year {s.bornYear:0}. ") +
                             (s.Extinct ? $"Died out in year {s.extinctYear:0}." : $"<b>{s.alive}</b> alive now."), _small);
-            GUILayout.Label($"{s.totalBorn} born in all, at most {s.peak} at once, {s.forms} forms. Its type: {f.body.mass:0.##} kg, {f.plan.length:0.##} m long" +
+            GUILayout.Label($"{s.totalBorn} born in all, at most {s.peak} at once, {s.forms} forms. Its type: {f.body.mass:0.##} kg, {f.Length:0.##} m long" +
                             (f.Exact ? $", {f.graph.sections.Count} sections (exact body)." : $", {f.Joints} joints."), _small);
             GUILayout.BeginHorizontal();
             var member = s.Extinct ? null : cp.creatures.Find(c => !c.dead && cp.SpeciesOf(c.form) == s);

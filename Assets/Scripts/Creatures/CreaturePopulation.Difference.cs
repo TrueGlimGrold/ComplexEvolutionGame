@@ -18,18 +18,30 @@ namespace Evolution.Creatures
         float[] Signature(CreatureForm f)
         {
             if (_signature.TryGetValue(f, out var v)) return v;
-            v = new[]
-            {
-                Mathf.Log10(Mathf.Max(1e-4f, f.body.mass)),                      // size: ten times heavier is 1 apart
-                (f.graph?.sections.Count ?? 1) / 4f,                             // sections: four more is 1 apart
-                Mathf.Log10(1f + 4f * Mathf.Max(0f, f.height)),                  // height
-                f.SpeedPerDay(_sim.settings.crawlSecondsPerDay) > 1e-4f ? 1.5f : 0f, // moves or doesn't
-                f.lightCapture > 0f ? 1.5f : 0f,                                 // catches light
-                f.body.biteRate > 0f ? 1.5f : 0f,                                // eats
-            };
+            v = SignatureOf(f, _sim.settings.crawlSecondsPerDay);
             _signature[f] = v;
             return v;
         }
+
+        /// <summary>How alike two forms are, from their bodies alone (step 213c compares the forms of different biomes with it).</summary>
+        public static float Likeness(CreatureForm a, CreatureForm b, float crawlSecondsPerDay)
+        {
+            if (a == b) return 1f;
+            var x = SignatureOf(a, crawlSecondsPerDay); var y = SignatureOf(b, crawlSecondsPerDay);
+            float d2 = 0f;
+            for (int i = 0; i < x.Length; i++) { float d = x[i] - y[i]; d2 += d * d; }
+            return Mathf.Exp(-d2);
+        }
+
+        static float[] SignatureOf(CreatureForm f, float crawlSecondsPerDay) => new[]
+        {
+            Mathf.Log10(Mathf.Max(1e-4f, f.body.mass)),                     // size: ten times heavier is 1 apart
+            (f.graph?.sections.Count ?? 1) / 4f,                            // sections: four more is 1 apart
+            Mathf.Log10(1f + 4f * Mathf.Max(0f, f.height)),                 // height
+            f.SpeedPerDay(crawlSecondsPerDay) > 1e-4f ? 1.5f : 0f,          // moves or doesn't
+            f.lightCapture > 0f ? 1.5f : 0f,                                // catches light
+            f.body.biteRate > 0f ? 1.5f : 0f,                               // eats
+        };
 
         /// <summary>How alike two forms are: 1 for the same form, near 0 for bodies different in a few ways.</summary>
         float Similarity(CreatureForm a, CreatureForm b)

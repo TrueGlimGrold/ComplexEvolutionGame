@@ -42,6 +42,8 @@ namespace Evolution.Sim
             else if (!paint && Painting(s)) s.regions = null;
             if (!Painting(s)) return;
             s.biomeTiles = ToggleRow("Run as biome tiles (faster: one small piece of each biome, shown on all its squares)", s.biomeTiles);
+            if (GUILayout.Button("World of evolving biomes (life starts in the two Paradises; six biomes harden, Shifting changes itself)"))
+            { BiomeLibrary.List(); s.regions = TiledWorld.BiomesWorld(); s.biomeTiles = true; _biomes = BiomeLibrary.List(); }
             var r = s.regions;
             GUILayout.Label("Choose a biome above, then click or drag over the map. Each region gets the same kinds of land as its biome, laid out anew; borders blend.", _small);
             float side = 216f;

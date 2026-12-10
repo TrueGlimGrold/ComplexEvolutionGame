@@ -79,7 +79,9 @@ namespace Evolution.Sim
                 tiles.AddRange(made);
             }
             // Life starts where it can best live: the founders go to the tile whose ground suits them best.
-            founderTile = tiles.OrderByDescending(FounderScore).First();
+            // Phase 23 (step 213): in a world with Paradises, life starts in them.
+            var startable = tiles.Where(t => EvolvingBiomes.IsParadise(t.biome)).ToList();
+            founderTile = (startable.Count > 0 ? startable : tiles).OrderByDescending(FounderScore).First();
             // Remade from the corner (of more maps) where the founders would do best, keeping its squares and place in the list.
             var remade = MakeTile(founderTile.biome, founderTile.lineage, founderTile.seed, true);
             remade.squares.AddRange(founderTile.squares);
@@ -127,6 +129,7 @@ namespace Evolution.Sim
             // few bodies would eat them all and starve.
             if (settings.creatureArrivalMinBodies > 0 && ts.creatureArrivalMinBodies < settings.creatureArrivalMinBodies)
                 ts.initialCreatures = Mathf.Max(3, Mathf.CeilToInt(settings.initialCreatures * (float)ts.creatureArrivalMinBodies / settings.creatureArrivalMinBodies));
+            ApplyLevel(ts, biome);   // Phase 23: an evolving biome where it stands now
             return ts;
         }
 
@@ -209,7 +212,7 @@ namespace Evolution.Sim
                 RunDay(d);
                 Day += d;
                 if (Mathf.FloorToInt(Day / EvolutionSim.DaysPerYear) != Mathf.FloorToInt((Day - d) / EvolutionSim.DaysPerYear))
-                    foreach (var t in tiles) if (!t.asleep) YearEnd(t);
+                { foreach (var t in tiles) if (!t.asleep) YearEnd(t); BiomeYear(); }
                 days -= d;
                 Migrate(d);
                 ReturnVisitors();

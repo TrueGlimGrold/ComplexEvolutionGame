@@ -35,7 +35,7 @@ namespace Evolution.Creatures
             var body = c.form.body;
             c.age += days;
             // A young creature's smaller body costs less to keep (upkeep scales with its mass); resting costs least.
-            float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : 1f) * Crowding(c);   // step 213a: being different pays
+            float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : Dormant(c) ? s.dormantUpkeep : 1f) * Crowding(c);   // step 213a: being different pays
             c.energy -= (upkeep + c.form.BrainEnergyPerDay(s)) * days * c.growth;
             if (c.growth < 1f) Grow(c);
             CheckAim(c);
@@ -119,6 +119,7 @@ namespace Evolution.Creatures
         /// <summary>The food value (0..1) of a creature's body to an eater: what the brain sees as "target food value".</summary>
         public float FoodValueOf(Creature eater, CreatureForm body, float kg) => BodyFood(eater, body, kg, body.skin.hardness);
 
+        static bool Dormant(Creature c) => c.activity == CreatureActivity.Dormant && c.state == CreatureState.Acting;
         static bool Resting(Creature c) => c.activity == CreatureActivity.Rest && c.state == CreatureState.Acting;
         /// <summary>Drinking: eating water, at the water.</summary>
         static bool DrinkingNow(Creature c) => c.activity == CreatureActivity.Eat && c.aim.water && c.state == CreatureState.Acting;
@@ -217,7 +218,7 @@ namespace Evolution.Creatures
             bool move = CanMove(c), eat = CanEat(c), strike = CanStrike(c);
             const int A = 1 << (int)CreatureActivity.Approach, V = 1 << (int)CreatureActivity.Avoid, E = 1 << (int)CreatureActivity.Eat,
                       K = 1 << (int)CreatureActivity.Attack, P = 1 << (int)CreatureActivity.Reproduce, R = 1 << (int)CreatureActivity.Rest,
-                      H = 1 << (int)CreatureActivity.WarmUp, C = 1 << (int)CreatureActivity.CoolDown;
+                      H = 1 << (int)CreatureActivity.WarmUp, C = 1 << (int)CreatureActivity.CoolDown, D = 1 << (int)CreatureActivity.Dormant;
             int moving = move ? A | V : 0;
 
             // Places: here, and a ring of spots a few body lengths out (the first one roughly ahead, give or take 60°).
@@ -227,7 +228,7 @@ namespace Evolution.Creatures
             _places.Clear();
             _places.Add(inCave ? Target.PlaceBelow(c.pos, c.caveY) : Target.Place(c.pos));
             float ahead = c.heading + Rand(-60f, 60f);
-            float ring = Mathf.Max(3f, c.form.body.plan.length * 2f);
+            float ring = Mathf.Max(3f, c.form.Length * 2f);
             for (int k = 0; k < 8; k++)
             {
                 var p = c.pos + Dir(ahead + k * 45f) * ring;
@@ -254,7 +255,7 @@ namespace Evolution.Creatures
                 if (i > 0 && !move) break;   // a body that can't move can only do something here (the rest would be masked out)
                 var t = _places[i];
                 DescribePlace(c, t, x);
-                int mask = (i == 0 ? R | (ready ? P : 0) : moving) | (i == warmest ? H : 0) | (i == coolest ? C : 0);
+                int mask = (i == 0 ? R | (s.dormancy ? D : 0) | (ready ? P : 0) : moving) | (i == warmest ? H : 0) | (i == coolest ? C : 0);
                 if (i > 0 && !move) mask &= ~(H | C);
                 if (i == mouthIdx) mask &= H | C;   // step 172: it goes into a cave to warm up or cool down (its steady air)
                 Consider(c, brain, t, mask);
@@ -282,7 +283,7 @@ namespace Evolution.Creatures
             if (s.creatureBehaviour)
             {
                 var senses = SensesOf(c.form);
-                float reach = Mathf.Max(senses.sightRange * 2f, 0.5f * c.form.body.plan.length + 3f);
+                float reach = Mathf.Max(senses.sightRange * 2f, 0.5f * c.form.Length + 3f);
                 float reach2 = reach * reach;
                 long tp = SimProfiler.Start();
                 SensedNear(c, reach, _nearCreatures);
@@ -291,7 +292,7 @@ namespace Evolution.Creatures
                     var o = creatures[oi];
                     if (o == c || o.dead || (o.pos - c.pos).sqrMagnitude > reach2) continue;
                     if (!SameSpace(InCave(c), c.caveY, InCave(o), o.caveY)) continue;   // step 172: rock between them
-                    var how = Detection.Notices(senses, c.pos, c.heading, c.form.body, o.form.body, o.pos, Hidden(o));
+                    var how = Detection.Notices(senses, c.pos, c.heading, c.form.Length, o.form.body, o.form.Length, o.pos, Hidden(o));
                     if (how == Detection.How.Sight && inCave && Dark(c)) how = Detection.How.None;   // no light, no sight
                     if (how == Detection.How.None) continue;
                     var aim = Target.Of(o);
@@ -373,6 +374,10 @@ namespace Evolution.Creatures
                 case CreatureActivity.Rest:
                     c.state = CreatureState.Acting;
                     rests++;
+                    break;
+                case CreatureActivity.Dormant:   // step 213b: it does almost nothing until it thinks again (on its own, or when something happens to it)
+                    c.state = CreatureState.Acting;
+                    dormancies++;
                     break;
                 case CreatureActivity.Reproduce:
                     GiveBirth(c);
@@ -565,7 +570,7 @@ namespace Evolution.Creatures
             if (NearWater(c.pos) || Wetness(c.pos) >= 0.75f) return c.pos;
             if (w.waterDistance[cell] <= SenseRange(c.form.body) * c.fx.sight)
                 return c.pos + Dir(w.HeadingToWater(c.pos, c.heading)) * w.waterDistance[cell];
-            return c.pos + Dir(WetterHeading(c)) * Mathf.Max(3f, c.form.body.plan.length * 2f);
+            return c.pos + Dir(WetterHeading(c)) * Mathf.Max(3f, c.form.Length * 2f);
         }
 
         // ---------------- Doing it ----------------
@@ -622,6 +627,7 @@ namespace Evolution.Creatures
                     break;
 
                 case CreatureActivity.Rest:
+                case CreatureActivity.Dormant:
                     c.state = CreatureState.Acting;
                     break;
 
@@ -907,7 +913,7 @@ namespace Evolution.Creatures
             var w = _sim.world;
             var body = c.form.body;
             Vector2 next = c.pos + dir * Mathf.Min(step0, maxStep);
-            float e = w.extent * 0.5f - body.plan.length;
+            float e = w.extent * 0.5f - c.form.Length;
             if (Mathf.Abs(next.x) > e || Mathf.Abs(next.y) > e)
             {
                 next = new Vector2(Mathf.Clamp(next.x, -e, e), Mathf.Clamp(next.y, -e, e));
@@ -972,7 +978,7 @@ namespace Evolution.Creatures
             if (cell < 0 || !w.openWater[cell] || w.wadeable[cell] || c.moveMode == MoveMode.Flying || InCave(c)) return;
             Vector2 u = w.Current(cell);
             if (u.sqrMagnitude < 1e-6f) return;
-            float e = w.extent * 0.5f - c.form.body.plan.length;
+            float e = w.extent * 0.5f - c.form.Length;
             Vector2 next = c.pos + u * days;
             c.pos = w.wraps ? w.Wrap(next) : new Vector2(Mathf.Clamp(next.x, -e, e), Mathf.Clamp(next.y, -e, e));
             drifted += (u * days).magnitude;

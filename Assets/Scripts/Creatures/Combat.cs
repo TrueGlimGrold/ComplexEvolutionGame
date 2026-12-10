@@ -120,6 +120,44 @@ namespace Evolution.Creatures
             return need;
         }
 
+        /// <summary>
+        /// Step 215 (designer, 2026-12-09): a body's health as one number. No part of it is targeted: every blow takes from that
+        /// number, and too much damage in all kills.
+        /// </summary>
+        public static DamageProfile Whole(float hp)
+        {
+            hp = Mathf.Max(0.01f, hp);
+            var prof = new DamageProfile
+            {
+                parts = new[] { new HitPart { name = "body", kind = HitPartKind.Segment, index = 0, coverage = 1f, hp = hp, layers = new LayerHit[0] } },
+                totalHp = hp, segments = 1,
+            };
+            for (int t = 0; t < Types; t++) { prof.killDamage[t] = hp; prof.killedBy[t] = "wounds"; }
+            return prof;
+        }
+
+        /// <summary>
+        /// Raw damage that kills a body with this profile, on average, from blows of <paramref name="blow"/> joules of each type in
+        /// turn landing where they land (used once, to fit <see cref="Whole"/> to the default body's old many-part profile).
+        /// </summary>
+        public float EffectiveHp(float blow = 15f, int trials = 40)
+        {
+            var rng = new System.Random(1234);
+            var form = new CreatureForm { damage = this };
+            double sum = 0.0;
+            bool wasQuiet = Combat.quiet;
+            Combat.quiet = true;
+            for (int k = 0; k < trials; k++)
+            {
+                var c = new Combatant(form, new float[parts.Length]);
+                float dealt = 0f;
+                for (int i = 0; i < 100000 && !c.Dead; i++) { Combat.Hit(c, blow, (DamageType)(i % Types), rng); dealt += blow; }
+                sum += dealt;
+            }
+            Combat.quiet = wasQuiet;
+            return (float)(sum / trials);
+        }
+
         public static DamageProfile Compute(CreatureBody b)
         {
             var prof = new DamageProfile();

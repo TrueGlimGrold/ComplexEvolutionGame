@@ -26,8 +26,14 @@ namespace Evolution.EditorTools
             var assets = TreeSceneSetup.EnsureAssets();
             // Skin colour off: this world (seed 12; seed 11 until 2026-12-07) was chosen for its creatures surviving 12 years.
             var s = new SimSettings { creatureArrivalYear = 2f, creatureArrivalMinBodies = 0, initialCreatures = 20, skinColour = false };
-            var sim = EvolutionSim.NewWorld(s, 12);
-            for (int d = 0; d < 12 * 360; d++) sim.Advance(1f);
+            // (2026-12-09: the first of seeds 12-19 whose eaters live 12 years; brain changes move which seeds those are.)
+            EvolutionSim sim = null;
+            for (int seedTry = 12; seedTry < 20; seedTry++)
+            {
+                sim = EvolutionSim.NewWorld(s, seedTry);
+                for (int d = 0; d < 12 * 360; d++) sim.Advance(1f);
+                if (sim.creatures.creatures.Any(c => c.form.body.biteRate > 0f) && sim.creatures.creatures.Any(c => c.form.rooted)) break;
+            }
             var pop = sim.creatures;
             Check(pop.arrived && pop.creatures.Any(c => c.form.body.biteRate > 0f) && pop.creatures.Any(c => c.form.rooted), $"a 12-year world to work with: {pop.creatures.Count(c => c.form.rooted)} rooted bodies, {pop.creatures.Count} in all");
 

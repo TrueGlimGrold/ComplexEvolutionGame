@@ -41,6 +41,14 @@ namespace Evolution.Sim
         [Range(2, 50)] public int tileStableYears = 5;
         [Tooltip("Step 207f: awake tiles run their day at once, one per processor core.")]
         public bool tilesParallel = true;
+        [Tooltip("Phase 23: evolving biomes on a world run as tiles harden (or, Shifting, change) when their time comes.")]
+        public bool evolvingBiomes = true;
+        [Tooltip("Step 210: years a hardening biome's life must stay steady before one of its conditions gets 10% harsher.")]
+        [Range(2f, 200f)] public float hardenSteadyYears = 20f;
+        [Tooltip("Step 213c: years Shifting lives with a change before it is judged.")]
+        [Range(1f, 200f)] public float shiftTrialYears = 20f;
+        [Tooltip("Step 212: every new level of a biome is kept as a save of its own (Saves/Levels).")]
+        public bool keepBiomeLevels = true;
         [Tooltip("Biome tiles: each body's daily chance of sending a young copy to another biome's tile (a quarter of it is used, as the designer set; lineages of the same biome trade a tenth as often).")]
         [Range(0f, 0.05f)] public float tileImmigrationPerBodyPerDay = 0.002f;
         [Tooltip("Biome tiles: a moving body's daily chance of visiting another biome's tile, and how many days it stays.")]
@@ -181,6 +189,10 @@ namespace Evolution.Sim
         [Range(0.1f, 5f)] public float behaviourDays = 1f;
         [Tooltip("Upkeep while resting, compared to being active (resting is the lowest-upkeep activity).")]
         [Range(0.3f, 1f)] public float restUpkeep = 0.8f;
+        [Tooltip("Step 213b: a brain can choose to go dormant.")]
+        public bool dormancy = true;
+        [Tooltip("Step 213b: share of its upkeep a dormant body spends.")]
+        [Range(0.01f, 1f)] public float dormantUpkeep = 0.1f;
         [Tooltip("Resting heals wounds this many times faster.")]
         [Range(1f, 10f)] public float restHealMultiplier = 3f;
 

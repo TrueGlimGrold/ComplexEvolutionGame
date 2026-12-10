@@ -15,6 +15,10 @@ namespace Evolution.Sim
         public float day;
         public int seed, founderTile, grown, immigrants, visits, slept, woken;
         public List<TileSave> tiles = new List<TileSave>();
+        /// <summary>Phase 23: where each evolving biome stands, and Shifting's last kept version and years into its current try.</summary>
+        public List<Evolution.World.BiomeLevel> levels = new List<Evolution.World.BiomeLevel>();
+        public Evolution.World.BiomeLevel shiftKept;
+        public int shiftYears, hardenings, shiftsKept, shiftsUndone;
         public bool Any => tiles != null && tiles.Count > 0;
     }
 
@@ -39,6 +43,8 @@ namespace Evolution.Sim
                 settings = JsonUtility.ToJson(settings), day = Day, seed = seed, founderTile = tiles.IndexOf(founderTile),
                 grown = grown, immigrants = immigrants, visits = visits, slept = slept, woken = woken,
             };
+            foreach (var lv in levels.Values) d.levels.Add(lv.Clone());
+            d.shiftKept = _shiftKept?.Clone(); d.shiftYears = _shiftYears; d.hardenings = hardenings; d.shiftsKept = shiftsKept; d.shiftsUndone = shiftsUndone;
             foreach (var t in tiles) d.tiles.Add(SaveTile(t));
             return d;
         }
@@ -56,6 +62,7 @@ namespace Evolution.Sim
             var ts = TileSettings(r.biome);
             ts.mapOverride = TileGround(ts, r.biome, r.mapSeed);
             var sim = EvolutionSim.FromSave(JsonUtility.FromJson<PopulationSave>(r.sim), ts);
+            ApplyLevel(sim.settings, r.biome);   // Phase 23: the save holds the level it was saved at; the tile is at its biome's level now
             var t = new Tile { biome = r.biome, lineage = r.lineage, seed = r.seed, mapSeed = r.mapSeed, sim = sim, squaresW = r.squaresW, squaresH = r.squaresH,
                                asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade };
             t.squares.AddRange(r.squares ?? new int[0]);
@@ -83,6 +90,10 @@ namespace Evolution.Sim
             {
                 Day = d.day, grown = d.grown, immigrants = d.immigrants, visits = d.visits, slept = d.slept, woken = d.woken,
             };
+            // Levels first: a tile of an evolving biome is made at its level.
+            if (d.levels != null) foreach (var lv in d.levels) if (!string.IsNullOrEmpty(lv?.biome)) tw.levels[lv.biome] = lv.Clone();
+            tw._shiftKept = string.IsNullOrEmpty(d.shiftKept?.biome) ? null : d.shiftKept.Clone();
+            tw._shiftYears = d.shiftYears; tw.hardenings = d.hardenings; tw.shiftsKept = d.shiftsKept; tw.shiftsUndone = d.shiftsUndone;
             foreach (var r in d.tiles) tw.tiles.Add(tw.LoadTile(r));
             tw.founderTile = tw.tiles[Mathf.Clamp(d.founderTile, 0, tw.tiles.Count - 1)];
             for (int i = 1; i < tw.tiles.Count; i++) tw.tiles[i].Pop.ShareTrials(tw.tiles[0].Pop);

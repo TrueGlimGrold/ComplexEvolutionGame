@@ -61,6 +61,8 @@ namespace Evolution.EditorTools
                 settings.regions = PaintedWorld();
                 sb.AppendLine("  painted world: " + string.Join(", ", settings.regions.biomes));
             }
+            // Phase 23 (step 214): -biomesworld runs the world of evolving biomes (on tiles).
+            if (Environment.GetCommandLineArgs().Contains("-biomesworld")) { Evolution.World.BiomeLibrary.List(); settings.regions = TiledWorld.BiomesWorld(); sb.AppendLine("  the world of evolving biomes: " + string.Join(", ", settings.regions.biomes)); }
             // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
             if (Environment.GetCommandLineArgs().Contains("-nolifemass")) CreatureForm.LifespanByMass = false;   // step 207c off (for comparisons)
             { var fr = Evolution.Body.Founders.RootedForm(); var fm = CreatureForm.FromGraph(Evolution.Body.Founders.Mover()); sb.AppendLine($"  founders: still {fr.body.mass:0.###} kg, tissues live {fr.body.lifespanDays:0} days, lives {fr.Lifespan:0}; mover {fm.body.mass:0.###} kg, tissues live {fm.body.lifespanDays:0} days, lives {fm.Lifespan:0}"); }
@@ -81,7 +83,7 @@ namespace Evolution.EditorTools
             if (Arg("-caves") == "on") settings.creatureCaves = true; else if (Arg("-caves") == "off") settings.creatureCaves = false;
             EvolutionSim sim = null;
             TiledWorld tw = null;   // Phase 22: -tiles runs the world as biome tiles
-            bool tiled = Environment.GetCommandLineArgs().Contains("-tiles");
+            bool tiled = Environment.GetCommandLineArgs().Contains("-tiles") || Environment.GetCommandLineArgs().Contains("-biomesworld");
             bool profile = Environment.GetCommandLineArgs().Contains("-profile");   // where the time goes (SimProfiler sections)
             if (profile) { SimProfiler.Reset(); SimProfiler.enabled = true; }
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -223,7 +225,12 @@ namespace Evolution.EditorTools
                 catch (Exception e) { r.saveFailed = true; sb.AppendLine($"[LongRun] {tag}: SPLIT FAILED: {e}"); }
             }
 
-            if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");
+            if (tw != null && tw.levels.Count > 0)
+            {
+                sb.AppendLine($"[LongRun] {tag}: biome levels: " + string.Join("; ", tw.levels.Values.Select(lv => $"{lv.Name} ({Evolution.World.EvolvingBiomes.Describe(lv)}) {tw.tiles.Where(t => t.biome == lv.biome).Sum(t => t.Pop.creatures.Count(c => !c.dead))} bodies, unique {tw.Uniqueness(lv.biome):0.0}")) + $"; hardened {tw.hardenings} times, Shifting kept {tw.shiftsKept} changes and undid {tw.shiftsUndone}");
+                foreach (var line in tw.biomeLog.Take(40)) sb.AppendLine($"[LongRun] {tag}:   {line}");
+            }
+            if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, dormancies {sim.creatures.dormancies}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");
             if (sim?.creatures != null) { var p = sim.creatures; sb.AppendLine($"[LongRun] {tag}: body deaths: starved {p.starved}, malnourished {p.malnourished}, cold {p.froze}, heat {p.overheated}, old age {p.oldAge}, killed {p.killed}, poisoned {p.poisoned}, thorns {p.thorned}, suffocated {p.suffocated}; born {p.born}; malnutrition by nutrient: " +
                 string.Join(", ", Enumerable.Range(0, p.malnutritionDeaths.Length).Where(k => p.malnutritionDeaths[k] > 0).Select(k => $"{CreatureNutrition.Tracked[k]} {p.malnutritionDeaths[k]}"))); }
             if (sim?.creatures != null && settings.creatureCaves) sb.AppendLine($"[LongRun] {tag}: caves: {sim.creatures.caveEntries} entries, {sim.creatures.caveExits} exits, film eaten {sim.caveFilmEaten:0} kg on {sim.caveFilmCells.Length} cave-floor cells, {sim.creatures.creatures.Count(CreaturePopulation.InCave)} in caves at the end");

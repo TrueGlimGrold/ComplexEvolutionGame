@@ -1,0 +1,220 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Evolution.Creatures;
+using Evolution.World;
+using UnityEngine;
+
+namespace Evolution.Sim
+{
+    /// <summary>
+    /// Phase 23, evolving biomes on a world run as tiles. Each evolving biome has a level (<see cref="BiomeLevel"/>). A hardening
+    /// biome whose life has been steady for <see cref="SimSettings.hardenSteadyYears"/> gets one condition 10% harsher (step 210);
+    /// Shifting tries a random change and keeps it only if it leaves it the most biologically unique biome (step 213c). Either way
+    /// the biome's tiles get their ground made again with the new numbers, their bodies staying where they are, and every new level
+    /// is kept as a save (step 212).
+    /// </summary>
+    public partial class TiledWorld
+    {
+        public readonly Dictionary<string, BiomeLevel> levels = new Dictionary<string, BiomeLevel>();
+        readonly Dictionary<string, List<int>> _biomeYears = new Dictionary<string, List<int>>();
+        /// <summary>Shifting: its last kept version (the one it goes back to when a change doesn't pay), and years into its current try.</summary>
+        BiomeLevel _shiftKept;
+        int _shiftYears;
+        public int hardenings, shiftsKept, shiftsUndone;
+        public readonly List<string> biomeLog = new List<string>();   // this session's changes, newest last (kept to the last 200)
+
+        public BiomeLevel LevelOf(string biome)
+        {
+            if (!EvolvingBiomes.Is(biome)) return null;
+            if (!levels.TryGetValue(biome, out var lv)) levels[biome] = lv = new BiomeLevel { biome = biome };
+            return lv;
+        }
+
+        /// <summary>A tile's settings get its evolving biome's numbers where it stands now (and its latitude).</summary>
+        void ApplyLevel(SimSettings ts, string biome)
+        {
+            var lv = LevelOf(biome);
+            if (lv == null) return;
+            var climate = new EvolvingBiomes.Climate { latitude = settings.latitude };
+            var ws = EvolvingBiomes.SettingsAt(lv, climate);
+            ts.embeddedBiomes = settings.embeddedBiomes != null
+                ? new Dictionary<string, WorldSettings>(settings.embeddedBiomes) : new Dictionary<string, WorldSettings>();
+            ts.embeddedBiomes[biome] = ws;
+            ts.latitude = climate.latitude;
+        }
+
+        /// <summary>Once a year: each evolving biome notes its bodies, and hardens or tries a change when its time has come.</summary>
+        void BiomeYear()
+        {
+            if (!settings.evolvingBiomes) return;
+            if (biomeLog.Count > 200) biomeLog.RemoveRange(0, biomeLog.Count - 200);
+            foreach (var biome in tiles.Select(t => t.biome).Distinct().ToList())
+            {
+                if (!EvolvingBiomes.Hardens(biome)) continue;
+                int count = tiles.Where(t => t.biome == biome).Sum(t => t.Pop.creatures.Count(c => !c.dead));
+                if (!_biomeYears.TryGetValue(biome, out var years)) _biomeYears[biome] = years = new List<int>();
+                years.Add(count);
+                int n = Mathf.Max(2, Mathf.RoundToInt(settings.hardenSteadyYears));
+                if (years.Count < n) continue;
+                var last = years.Skip(years.Count - n).ToList();
+                float mean = (float)last.Average();
+                // Steady: life is there, and its numbers have moved by at most a tenth either way of their mean (or by 2).
+                bool steady = mean >= 1f && last.All(v => Mathf.Abs(v - mean) <= Mathf.Max(2f, 0.1f * mean));
+                if (!steady) continue;
+                years.Clear();
+                HardenNow(biome);
+            }
+            if (tiles.Any(t => t.biome == EvolvingBiomes.Shifting)) ShiftingYear();
+        }
+
+        /// <summary>Step 210: one of the biome's conditions gets 10% harsher now; its tiles are made again and the new level kept.</summary>
+        public string HardenNow(string biome)
+        {
+            var lv = LevelOf(biome);
+            if (lv == null || !EvolvingBiomes.Hardens(biome)) return null;
+            string what = EvolvingBiomes.Harden(lv, _rng);
+            hardenings++;
+            biomeLog.Add($"Year {Years:0}: {biome} became {what} ({lv.Name}).");
+            Reground(biome);
+            KeepLevel(biome);
+            return what;
+        }
+
+        /// <summary>Step 213c: every so often Shifting's change is judged; it stays only if Shifting is now the most unique biome.</summary>
+        void ShiftingYear()
+        {
+            var lv = LevelOf(EvolvingBiomes.Shifting);
+            if (_shiftKept == null)
+            {
+                // Its first try: the paradise it started as is its last version.
+                _shiftKept = lv.Clone();
+                _shiftKept.score = Uniqueness(EvolvingBiomes.Shifting);
+                StartShift(lv);
+                return;
+            }
+            if (++_shiftYears < Mathf.Max(1, Mathf.RoundToInt(settings.shiftTrialYears))) return;
+            var scores = tiles.Select(t => t.biome).Distinct().ToDictionary(b => b, Uniqueness);
+            float mine = scores[EvolvingBiomes.Shifting];
+            bool best = mine > _shiftKept.score && scores.Where(kv => kv.Key != EvolvingBiomes.Shifting).All(kv => mine > kv.Value);
+            if (best)
+            {
+                lv.score = mine;
+                _shiftKept = lv.Clone();
+                shiftsKept++;
+                biomeLog.Add($"Year {Years:0}: Shifting kept {lv.shifts.LastOrDefault()} (unique {mine:0.0}, the most of any biome).");
+                KeepLevel(EvolvingBiomes.Shifting);
+            }
+            else
+            {
+                shiftsUndone++;
+                biomeLog.Add($"Year {Years:0}: Shifting undid {lv.shifts.LastOrDefault()} (unique {mine:0.0}; its last version {_shiftKept.score:0.0}, the most of the others {scores.Where(kv => kv.Key != EvolvingBiomes.Shifting).Select(kv => kv.Value).DefaultIfEmpty(0f).Max():0.0}).");
+                levels[EvolvingBiomes.Shifting] = lv = _shiftKept.Clone();
+            }
+            StartShift(lv);
+        }
+
+        void StartShift(BiomeLevel lv)
+        {
+            string change = EvolvingBiomes.RandomShift(lv, _rng);
+            _shiftYears = 0;
+            biomeLog.Add($"Year {Years:0}: Shifting tries {change}.");
+            Reground(EvolvingBiomes.Shifting);
+        }
+
+        /// <summary>
+        /// How biologically unique a biome is: for every form living in it, how unlike it is to the most alike form living in any
+        /// other biome (1 = unlike all of them), added up. Many forms, each unlike the rest of the world's, score highest.
+        /// </summary>
+        public float Uniqueness(string biome)
+        {
+            float crawl = settings.crawlSecondsPerDay;
+            var mine = FormsIn(tiles.Where(t => t.biome == biome));
+            var others = FormsIn(tiles.Where(t => t.biome != biome));
+            if (others.Count == 0) return mine.Count;
+            float sum = 0f;
+            foreach (var f in mine)
+            {
+                float closest = 0f;
+                foreach (var g in others) { closest = Mathf.Max(closest, CreaturePopulation.Likeness(f, g, crawl)); if (closest >= 0.999f) break; }
+                sum += 1f - closest;
+            }
+            return sum;
+        }
+
+        static List<CreatureForm> FormsIn(IEnumerable<Tile> ts) =>
+            ts.SelectMany(t => t.Pop.creatures.Where(c => !c.dead).Select(c => c.form)).Distinct().ToList();
+
+        /// <summary>The biome's tiles get their ground made again from their map seeds with the biome's new numbers; every body stays.</summary>
+        void Reground(string biome)
+        {
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                var old = tiles[i];
+                if (old.biome != biome) continue;
+                var r = SaveTile(old);
+                var t = LoadTile(r);
+                t.lastLost = t.Pop.moverBirthsLost; t.lastStarved = t.Pop.moverStarved;   // counted afresh from here
+                bool pumps = old.Pop.pumpTrials;
+                t.Pop.ShareTrials(old.Pop);   // the shared queue stays the same one
+                t.Pop.pumpTrials = pumps;
+                if (old == founderTile) { founderTile = t; t.Pop.moversArrive = old.Pop.moversArrive; t.sim.settings.creatureReturnYears = old.sim.settings.creatureReturnYears; }
+                _visits.RemoveAll(v => v.at == old);   // a visitor on the remade tile is a new body there now: it stays
+                foreach (var v in _visits) if (v.home == old) v.home = t;
+                tiles[i] = t;
+            }
+            MeasureNow();
+        }
+
+        /// <summary>Step 212: a new level is kept as a save of its own (the biome's first tile: its seed and the bodies living on it).</summary>
+        void KeepLevel(string biome)
+        {
+            if (!settings.keepBiomeLevels) return;
+            var t = tiles.FirstOrDefault(x => x.biome == biome);
+            var lv = LevelOf(biome);
+            if (t == null || lv == null) return;
+            try
+            {
+                string folder = LevelFolder;
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, BiomeLibrary.SafeFileName(lv.Name) + ".json");
+                var one = new TiledSave { settings = JsonUtility.ToJson(settings), day = Day, seed = t.seed, founderTile = 0 };
+                var r = SaveTile(t);
+                r.squares = new[] { 0 };
+                one.tiles.Add(r);
+                one.levels.Add(lv.Clone());
+                PopulationFile.Save(t.sim, path, d => d.tiles = one);
+            }
+            catch (Exception e) { Debug.LogWarning($"Could not keep {lv.Name}: {e.Message}"); }
+        }
+
+        /// <summary>Where kept levels go: "Levels" in the saves folder.</summary>
+        public static string LevelFolder => levelFolderOverride ?? Path.Combine(PopulationFile.Folder, "Levels");
+        public static string levelFolderOverride;   // tests
+
+        /// <summary>The names of the levels kept so far ("Cold 40", ...), newest first.</summary>
+        public static List<string> KeptLevels() =>
+            Directory.Exists(LevelFolder)
+                ? Directory.GetFiles(LevelFolder, "*.json").OrderByDescending(File.GetLastWriteTimeUtc).Select(Path.GetFileNameWithoutExtension).ToList()
+                : new List<string>();
+
+        /// <summary>
+        /// Step 213: the world of biomes: a 4 × 4 map painted from the evolving biomes, two squares of each Paradise, the hardening
+        /// biomes and Shifting on the rest. Life starts in the Paradises.
+        /// </summary>
+        public static RegionMap BiomesWorld()
+        {
+            var r = new RegionMap(4, EvolvingBiomes.ParadiseWater);
+            string[] cells =
+            {
+                EvolvingBiomes.ParadiseWater, EvolvingBiomes.ParadiseWater, EvolvingBiomes.Heat, EvolvingBiomes.Heat,
+                EvolvingBiomes.ParadiseDry, EvolvingBiomes.ParadiseDry, EvolvingBiomes.Cold, EvolvingBiomes.Cold,
+                EvolvingBiomes.Barren, EvolvingBiomes.Barren, EvolvingBiomes.Depths, EvolvingBiomes.Depths,
+                EvolvingBiomes.Crags, EvolvingBiomes.Salt, EvolvingBiomes.Shifting, EvolvingBiomes.Shifting,
+            };
+            for (int i = 0; i < cells.Length; i++) r.Paint(i % 4, i / 4, cells[i]);
+            return r;
+        }
+    }
+}
