@@ -129,7 +129,7 @@ namespace Evolution.Sim
             foreach (var b in d.bases)
             {
                 if (!string.IsNullOrEmpty(b.body) || b.kind != "creature") continue;
-                try { b.body = Evolution.Body.BodyGenome.FromCreature(new CreatureGenome(b.id, null).ToForm()).ExportExact(b.names != null && b.names.Length > 0 ? b.names[0] : null); }
+                try { b.body = Evolution.Body.BodyGenome.FromCreature(new LegacyGenome(b.id, null).ToLegacy()).ExportExact(b.names != null && b.names.Length > 0 ? b.names[0] : null); }
                 catch (Exception e) { Debug.LogWarning($"[PopulationFile] creature base {b.id} couldn't be converted to a body: {e.Message}"); }
             }
         }
@@ -230,7 +230,7 @@ namespace Evolution.Sim
             {
                 if (b.kind != "creature") continue;   // tree genome bases (saves before Phase 19): there are no trees any more
                 var genes = PopulationFile.BaseGenes(b);
-                int id = CreatureGenome.RegisterBase(genes, b.names[0], b.names[1], b.names[2]);
+                int id = LegacyGenome.RegisterBase(genes, b.names[0], b.names[1], b.names[2]);
                 if (id != b.id) Debug.LogWarning($"[PopulationFile] creature base {b.id} came back as {id}; genomes that use it may not load.");
             }
             if (d.version < 3) PopulationFile.AddBodies(d);

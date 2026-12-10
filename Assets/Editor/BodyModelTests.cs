@@ -47,7 +47,7 @@ namespace Evolution.EditorTools
                 Check(Near(d2, 4f * d1, 0.01f), "trait upkeep is squared (double the slickness = 4x the cost)");
                 var bark = TissueDefaults.Bark(); bark.contractility = 0.5f; bark.RecalculateDerived();
                 Check(bark.Pull > 0f && TissueDefaults.Bark().Pull == 0f && TissueDefaults.Muscle().Pull == 1f, "any tissue with contractility pulls (muscle by type)");
-                var g0 = CreatureGenome.Base(0).genes;
+                var g0 = LegacyGenome.Base(0).genes;
                 bool clean = true; foreach (var k in g0.Keys) if (k.Contains("insulation") || k.Contains("contractility")) clean = false;
                 Check(clean, "unused traits don't add genes (old genomes and seed strings are unchanged)");
                 Check(Enum.IsDefined(typeof(TissueType), "Fur") && (int)TissueType.Fat == 12, "new tissue kinds appended (Fur, Scale, Gland); old values unchanged");
@@ -61,14 +61,14 @@ namespace Evolution.EditorTools
                 Check(ts.Viable, $"the rooted founder pays for itself (balance {ts.Balance:0.00})");
 
                 // ---- Step 141: the default worm ----
-                var worm = CreatureForm.CreateDefault();
+                var worm = OldBodies.Classic();   // Phase 33: the old creature, only ever converted
                 var wg = BodyConvert.FromCreature(worm);
                 Check(wg.Buildable, $"default creature converts to a buildable graph ({wg.sections.Count} sections, {wg.JointCount} joints) {wg.Problem()}");
                 var ws = BodyMeasure.Measure(wg);
-                var wb = worm.body;
+                var wb = worm.Build();
                 // Phase 20: a graph has no organs (eyes, heart and brain are not tissue), so it is compared with the body less its organs.
-                float OrganMass(CreatureBody b) => b.organs.Sum(o => o.mass);
-                float OrganUpkeep(CreatureBody b) => b.organs.Sum(o => o.upkeep);
+                float OrganMass(LegacyBody b) => b.organs.Sum(o => o.mass);
+                float OrganUpkeep(LegacyBody b) => b.organs.Sum(o => o.upkeep);
                 Check(Near(ws.mass, wb.mass - OrganMass(wb)), "worm mass (less organs) " + Pct(ws.mass, wb.mass - OrganMass(wb)));
                 Check(Near(ws.cost, wb.cost), "worm cost " + Pct(ws.cost, wb.cost));
                 Check(Near(ws.energyUpkeep, wb.energyUpkeep - OrganUpkeep(wb)), "worm energy upkeep (less organs) " + Pct(ws.energyUpkeep, wb.energyUpkeep - OrganUpkeep(wb)));
@@ -84,19 +84,17 @@ namespace Evolution.EditorTools
                 Note($"the old worm (no longer a founder, step 187) balances at {ws.Balance:0.00}");
                 var mv = BodyMeasure.Measure(Founders.Mover());
                 Check(mv.Viable, $"the moving founder pays for itself (balance {mv.Balance:0.00})");
-                var wback = BodyConvert.ToCreature(wg);
-                Check(Near(wback.body.mass, wb.mass) && Near(wback.body.energyUpkeep, wb.energyUpkeep),
-                      $"creature -> graph -> creature: mass {Pct(wback.body.mass, wb.mass)}, upkeep {Pct(wback.body.energyUpkeep, wb.energyUpkeep)} mouth {wback.plan.mouthOpening:0.00}/{worm.plan.mouthOpening:0.00} eyes {wback.plan.eyeSize:0.000}/{worm.plan.eyeSize:0.000} layers {string.Join(" ", wback.body.layers.Select(l => l.kind + ":" + l.stats.mass.ToString("0.0")))} vs {string.Join(" ", wb.layers.Select(l => l.kind + ":" + l.stats.mass.ToString("0.0")))} heart {wback.plan.heartSize:0.00}/{worm.plan.heartSize:0.00} organs {OrganMass(wback.body):0.00}/{OrganMass(wb):0.00} kg gut {wback.plan.gutFraction:0.000}/{worm.plan.gutFraction:0.000} L {wback.plan.length:0.000}/{worm.plan.length:0.000} R {wback.plan.radius:0.0000}/{worm.plan.radius:0.0000}");
 
                 // A creature with limbs and bone converts too.
                 var rich = worm.plan.Clone();
                 rich.boneThickness = 0.08f; rich.fatThickness = 0.05f;
                 rich.limbs = new List<LimbDef> { new LimbDef { position = 0.3f }, new LimbDef { position = 0.7f } };
-                var richForm = CreatureForm.Create(rich, worm.gut, worm.muscle, worm.skin, worm.brain, false);
-                var rg = BodyConvert.FromCreature(richForm);
+                var richC = new LegacyCreature { plan = rich, gut = worm.gut, muscle = worm.muscle, skin = worm.skin, brain = worm.brain, bone = worm.bone, cartilage = worm.cartilage, fat = worm.fat, chitin = worm.chitin };
+                var richB = richC.Build();
+                var rg = BodyConvert.FromCreature(richC);
                 var rs = BodyMeasure.Measure(rg);
-                Check(rg.Buildable && Near(rs.mass, richForm.body.mass - OrganMass(richForm.body)) && Near(rs.energyUpkeep, richForm.body.energyUpkeep - OrganUpkeep(richForm.body)),
-                      $"a boned, legged creature (less organs): mass {Pct(rs.mass, richForm.body.mass - OrganMass(richForm.body))}, upkeep {Pct(rs.energyUpkeep, richForm.body.energyUpkeep - OrganUpkeep(richForm.body))} {rg.Problem()}");
+                Check(rg.Buildable && Near(rs.mass, richB.mass - OrganMass(richB)) && Near(rs.energyUpkeep, richB.energyUpkeep - OrganUpkeep(richB)),
+                      $"a boned, legged creature (less organs): mass {Pct(rs.mass, richB.mass - OrganMass(richB))}, upkeep {Pct(rs.energyUpkeep, richB.energyUpkeep - OrganUpkeep(richB))} {rg.Problem()}");
 
                 // ---- Step 139: growth by section ----
                 var baby = tree.AtStage(0, 0.5f);
@@ -117,7 +115,7 @@ namespace Evolution.EditorTools
 
                 // ---- Step 143: old seed strings still import ----
                 Check(!BodyGenome.TryImport("EVO-T2:abc", out _, out err), "an EVO-T2 tree string is refused (trees are gone): " + err);
-                Check(BodyGenome.TryImport(SeedString.Export(worm), out var fromC, out err) && fromC.ToGraph().Buildable, $"an EVO-C2 creature string imports as a body {err}");
+                Check(BodyGenome.TryImport(SeedString.Export(OldBodies.Build(worm)), out var fromC, out err) && fromC.ToGraph().Buildable, $"the old creature, as a body, round-trips its seed string {err}");
                 Check(!BodyGenome.TryImport("EVO-B2:garbage!!", out _, out err), "a damaged string is refused: " + err);
                 var save = new PopulationSave();
                 save.bases.Add(new GenomeBaseSave { kind = "creature", id = 0, names = new[] { "Gut", "Muscle", "Skin" } });

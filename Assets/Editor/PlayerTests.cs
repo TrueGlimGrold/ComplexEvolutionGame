@@ -45,7 +45,7 @@ namespace Evolution.EditorTools
             Check(ok && seed.StartsWith(Evolution.Body.BodyGenome.Prefix) && back.Exact && back.graph.sections.Count == form.graph.sections.Count,
                   $"a body's seed string ({seed.Length} characters) imports to the same body{(ok ? "" : ": " + err)}");
             Check(Mathf.Abs(back.body.mass - form.body.mass) <= 0.05f * form.body.mass, $"the imported creature has nearly the same body ({back.body.mass:0.##} kg vs {form.body.mass:0.##})");
-            Check(SeedString.Export(CreatureForm.CreateDefault()).Length <= 20, $"an unchanged founder's string is short ({SeedString.Export(CreatureForm.CreateDefault())})");
+            Check(SeedString.Export(OldBodies.Default()).Length <= 20, $"an unchanged founder's string is short ({SeedString.Export(OldBodies.Default())})");
             {
                 // An old exact string (EVO-C1, before 2026-12-07) still imports.
                 var raw = System.Text.Encoding.UTF8.GetBytes("Gut|Muscle|Skin||0:");
@@ -61,32 +61,27 @@ namespace Evolution.EditorTools
             var centre = pop.creatures.First(c => c.form.rooted).pos;
 
             // ---- 115: the designer's body, its trials and placing it ----
-            var plan = pop.founder.plan.Clone();
-            plan.limbs.Add(new LimbDef { position = 0.5f, parts = 2, length = 0.25f });
-            plan.eyeSize = 0.2f;
-            var src = pop.founder;
-            var design = CreatureForm.Create(plan, src.gut, src.muscle, src.skin, src.brain, false, src.bone, src.cartilage, src.fat, src.chitin);
-            design.genome = CreatureGenome.Of(design, src.genome.baseSeed);
+            // Phase 33: the old creature with legs and bigger eyes, built as a body.
+            var designC = OldBodies.Classic();
+            designC.plan.limbs.Add(new LimbDef { position = 0.5f, parts = 2, length = 0.25f });
+            designC.plan.eyeSize = 0.2f;
+            designC.brain = pop.founder.brain;
+            var design = OldBodies.Build(designC);
             design.name = "Designed";
-            var q = new TrialQueue();
-            RaceResult race = null;
-            bool attacked = false;
-            q.Enqueue(new GaitTrial(design, GaitLab.FreshVariants(design.GaitJoints, new System.Random(3)), "player design", false, (res, c) => { race = res; design.gait = res?.winner; }));
-            q.Enqueue(new AttackTrial(design, 77, (res, c) => { if (res != null) design.attacks = res; attacked = true; }));
-            q.RunAll();
-            Check(race != null && design.gait != null && race.distances.Length == 10, $"the designed body (legs, a spike) runs its gait race: best walk {design.gait?.raceDistance:0.00} m in 10 s");
-            Check(attacked && design.attacks?.Best != null, $"…and its attack trial: {design.attacks?.Best?.Describe()}");
+            var card = Evolution.Body.Trials.AbilityTrial.RunNow(design.graph, out _);
+            design.ability = card; design.attacks = AttackProfile.FromCard(card, design.stats?.intakeSection ?? -1);
+            Check(design.ability != null && design.SpeedPerDay(sim.settings.crawlSecondsPerDay) >= 0f, $"the designed body (legs, bigger eyes) runs its trials: {card.Summary()}");
+            Check(design.attacks?.Best != null, $"…and has its measured attacks: {design.attacks?.Best?.Describe()}");
             int formsBefore = pop.forms.Count;
             var placed = pop.Place(design, centre + new Vector2(3f, 3f), 5, true);
-            Check(placed.Count == 5 && pop.forms.Contains(design) && pop.forms.Count == formsBefore + 1 && design.alive == 5 && !design.gaitPending,
-                  $"placing it adds a new form with 5 creatures that walk with their own race's winner (placed {placed.Count}, forms +{pop.forms.Count - formsBefore}, alive {design.alive}, pending {design.gaitPending})");
+            Check(placed.Count == 5 && pop.forms.Contains(design) && pop.forms.Count == formsBefore + 1 && design.alive == 5 && design.ability == card,
+                  $"placing it adds a new form with 5 creatures that move as its own trials found (placed {placed.Count}, forms +{pop.forms.Count - formsBefore}, alive {design.alive})");
             Check(placed.All(c => c.history != null && c.history[0].what == LifeEvent.Placed && c.motherId < 0), "placed creatures know they were placed (no parents)");
-            var undesigned = CreatureForm.Create(plan, src.gut, src.muscle, src.skin, src.brain, false, src.bone, src.cartilage, src.fat, src.chitin);
-            undesigned.genome = CreatureGenome.Of(undesigned, src.genome.baseSeed);
-            undesigned.plan.toxin = 0.3f; undesigned.Rebuild(); undesigned.UpdateGenome();
-            int pendingBefore = pop.trials.Pending;
+            var undesignedG = Evolution.Body.BodyMutator.Mutate(design.graph, new System.Random(5), out _) ?? design.graph;
+            var undesigned = CreatureForm.FromGraph(undesignedG, design.brain);
+            int pendingBefore = pop.abilityTrials.Pending;
             pop.Place(undesigned, centre, 2, false);
-            Check(undesigned.gaitPending && pop.trials.Pending >= pendingBefore + 2, "a body placed without trials queues its gait race and attack trial");
+            Check(undesigned.ability != null || pop.abilityTrials.Pending > pendingBefore, "a body placed without trials gets them queued (or the card of a near-identical body)");
 
             // ---- 112: family and history ----
             for (int d = 0; d < 6 * 360; d++) sim.Advance(1f);

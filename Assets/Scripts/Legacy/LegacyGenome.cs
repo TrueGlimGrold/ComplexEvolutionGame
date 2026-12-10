@@ -12,46 +12,43 @@ namespace Evolution.Creatures
     /// population starts and written into save files.
     /// </summary>
     [Serializable]
-    public struct CreatureGenome
+    public struct LegacyGenome
     {
         public int baseSeed;
         public GeneDelta[] deltas;
 
-        public CreatureGenome(int baseSeed, GeneDelta[] deltas) { this.baseSeed = baseSeed; this.deltas = deltas ?? new GeneDelta[0]; }
+        public LegacyGenome(int baseSeed, GeneDelta[] deltas) { this.baseSeed = baseSeed; this.deltas = deltas ?? new GeneDelta[0]; }
 
         public int DeltaCount => deltas?.Length ?? 0;
 
         /// <summary>All genes: the base with this genome's deltas applied.</summary>
         public Genes Expand() => CompactGenes.Expand(Base(baseSeed).genes, deltas);
 
-        /// <summary>Builds the full creature (plan, tissues, brain, body) from this genome.</summary>
-        public CreatureForm ToForm()
+        /// <summary>The old creature (plan, tissues, brain) this genome describes, for the one-time converter (<see cref="Body.BodyConvert.FromCreature(LegacyCreature)"/>).</summary>
+        public LegacyCreature ToLegacy()
         {
             var b = Base(baseSeed);
             var g = Expand();
-            var f = CreatureForm.Create(GetPlan(g), g.GetTissue("gut", b.gutName), g.GetTissue("muscle", b.muscleName),
-                                        g.GetTissue("skin", b.skinName), GetBrain(g), false,
-                                        g.GetTissue("bone", "Bone", TissueDefaults.Bone()), g.GetTissue("cartilage", "Cartilage", TissueDefaults.Cartilage()),
-                                        g.GetTissue("fat", "Fat", TissueDefaults.Fat()), g.GetTissue("chitin", "Chitin", TissueDefaults.Chitin()));
-            f.genome = new CreatureGenome(baseSeed, (GeneDelta[])deltas?.Clone());
-            return f;
+            return new LegacyCreature
+            {
+                plan = GetPlan(g), gut = g.GetTissue("gut", b.gutName), muscle = g.GetTissue("muscle", b.muscleName), skin = g.GetTissue("skin", b.skinName),
+                bone = g.GetTissue("bone", "Bone", TissueDefaults.Bone()), cartilage = g.GetTissue("cartilage", "Cartilage", TissueDefaults.Cartilage()),
+                fat = g.GetTissue("fat", "Fat", TissueDefaults.Fat()), chitin = g.GetTissue("chitin", "Chitin", TissueDefaults.Chitin()),
+                brain = BrainGenes.Get(g),
+            };
         }
 
-        /// <summary>The genome of a form, against the base it descends from.</summary>
-        public static CreatureGenome Of(CreatureForm f, int baseSeed) =>
-            new CreatureGenome(baseSeed, CompactGenes.Diff(Base(baseSeed).genes, Flatten(f)));
-
         /// <summary>The genome of a full gene set (e.g. a child's mixed genes), against a base.</summary>
-        public static CreatureGenome FromGenes(Genes g, int baseSeed) => new CreatureGenome(baseSeed, CompactGenes.Diff(Base(baseSeed).genes, g));
+        public static LegacyGenome FromGenes(Genes g, int baseSeed) => new LegacyGenome(baseSeed, CompactGenes.Diff(Base(baseSeed).genes, g));
 
         /// <summary>Shareable text: "base:key=value;..." (exact).</summary>
         public override string ToString() => CompactGenes.Encode(baseSeed, deltas);
 
-        public static bool TryParse(string text, out CreatureGenome g)
+        public static bool TryParse(string text, out LegacyGenome g)
         {
             g = default;
             if (!CompactGenes.TryDecode(text, out int b, out var d)) return false;
-            g = new CreatureGenome(b, d);
+            g = new LegacyGenome(b, d);
             return true;
         }
 
@@ -67,7 +64,7 @@ namespace Evolution.Creatures
         static readonly Dictionary<int, BaseInfo> Bases = new Dictionary<int, BaseInfo>();
 
         /// <summary>The founders' brain seed: every base starts from the same instincts unless it says otherwise.</summary>
-        public const int FounderBrainSeed = 1234;
+        public const int FounderBrainSeed = BrainGenes.FounderSeed;
 
         public static BaseInfo Base(int id)
         {
@@ -91,10 +88,7 @@ namespace Evolution.Creatures
             return b;
         }
 
-        /// <summary>Registers a starting creature and returns its base seed (0 if it is identical to the built-in default).</summary>
-        public static int RegisterBase(CreatureForm f) => RegisterBase(Flatten(f), f.gut.name, f.muscle.name, f.skin.name);
-
-        public static Genes Flatten(CreatureForm f) => Flatten(f.plan, f.gut, f.muscle, f.skin, f.brain, f.bone, f.cartilage, f.fat, f.chitin);
+        public static Genes Flatten(LegacyCreature f) => Flatten(f.plan, f.gut, f.muscle, f.skin, f.brain, f.bone, f.cartilage, f.fat, f.chitin);
 
         public static int RegisterBase(Genes genes, string gutName, string muscleName, string skinName)
         {
@@ -170,19 +164,7 @@ namespace Evolution.Creatures
             g.PutTissue("cartilage", cartilage);
             g.PutTissue("fat", fat);
             g.PutTissue("chitin", chitin);
-            if (brain != null)
-            {
-                g.Put("brain.v", CreatureBrain.Version);
-                g.Put("brain.hidden", brain.Hidden);
-                for (int k = 0; k < brain.direct.Length; k++) g.Put($"brain.d.{k}", brain.direct[k]);
-                for (int h = 0; h < brain.Hidden; h++)
-                {
-                    var wi = brain.hiddenIn[h];
-                    for (int i = 0; i < wi.Length; i++) g.Put($"brain.h.{h}.in.{i}", wi[i]);
-                    var wo = brain.hiddenOut[h];
-                    for (int o = 0; o < wo.Length; o++) g.Put($"brain.h.{h}.out.{o}", wo[o]);
-                }
-            }
+            BrainGenes.Put(g, brain);
             return g;
         }
 
@@ -238,28 +220,21 @@ namespace Evolution.Creatures
             return p;
         }
 
-        public static CreatureBrain GetBrain(Genes g)
-        {
-            // No brain genes, or genes of the old mode brain (before Phase 16): the founders' instincts.
-            int v = g.I("brain.v", 1);
-            if (!g.Has("brain.hidden") || v < 2 || v > CreatureBrain.Version) return CreatureBrain.Founder(new Random(FounderBrainSeed));
-            // Version 2 (before 2026-12-07) had one input fewer: its rows are read with the old width, and the new input starts at 0.
-            int stride = v == 2 ? CreatureBrain.InputsV2 : CreatureBrain.Inputs;
-            var b = new CreatureBrain { direct = new float[CreatureBrain.Outputs * CreatureBrain.Inputs] };
-            for (int o = 0; o < CreatureBrain.Outputs; o++)
-                for (int i = 0; i < stride; i++) b.direct[o * CreatureBrain.Inputs + i] = g.F($"brain.d.{o * stride + i}", 0f);
-            if (v < 4) b.direct[(int)CreatureActivity.Dormant * CreatureBrain.Inputs + CreatureBrain.Bias] = -4f;   // before step 213b: dormancy starts as a rare option
-            int hidden = g.I("brain.hidden", 0);
-            for (int h = 0; h < hidden; h++)
-            {
-                var wi = new float[CreatureBrain.Inputs];
-                for (int i = 0; i < stride; i++) wi[i] = g.F($"brain.h.{h}.in.{i}", 0f);
-                var wo = new float[CreatureBrain.Outputs];
-                for (int o = 0; o < wo.Length; o++) wo[o] = g.F($"brain.h.{h}.out.{o}", 0f);
-                b.hiddenIn.Add(wi);
-                b.hiddenOut.Add(wo);
-            }
-            return b;
-        }
+        public static CreatureBrain GetBrain(Genes g) => BrainGenes.Get(g);
+    }
+
+    /// <summary>
+    /// Phase 33 (step 219): an old-style creature (worm plan, layer tissues, brain), only ever read from an old save or seed
+    /// string and turned once into a body graph (<see cref="Body.BodyConvert.FromCreature(LegacyCreature)"/>). Nothing in the
+    /// simulation runs on it.
+    /// </summary>
+    public class LegacyCreature
+    {
+        public CreaturePlan plan;
+        public Organism.Tissue gut, muscle, skin, bone, cartilage, fat, chitin;
+        public CreatureBrain brain;
+        public LegacyBody Build() => LegacyBody.Build(plan, gut, muscle, skin, bone, cartilage, fat, chitin);
+        /// <summary>The old built-in default creature (genome base 0).</summary>
+        public static LegacyCreature Default() => new LegacyGenome(0, null).ToLegacy();
     }
 }

@@ -62,12 +62,12 @@ namespace Evolution.EditorTools
             Check(w.Available(land, Nutrient.Phosphorus) > before, $"a rotting body returns nutrients to the ground (P {before:0.00000} -> {w.Available(land, Nutrient.Phosphorus):0.00000} kg/m2)");
 
             // 39. Creatures: big, insulated bodies run warmer than small, thin-skinned ones.
-            var normal = CreatureForm.CreateDefault();
-            var big = normal.CloneDNA(); big.plan.radius *= 1.6f; big.skin.thermalConductivity = 0.08f; big.Rebuild();
-            var small = normal.CloneDNA(); small.plan.radius *= 0.6f; small.skin.thermalConductivity = 1.2f; small.Rebuild();
+            var normal = OldBodies.Build(OldBodies.Classic());
+            var bigC = OldBodies.Classic(); bigC.plan.radius *= 1.6f; bigC.skin.thermalConductivity = 0.08f; bigC.skin.RecalculateDerived(); var big = OldBodies.Build(bigC);
+            var smallC = OldBodies.Classic(); smallC.plan.radius *= 0.6f; smallC.skin.thermalConductivity = 1.2f; smallC.skin.RecalculateDerived(); var small = OldBodies.Build(smallC);
             Check(big.Warmth(s) > normal.Warmth(s) && normal.Warmth(s) > small.Warmth(s),
                   $"body heat: big insulated {big.Warmth(s):0.0} C > default {normal.Warmth(s):0.0} C > small thin-skinned {small.Warmth(s):0.0} C above the air");
-            Check(big.skin.energyUpkeepPerKg > normal.skin.energyUpkeepPerKg, "insulating skin costs upkeep");
+            Check(big.body.outer.energyUpkeepPerKg > normal.body.outer.energyUpkeepPerKg, "insulating skin costs upkeep");
 
             // ---- Phase 21 (steps 197-201): temperature, rain and sunlight are the only weather values ----
             {

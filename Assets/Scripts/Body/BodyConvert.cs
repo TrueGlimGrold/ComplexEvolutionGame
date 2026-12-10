@@ -16,7 +16,7 @@ namespace Evolution.Body
         public const string Trunk = "trunk", Branch = "branch", Twig = "twig", Root = "root", Leaves = "leaves",
                             Segment = "body", Limb = "limb", Point = "point";
 
-        public static BodyGraph DefaultCreature() => FromCreature(CreatureForm.CreateDefault());
+        public static BodyGraph DefaultCreature() => FromCreature(LegacyCreature.Default());
 
         static float ClosestT(Section s, Vector3 p)
         {
@@ -30,13 +30,13 @@ namespace Evolution.Body
         /// <summary>Body tube sections per metre of body (at least two per segment).</summary>
         public const int SlicesPerBody = 24;
 
-        public static BodyGraph FromCreature(CreatureForm f) =>
-            FromCreature(f.plan, f.gut, f.muscle, f.skin, f.bone, f.cartilage, f.fat, f.chitin, f.body);
+        public static BodyGraph FromCreature(LegacyCreature f) =>
+            FromCreature(f.plan, f.gut, f.muscle, f.skin, f.bone, f.cartilage, f.fat, f.chitin);
 
         public static BodyGraph FromCreature(CreaturePlan p, Tissue gut, Tissue muscle, Tissue skin, Tissue bone, Tissue cartilage, Tissue fat, Tissue chitin,
-                                             CreatureBody built = null)
+                                             LegacyBody built = null)
         {
-            built ??= CreatureBody.Build(p, gut, muscle, skin, bone, cartilage, fat, chitin);
+            built ??= LegacyBody.Build(p, gut, muscle, skin, bone, cartilage, fat, chitin);
             var g = new BodyGraph();
             var kinds = p.Layers();
             var tissue = new int[CreaturePlan.KindCount];
@@ -140,7 +140,7 @@ namespace Evolution.Body
 
         static readonly LayerKind[] LimbKinds = { LayerKind.Bone, LayerKind.Cartilage, LayerKind.Muscle, LayerKind.Fat, LayerKind.Chitin, LayerKind.Skin };
 
-        /// <summary>Limb layer fractions, as <see cref="CreatureBody"/> builds them.</summary>
+        /// <summary>Limb layer fractions, as <see cref="LegacyBody"/> builds them.</summary>
         static void LimbFractions(CreaturePlan p, List<float> jz, int[] tissue, float za, float[] outer, float[] f)
         {
             p.Bounds(za, jz, outer);
@@ -175,117 +175,5 @@ namespace Evolution.Body
             _refIntake = Mathf.Max(1e-6f, m.intakeArea); _refSight = Mathf.Max(1e-6f, m.sightArea);
         }
 
-        public static CreatureForm ToCreature(BodyGraph g, CreatureBrain brain = null)
-        {
-            var baseForm = CreatureForm.CreateDefault();
-            var p = baseForm.plan.Clone();
-            // The spine: follow the first child that continues the body (same label as the root, else the thickest).
-            var spine = new List<int> { 0 };
-            var onSpine = new HashSet<int> { 0 };
-            while (true)
-            {
-                int cur = spine[spine.Count - 1], next = -1; float best = 0f;
-                foreach (int c in g.Children(cur))
-                {
-                    var s = g.sections[c];
-                    if (s.shape != SectionShape.Tube) continue;
-                    float score = s.MaxRadius * (s.label == g.sections[0].label ? 10f : 1f) * (s.attach > 0.9f ? 1f : 0.1f);
-                    if (score > best) { best = score; next = c; }
-                }
-                if (next < 0) break;
-                spine.Add(next); onSpine.Add(next);
-            }
-            float L = 0f, rMax = 0f;
-            var jointsAt = new List<(float z, SectionJoint j, float r)>();
-            foreach (int i in spine)
-            {
-                var s = g.sections[i];
-                if (s.joint.IsJoint && L > 0f) jointsAt.Add((L, s.joint, s.r0));
-                L += s.Length;
-                rMax = Mathf.Max(rMax, s.MaxRadius);
-            }
-            p.length = Mathf.Max(0.2f, L);
-            p.radius = Mathf.Max(0.03f, rMax / 1.04f);
-            p.joints = new List<JointDef>();
-            foreach (var (z, j, r) in jointsAt)
-                p.joints.Add(new JointDef { position = Mathf.Clamp(z / p.length, 0.1f, 0.9f), maxBend = Mathf.Clamp(j.maxBend, 5f, 170f), bendLength = Mathf.Clamp(j.bendLength * r / p.radius, 0.5f, 4f) });
-            p.segments = new List<SegmentShape>();
-            p.EnsureSegments();
-
-            // Tissues by role, and layer fractions from the middle of the spine.
-            var mid = g.sections[spine[spine.Count / 2]];
-            Tissue gut = null, muscle = null, skin = g.Outer(mid), bone = null, cartilage = null, fat = null, chitin = null;
-            float inner = 0f;
-            foreach (var l in mid.layers)
-            {
-                var t = g.tissues[l.tissue];
-                float th = l.outer - inner;
-                if (t.type == TissueType.Gut && gut == null) { gut = t; p.gutFraction = Mathf.Clamp(l.outer, 0.1f, 0.8f); }
-                else if (t.Pull > 0f && muscle == null) { muscle = t; p.muscleFraction = Mathf.Clamp(l.outer, 0.2f, 0.97f); }
-                else if (t.type == TissueType.Bone && bone == null) { bone = t; p.boneThickness = Mathf.Clamp(th, 0f, 0.3f); }
-                else if (t.type == TissueType.Cartilage && cartilage == null) { cartilage = t; p.cartilageThickness = Mathf.Clamp(th, 0f, 0.3f); }
-                else if (t.type == TissueType.Fat && fat == null) { fat = t; p.fatThickness = Mathf.Clamp(th, 0f, 0.3f); }
-                else if (t.type == TissueType.Chitin && chitin == null) { chitin = t; p.chitinThickness = Mathf.Clamp(th, 0f, 0.3f); }
-                inner = l.outer;
-            }
-            if (bone == null) p.boneThickness = 0f;
-            if (cartilage == null) p.cartilageThickness = 0f;
-            if (fat == null) p.fatThickness = 0f;
-            if (chitin == null) p.chitinThickness = 0f;
-            gut ??= baseForm.gut; muscle ??= baseForm.muscle; skin ??= baseForm.skin;
-
-            // Phase 20 (steps 192-193): the mouth and eyes come from tissues: the surface that takes things in, and the surface that sees.
-            // Each is scaled against its own section fully covered (at an old mouth's intake, or full sight), so a body converted from an
-            // old one keeps the opening and eyes it had as organs.
-            var st = BodyMeasure.Measure(g);
-            float Full(int si) { if (si < 0) return 1e-6f; var s = g.sections[si]; BodyMeasure.Shell(s, s.Length, 0f, 1f, out _, out float a); return Mathf.Max(1e-6f, a); }
-            p.mouthOpening = st.canEat ? Mathf.Clamp(MouthRef * Mathf.Sqrt(st.intakeArea / (Full(st.intakeSection) * BodyGenome.OldMouthIntake)), 0.2f, 1f) : p.mouthOpening;
-            p.mouthSharpness = Mouth.DefaultSharpness;   // mouth types are gone (step 193)
-            p.eyeSize = st.sightArea > 0f ? Mathf.Clamp(EyeRef * Mathf.Sqrt(st.sightArea / Full(st.sightSection)), 0f, 0.4f) : 0f;
-            p.toxin = 0f;
-
-            // Limbs: chains of tubes branching off the spine.
-            p.limbs = new List<LimbDef>();
-            var seen = new HashSet<int>();
-            for (int i = 0; i < g.sections.Count && p.limbs.Count < CreaturePlan.MaxLimbs; i++)
-            {
-                var s = g.sections[i];
-                if (onSpine.Contains(i) || s.shape != SectionShape.Tube || !onSpine.Contains(s.parent) || BodyMeasure.BuriedShare(s) > 0.5f) continue;
-                // A mirrored partner (same z, opposite x) makes this a pair.
-                bool paired = false;
-                for (int k = 0; k < g.sections.Count; k++)
-                {
-                    var o = g.sections[k];
-                    if (k == i || seen.Contains(k) || o.parent != s.parent || o.shape != SectionShape.Tube) continue;
-                    if (Mathf.Abs(o.a.z - s.a.z) < 1e-3f && Mathf.Abs(o.a.x + s.a.x) < 1e-3f && Mathf.Abs(o.a.y - s.a.y) < 1e-3f) { paired = true; seen.Add(k); break; }
-                }
-                if (seen.Contains(i)) continue;
-                seen.Add(i);
-                int parts = 1; float len = s.Length; int cur = i; float tipR = s.r1;
-                while (parts < 3)
-                {
-                    int nx = -1;
-                    foreach (int c in g.Children(cur)) if (g.sections[c].shape == SectionShape.Tube) { nx = c; break; }
-                    if (nx < 0) break;
-                    parts++; len += g.sections[nx].Length; tipR = g.sections[nx].r1; cur = nx;
-                }
-                var dir = s.Direction;
-                float zAlong = Mathf.Clamp(s.a.z / p.length, 0.05f, 0.95f);
-                float ra = Mathf.Max(1e-4f, p.radius * p.Profile(zAlong));
-                p.limbs.Add(new LimbDef
-                {
-                    position = zAlong,
-                    angle = Mathf.Clamp(Mathf.Atan2(dir.y, Mathf.Max(1e-4f, Mathf.Abs(dir.x))) * Mathf.Rad2Deg, -90f, 90f),
-                    sweep = Mathf.Clamp(Mathf.Asin(Mathf.Clamp(dir.z, -1f, 1f)) * Mathf.Rad2Deg, -70f, 70f),
-                    paired = paired, parts = parts,
-                    length = Mathf.Clamp(len / p.length, 0.05f, 1f),
-                    thickness = Mathf.Clamp(s.r0 / ra, 0.1f, 0.8f),
-                    taper = Mathf.Clamp(tipR / Mathf.Max(1e-4f, s.r0), 0.2f, 1f),
-                    maxBend = s.joint.IsJoint ? Mathf.Clamp(s.joint.maxBend, 10f, 150f) : 60f,
-                });
-            }
-            // (Cones are not turned into spikes or horns: Phase 20 step 194. An exact body's points strike through its ability card.)
-            return CreatureForm.Create(p, gut, muscle, skin, brain ?? baseForm.brain, false, bone, cartilage, fat, chitin);
-        }
     }
 }

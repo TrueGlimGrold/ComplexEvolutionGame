@@ -102,7 +102,7 @@ namespace Evolution.Sim
             foreach (var c in sim.creatures.creatures)
             {
                 var b = c.form.body;
-                Vector3 world = new Vector3(c.pos.x, b.standHeight + b.plan.radius * 2f + 0.4f, c.pos.y);
+                Vector3 world = new Vector3(c.pos.x, Mathf.Max(c.form.height, c.form.Radius * 2f) * Creatures.CreaturePopulation.LengthScale(c) + 0.4f, c.pos.y);
                 Vector3 sp = cam.WorldToScreenPoint(world);
                 if (sp.z <= 0f || sp.z > 60f) continue;
                 var (tag, col) = StateTag(c);
@@ -158,7 +158,7 @@ namespace Evolution.Sim
             var sp = cp.SpeciesOf(f);
             string s = $"<b>{cp.Stage(c)}</b>, {c.growth * 100f:0}% of adult size ({f.body.mass * c.growth:0} of {f.body.mass:0} kg). " +
                        $"Species {sp?.name ?? "?"}. " +
-                       $"Its offspring are born one at a time at {f.plan.birthSize * 100f:0}% size (asexual: copies, sometimes mutated).";
+                       $"Its offspring are born one at a time at {Creatures.CreatureBody.BirthSize * 100f:0}% size (asexual: copies, sometimes mutated).";
             return s;
         }
 
@@ -214,7 +214,6 @@ namespace Evolution.Sim
             Styles();
             GUI.matrix = Matrix4x4.Scale(new Vector3(uiScale, uiScale, 1f));
 
-            if (_run.Trials != null) { _center = Rect.zero; TrialsPanel(_run.Trials); return; }
             if (showStateTags && sim.creatures != null && !_run.fastForward) StateTags(sim);
             _center = Rect.zero;
             CenterPanel(sim);
@@ -415,11 +414,10 @@ namespace Evolution.Sim
         }
 
 
-        /// <summary>What a form is like to eat: poisonous, or spiked.</summary>
+        /// <summary>What a form is like to eat: spiked or not.</summary>
         public static string DietSourcesText(Creatures.CreatureForm f, Creatures.CreaturePopulation cp)
         {
             var sb = new StringBuilder($"Form {f.name}");
-            if (f.plan.toxin > 0f) sb.Append($". Poisonous to eat ({f.plan.toxin * 100f:0}%)");
             float spikes = Creatures.Combat.PointRetaliation(f);
             if (spikes > 0f) sb.Append($". Its points hit back for {spikes:0} J against whoever attacks or eats it");
             return sb.ToString();
@@ -446,7 +444,7 @@ namespace Evolution.Sim
             var f = c.form;
             var sb = new StringBuilder();
             var best = f.attacks?.Best;
-            if (best != null) sb.Append($"Fights with its {best.Describe()}" + (f.attackPending ? " (its attack trial is still queued)" : "") + ". ");
+            if (best != null) sb.Append($"Fights with its {best.Describe()}" + ". ");
             if (f.damage != null)
             {
                 var k = f.damage.killDamage;
@@ -462,23 +460,14 @@ namespace Evolution.Sim
             return sb.ToString();
         }
 
-        /// <summary>Organs, mouth and limbs of a creature body, in one line.</summary>
-        public static string PartsText(Creatures.CreatureBody b)
+        /// <summary>Its sections, joints, intake and eyes, in one line.</summary>
+        public static string PartsText(Creatures.CreatureForm f)
         {
-            var sb = new StringBuilder();
-            sb.Append($"Takes in: opening {b.plan.mouthOpening:0.00}, hardness {b.mouthHardness:0.0}. Organs: ");
-            sb.Append(string.Join(", ", b.organs.Select(o => $"{o.kind.ToString().ToLower()} {o.mass * 1000f:0} g (×{o.effect:0.00}, {o.upkeep:0.000}/day)")));
-            if (b.limbParts.Length > 0)
-            {
-                var limbs = b.limbParts.GroupBy(p => p.limb).Select(g =>
-                {
-                    var d = b.plan.limbs[g.Key];
-                    float len = g.Where(p => p.side == g.First().side).Sum(p => p.length);
-                    return $"{(d.paired ? "pair" : "one")} at {d.position:0.00}: {d.parts} part{(d.parts == 1 ? "" : "s")}, {len * 100f:0} cm, " +
-                           $"{g.Sum(p => p.mass):0.0} kg, hip {g.First().torque:0} N·m ±{g.First().bend * Mathf.Rad2Deg:0}°";
-                });
-                sb.Append($". Limbs (stands {b.standHeight * 100f:0} cm tall): ").Append(string.Join("; ", limbs));
-            }
+            var b = f.body; var st = f.stats;
+            var sb = new StringBuilder($"{f.graph.sections.Count} section{(f.graph.sections.Count == 1 ? "" : "s")}, {f.Joints} joint{(f.Joints == 1 ? "" : "s")}");
+            sb.Append(st != null && st.canEat ? $". Takes in food through tissue of hardness {b.intakeHardness:0.0} ({b.biteRate:0.#} kg/day), digests {b.digestEfficiency * 100f:0}%" : ". Can't eat");
+            sb.Append(b.sees ? $". Eyes: sees ×{b.sight:0.00} over {b.fieldOfView:0}°" : ". No eyes");
+            if (b.outer != null) sb.Append($". Outside: {b.outer.name}");
             return sb.ToString();
         }
 
@@ -583,66 +572,12 @@ namespace Evolution.Sim
         void CreatureInspector(Creatures.Creature c, EvolutionSim sim)
         {
             var f = c.form;
-            var b = f.body;
-            var g = f.gait;
             Color fc = Creatures.CreatureViews.FormColor(f);
             GUILayout.BeginHorizontal();
             GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(fc)}>■</color> <b>Creature #{c.id}</b>  form {f.name}  ({StateTag(c).Item1})", _title);
             if (GUILayout.Button("×", _button, GUILayout.Width(24))) _run.SelectedCreature = null;
             GUILayout.EndHorizontal();
-            if (InspectorTabs(c, sim)) return;
-            GUILayout.BeginHorizontal();
-            GUILayout.EndHorizontal();
-            string doing = DoingText(c);
-            GUILayout.Label($"Age {c.age / EvolutionSim.DaysPerYear:0.0} of {c.form.Lifespan / EvolutionSim.DaysPerYear:0.0} y, {doing}. " +
-                            $"Crawled {c.distance:0} m, ate {c.eatenKg:0} kg, {c.children} children.", _label);
-            GUILayout.Label(LifeText(c, sim.creatures), _small);
-            Bar("Health", c.health, new Color(0.4f, 0.85f, 0.4f));
-            {
-                var cp = sim.creatures;
-                float need = b.cost * (0.5f + cp.LitterCost(f, cp.LitterSize(f)));
-                Bar($"Energy {c.energy:0} / {need:0} to breed", c.energy / need, new Color(1f, 0.8f, 0.3f));
-            }
-            {
-                int cell = sim.world.CellOf(c.pos);
-                float air = cell >= 0 ? sim.world.Temperature(cell, sim.Day) : 0f;
-                GUILayout.Label($"Body {c.bodyTemperature:0.#} C (air {air:0.#} C + {f.Warmth(sim.settings):0.#} from its own heat; skin conducts {f.skin.thermalConductivity:0.##} W/m·K). " +
-                                $"Comfortable {sim.settings.creatureColdLimit:0}–{sim.settings.creatureHeatLimit:0} C: colder, it shivers (extra energy) then freezes; hotter, it overheats.", _small);
-            }
-            GUILayout.Label($"Diet of form {f.name}: {DietText(f.dietKg)}", _small);
-            GUILayout.Label("Layers (inside out): " + string.Join(", ", System.Array.ConvertAll(b.layers, l => $"{l.kind.ToString().ToLower()} {l.stats.mass:0.#} kg")) +
-                            (b.leverBonus > 1f ? $". Bone/cartilage lever ×{b.leverBonus:0.00}" : "") + (b.fatReserve > 0f ? $". Fat reserve ×{1f + b.fatReserve:0.00} against starving" : ""), _small);
-            GUILayout.Label(PartsText(b), _small);
-            GUILayout.Label(CombatText(c), _small);
-            GUILayout.Label(BehaviourText(c, sim.creatures), _small);
-            GUILayout.Label(DietSourcesText(c.form, sim.creatures), _small);
-            NutrientBars(c, sim);
-            BrainPanel(c, sim);
-            GUILayout.Label($"Genome: base seed {f.genome.baseSeed} + {f.genome.DeltaCount} changed genes", _small);
-
-            GUILayout.Space(4);
-            GUILayout.Label($"<b>Body</b>: {b.boneZ.Length} segments, {f.Joints} joint{(f.Joints == 1 ? "" : "s")}, {b.layers.Length} layers" +
-                            (b.limbParts.Length > 0 ? $", {b.limbParts.Length} limb parts" : ""), _label);
-            GUILayout.Label($"{b.plan.length:0.0} m long, {b.mass:0} kg: <color=#d06060>gut {b.gutStats.mass:0}</color>, " +
-                            $"<color=#e09090>muscle {b.muscleStats.mass:0}</color>, <color=#9a9cf0>skin {b.skinStats.mass:0}</color>. Body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day", _small);
-            if (f.Joints > 0)
-                GUILayout.Label($"Joint bends up to <b>{b.jointBend[0] * Mathf.Rad2Deg:0}°</b> (limited by the {b.bendLimitedBy[0]}); its muscle can apply {b.jointTorque[0]:0} N·m. Skin grip {F(b.skin.grip)}.", _small);
-            GUILayout.Label($"Mouth reaches {b.reach:0.0} m high (rearing up on the joint). Eats {b.biteRate:0} kg/day × gut hardness {F(b.gut.hardness)} ÷ (tissue hardness + 1), digests {b.digestEfficiency * 100:0}%", _small);
-            GUILayout.Label(f.parent == null ? "Founder form." : $"Mutated from {f.parent.name} in year {f.bornYear:0}: {f.mutation}. {f.alive} alive, {f.totalBorn} ever.", _small);
-
-            GUILayout.Space(4);
-            GUILayout.Label("<b>Walk</b> (learned in 10-second gait races, replayed as an animation)", _label);
-            if (f.gaitPending)
-                GUILayout.Label($"<color=#ffd070>Its own gait race is still queued; until then it walks like its parent {f.parent?.name}.</color>", _small);
-            if (g != null)
-            {
-                GUILayout.Label($"Best of 10 variants: <b>{g.raceDistance:0.00} m in 10 s</b>. Each {g.genome.period:0.00} s cycle moves it {g.cycleDistance * 100:0} cm. " +
-                                $"Crawling {sim.settings.crawlSecondsPerDay:0} s a day → <b>{f.SpeedPerDay(sim.settings.crawlSecondsPerDay):0.0} m/day</b>, costing {f.MoveCostPerMetre(sim.settings):0.0} energy/m (its walk needs {g.workPerMetre / 1000f:0.0} kJ of muscle work per metre).", _small);
-                GUILayout.Label($"Races run for this body: {g.races}, better walks found: {g.improvements}. Pattern: {g.genome.Describe()}", _small);
-                for (int i = Mathf.Max(0, f.gaitHistory.Count - 4); i < f.gaitHistory.Count; i++) GUILayout.Label("• " + f.gaitHistory[i], _small);
-            }
-            GUILayout.Space(4);
-            GUILayout.Label("Tip: use the Watch speed and Follow to see the walk it learned.", _small);
+            InspectorTabs(c, sim);
         }
 
         /// <summary>What it is doing, in words: the activity and what it is aimed at.</summary>
@@ -722,59 +657,6 @@ namespace Evolution.Sim
 
         Vector2 _trialsScroll;
         string _leftMenu = "Panels";
-
-        void TrialsPanel(Creatures.GaitTrialsView t)
-        {
-            var race = t.race;
-            float w = Mathf.Min(460, W - 20);
-            _left = new Rect(8, 8, w, H - 16);
-            _right = _bottom = Rect.zero;
-            GUILayout.BeginArea(_left);
-            GUILayout.BeginVertical(_box);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Gait trials", _title);
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Skip to result", _button)) _run.SkipTrials();
-            GUILayout.EndHorizontal();
-            _trialsScroll = GUILayout.BeginScrollView(_trialsScroll);
-            GUILayout.Label("Before the simulation starts, every organism gets 10 variant ways of moving and 10 seconds of real physics to get as far as it can " +
-                            "with the joints and muscles it has. The winner's walk is saved as an animation; the simulation only replays it.", _small);
-            GUILayout.Space(4);
-            var b = t.form.body;
-            GUILayout.Label($"<b>Creature</b>: {t.form.Joints} joint, {b.mass:0} kg, muscle torque {b.jointTorque[0]:0} N·m, joint bends ±{b.jointBend[0] * Mathf.Rad2Deg:0}°", _label);
-            Bar($"{race.Time:0.0} / {race.seconds:0} s", race.Time / race.seconds, new Color(0.7f, 0.75f, 1f));
-            var order = t.Standings();
-            float max = 0.5f;
-            for (int i = 0; i < race.Variants; i++) max = Mathf.Max(max, race.Distance(i));
-            for (int rank = 0; rank < order.Length; rank++)
-            {
-                int v = order[rank];
-                float d = race.Distance(v);
-                GUILayout.BeginHorizontal();
-                var old = GUI.color;
-                GUILayout.Label($"<color=#{ColorUtility.ToHtmlStringRGB(Creatures.GaitTrialsView.LaneColor(v))}>■</color> {(rank == 0 ? "<b>" : "")}Variant {v + 1}{(rank == 0 ? " (leading)</b>" : "")}", _small, GUILayout.Width(150));
-                GUILayout.Label(race.Broken(v) ? "out" : $"{d:+0.00;-0.00} m", _small, GUILayout.Width(60));
-                Rect r = GUILayoutUtility.GetRect(100, 8, GUILayout.ExpandWidth(true));
-                r.y += 5;
-                GUI.color = new Color(1, 1, 1, 0.12f);
-                GUI.DrawTexture(r, _white);
-                GUI.color = Creatures.GaitTrialsView.LaneColor(v);
-                GUI.DrawTexture(new Rect(r.x, r.y, r.width * Mathf.Clamp01(d / max), r.height), _white);
-                GUI.color = old;
-                GUILayout.EndHorizontal();
-            }
-            GUILayout.Space(4);
-            GUILayout.Label("Each time a creature's body mutates it races again (its inherited walk against 9 new ones), and now and then a form re-races just to look for a better walk.", _small);
-            ScaleButtons();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"Speed ×{_run.gaitTrialSpeed:0.##}", _small, GUILayout.Width(70));
-            if (GUILayout.Button("−", _button, GUILayout.Width(24))) _run.gaitTrialSpeed = Mathf.Max(0.25f, _run.gaitTrialSpeed * 0.5f);
-            if (GUILayout.Button("+", _button, GUILayout.Width(24))) _run.gaitTrialSpeed = Mathf.Min(4f, _run.gaitTrialSpeed * 2f);
-            GUILayout.EndHorizontal();
-            GUILayout.EndScrollView();
-            GUILayout.EndVertical();
-            GUILayout.EndArea();
-        }
 
         void Bar(string label, float value, Color c)
         {

@@ -18,13 +18,6 @@ namespace Evolution.Sim
         [Tooltip("Middle layer: pulls the joint.")] public TissueMaterial muscle;
         [Tooltip("Outer layer: grip and protection.")] public TissueMaterial skin;
 
-        [Header("Gait trials (before the simulation)")]
-        [Tooltip("In play mode, show the founder creature's 10-variant gait race before the simulation starts.")]
-        public bool showGaitTrials = true;
-        [Tooltip("Where the race track is drawn (beside the forest).")]
-        public Vector3 gaitTrackOrigin = new Vector3(-70f, 0f, -14f);
-        [Range(0.25f, 4f)] public float gaitTrialSpeed = 1f;
-
         [Header("Run")]
         [Tooltip("0 = a different random world every run.")]
         public int seed = 0;
@@ -58,10 +51,6 @@ namespace Evolution.Sim
         public bool follow;
         public float ActualYearsPerSecond { get; private set; }
         public int UsedSeed { get; private set; }
-        /// <summary>The gait race being shown before the simulation starts (null once it is over).</summary>
-        public GaitTrialsView Trials { get; private set; }
-        /// <summary>Result of the gait trials shown on screen.</summary>
-        public RaceResult TrialResult { get; private set; }
 
         CreatureViews _creatureViews;
         /// <summary>Phase 22: the biome tiles when the painted world runs as tiles (<see cref="SimSettings.biomeTiles"/>); null otherwise.
@@ -75,8 +64,6 @@ namespace Evolution.Sim
         FoodViews _foodViews;
         LineRenderer _canopyRing, _rootRing;
         float _dayDebt;
-        CreatureForm _pendingFounder;
-        Vector3 _camTarget; float _camDistance, _camYaw, _camPitch;
         Vector3 _mouseDown;
 
         /// <summary>Largest slice of days advanced at once (creatures move in slices this size).</summary>
@@ -101,7 +88,7 @@ namespace Evolution.Sim
             EnsureComponents();
             if (Application.isPlaying) { prefs = GameSettings.Load(); prefs.Apply(this); }
             _smokeYears = SmokeYears();
-            if (_smokeYears > 0) { showGaitTrials = true; autosaveYears = 0f; NewRun(); fastForward = true; _smokeClock = System.Diagnostics.Stopwatch.StartNew(); return; }
+            if (_smokeYears > 0) { autosaveYears = 0f; NewRun(); fastForward = true; _smokeClock = System.Diagnostics.Stopwatch.StartNew(); return; }
             if (Application.isPlaying && ResumeBranchEdit()) return;   // back from editing a creature in the Body Editor
             if (Application.isPlaying && SimulateFromCommandLine()) return;   // "-simulate <save> <years>"
             if (Application.isPlaying && BranchTestStart()) return;   // "-branchtest"
@@ -125,7 +112,6 @@ namespace Evolution.Sim
         void SmokeTest()
         {
             if (_smokeYears <= 0 || Sim == null) return;
-            if (Trials != null) { if (_smokeClock.Elapsed.TotalSeconds > 300) SmokeEnd(false, "the gait race never finished"); return; }
             fastForward = true; paused = false;
             if (!Sim.Alive) { SmokeEnd(false, "every body died out"); return; }
             if (Sim.Years < _smokeYears) return;
@@ -196,7 +182,6 @@ namespace Evolution.Sim
             _creatureViews = null;
             _foodViews?.Clear();
             _foodViews = null;
-            EndTrials(false);
             ClearLook();
             RestoreAmbient();
             if (_moon != null) _moon.enabled = false;
@@ -272,7 +257,6 @@ namespace Evolution.Sim
             _foodViews?.Clear();
             _foodViews = null;
             _creatureViews = null;
-            EndTrials(false);
             ClearLook();
 
             RegisterLooks();
@@ -292,9 +276,9 @@ namespace Evolution.Sim
             Sim = new EvolutionSim(simSettings, UsedSeed);
             if (writeLogs && Application.isPlaying) Log = new EvolutionLog(Sim);
             // Step 187: the rooted founders are planted now; the moving founder (built-in, or the player's) arrives later.
-            var founder = customFounder != null ? customFounder.CloneDNA() : CreatureForm.FromGraph(Body.Founders.Mover());
+            var founder = customFounder != null ? customFounder.Copy() : CreatureForm.FromGraph(Body.Founders.Mover());
             if (customFounder != null) { founder.name = null; founder.mutation = customFounder.mutation; }
-            StartCreatures(founder, null);
+            StartCreatures(founder);
             Sim.creatures.moversArrive = creaturesEnabled && !tiled;
             if (tiled)
             {
@@ -346,7 +330,6 @@ namespace Evolution.Sim
             _foodViews?.Clear();
             _foodViews = null;
             _creatureViews = null;
-            EndTrials(false);
             ClearLook();
 
             RegisterLooks();
@@ -402,12 +385,7 @@ namespace Evolution.Sim
             Autosave();
             UpdateAhead();
             BranchTestUpdate();
-            if (Trials != null)
-            {
-                Trials.Advance(Time.deltaTime * gaitTrialSpeed);
-                if (Trials.race.Done) EndTrials(true);
-            }
-            if (Trials == null && !paused && fastForward && Running)
+            if (!paused && fastForward && Running)
             {
                 // Fast-forward (roadmap step 107): whole days, as many as fit in the budget; nothing of the world is drawn.
                 var sw = Stopwatch.StartNew();
@@ -422,7 +400,7 @@ namespace Evolution.Sim
                 return;
             }
             SetWorldVisible(true);
-            if (Trials == null && !paused && Running)
+            if (!paused && Running)
             {
                 _dayDebt += yearsPerSecond * EvolutionSim.DaysPerYear * Time.deltaTime;
                 var sw = Stopwatch.StartNew();
@@ -491,7 +469,7 @@ namespace Evolution.Sim
 
         void Autosave()
         {
-            if (autosaveYears <= 0f || !Application.isPlaying || Trials != null) return;
+            if (autosaveYears <= 0f || !Application.isPlaying) return;
             if (_lastAutosaveYear < 0f) { _lastAutosaveYear = Sim.Years; return; }
             if (Sim.Years - _lastAutosaveYear < autosaveYears) return;
             _lastAutosaveYear = Sim.Years;
@@ -504,40 +482,6 @@ namespace Evolution.Sim
         {
             int days = Mathf.RoundToInt(years * EvolutionSim.DaysPerYear);
             for (int i = 0; i < days && Running; i++) StepWorld(1f);
-        }
-
-        /// <summary>Shows the founder creature's gait race (10 variants, 10 seconds) on a track beside the forest.</summary>
-        void StartTrials(CreatureForm founder)
-        {
-            _pendingFounder = founder;
-            var rng = new System.Random(UsedSeed ^ 0x6a17);
-            Trials = new GaitTrialsView(founder, GaitLab.FreshVariants(founder.GaitJoints, rng), gaitTrackOrigin, transform);
-            var orbit = Camera.main != null ? Camera.main.GetComponent<OrbitCamera>() : null;
-            if (orbit != null)
-            {
-                _camTarget = orbit.target; _camDistance = orbit.distance; _camYaw = orbit.yaw; _camPitch = orbit.pitch;
-                orbit.target = Trials.Center; orbit.distance = 17f; orbit.pitch = 24f; orbit.yaw = 235f;
-                orbit.Apply();
-            }
-        }
-
-        /// <summary>Skip button: finish the race instantly.</summary>
-        public void SkipTrials() { if (Trials != null) EndTrials(true); }
-
-        void EndTrials(bool useResult)
-        {
-            if (Trials == null) return;
-            var trials = Trials;
-            Trials = null;
-            if (useResult)
-            {
-                TrialResult = trials.Finish();
-                StartCreatures(_pendingFounder, TrialResult);
-                var orbit = Camera.main != null ? Camera.main.GetComponent<OrbitCamera>() : null;
-                if (orbit != null) { orbit.target = _camTarget; orbit.distance = _camDistance; orbit.yaw = _camYaw; orbit.pitch = _camPitch; orbit.Apply(); }
-            }
-            trials.Dispose();
-            _pendingFounder = null;
         }
 
         /// <summary>Phase 22: places bodies the player made on a world run as tiles; the square clicked splits off as its own lineage
@@ -554,10 +498,10 @@ namespace Evolution.Sim
         }
 
         /// <summary>A world started without creatures gets a population now, founded by <paramref name="founder"/> (the designer's or an imported one).</summary>
-        public CreaturePopulation EnsureCreatures(CreatureForm founder, RaceResult race)
+        public CreaturePopulation EnsureCreatures(CreatureForm founder)
         {
             if (Sim == null) return null;
-            if (Sim.creatures == null) StartCreatures(founder, race);
+            if (Sim.creatures == null) StartCreatures(founder);
             return Sim.creatures;
         }
 
@@ -568,14 +512,10 @@ namespace Evolution.Sim
             return CreatureForm.FromGraph(Body.Founders.Mover());
         }
 
-        /// <summary>Creates the creature population. Without a race result the founder's gait race runs now, unseen.</summary>
-        void StartCreatures(CreatureForm founder, RaceResult race)
+        /// <summary>Creates the creature population.</summary>
+        void StartCreatures(CreatureForm founder)
         {
-            Sim.creatures = new CreaturePopulation(Sim, founder, UsedSeed, race);
-            var g = founder.gait;
-            if (g != null)
-                Sim.Log($"Gait trials: the creature's 10 walking variants went {string.Join(", ", System.Array.ConvertAll(g.variantDistances, d => d.ToString("0.00")))} m in 10 s. " +
-                        $"The winner's walk is saved as its animation: {g.cycleDistance * 100:0} cm per {g.genome.period:0.00} s cycle = {founder.SpeedPerDay(settings.crawlSecondsPerDay):0.0} m/day in the simulation.");
+            Sim.creatures = new CreaturePopulation(Sim, founder, UsedSeed);
             _creatureViews = new CreatureViews(transform);
             Log?.AttachCreatures(Sim.creatures);
         }

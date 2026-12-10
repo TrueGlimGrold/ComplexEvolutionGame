@@ -23,7 +23,7 @@ namespace Evolution.EditorTools
             var assets = TreeSceneSetup.EnsureAssets();
             var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
             var sim = new Evolution.Sim.EvolutionSim(s, 4);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.CreateDefault(), 4);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Default(), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
             var founder = pop.founder;
@@ -43,26 +43,19 @@ namespace Evolution.EditorTools
                     }
                     return CreatureForm.FromGraph(g, brain);
                 }
-                var f = from.CloneDNA();
-                for (int i = 0; i < mutations; i++)
-                {
-                    CreatureTraits.Mutate(f, rng, s.creatureMutationStrength);
-                    f.brain.Mutate(rng, s.brainMutationStrength, s.brainNeuronMutationChance, s.brainMaxNeurons);
-                }
-                f.Rebuild();
-                f.UpdateGenome();
-                return f;
+                return null;
             }
-            var gF = CreatureGenome.Flatten(founder);
+            Evolution.Organism.Genes G(CreatureForm f) => Evolution.Body.BodyGenome.Of(f.graph, CreatureForm.BrainGenesOf(f.brain)).genes;
+            var gF = G(founder);
             float one = 0f;
-            for (int i = 0; i < 40; i++) one += Genetics.Distance(gF, CreatureGenome.Flatten(Mutant(founder, 1)));
+            for (int i = 0; i < 40; i++) one += Genetics.Distance(gF, G(Mutant(founder, 1)));
             one /= 40f;
             var far = Mutant(founder, 14);
-            float dFar = Genetics.Distance(gF, CreatureGenome.Flatten(far));
+            float dFar = Genetics.Distance(gF, G(far));
             Check(Genetics.Distance(gF, gF) == 0f, "a genome is 0 away from itself");
             Check(one > 0.5f && one < 5f, $"one mutation (body + brain) moves a genome about {one:0.0} units");
             Check(dFar > s.speciesDistance, $"14 mutations move it {dFar:0.0} units, beyond the species distance ({s.speciesDistance:0.#})");
-            Check(Mathf.Abs(Genetics.Distance(gF, CreatureGenome.Flatten(far)) - Genetics.Distance(CreatureGenome.Flatten(far), gF)) < 1e-4f, "distance is symmetric");
+            Check(Mathf.Abs(Genetics.Distance(gF, G(far)) - Genetics.Distance(G(far), gF)) < 1e-4f, "distance is symmetric");
 
             // ---- 162: no crossing of genes any more ----
             Check(typeof(Genetics).GetMethod("Cross") == null, "there is no gene crossing (Genetics.Cross is gone): reproduction is asexual");
@@ -76,7 +69,7 @@ namespace Evolution.EditorTools
             void Hold(params Creature[] cs) { foreach (var c in cs) if (!c.dead) { c.decisionTimer = 10f; c.health = 1f; } }
 
             // ---- 162: asexual reproduction, one offspring at a time ----
-            var mate1 = founder.CloneDNA(); mate1.plan.toxin = 0.3f; mate1.plan.eyeSize = 0.16f; mate1.plan.birthSize = 0.3f; mate1.Rebuild(); mate1.UpdateGenome();
+            var mate1 = Mutant(founder, 1);
             Check(pop.Compatible(founder, mate1) && !pop.Compatible(founder, far), $"close genomes count as one species (distance {pop.Distance(founder, mate1):0.0}), distant ones don't ({pop.Distance(founder, far):0.0})");
             {
                 var parent = pop.Introduce(founder, spot);
@@ -88,8 +81,8 @@ namespace Evolution.EditorTools
                 for (int i = n0; i < pop.creatures.Count; i++) if (pop.creatures[i].motherId == parent.id) kids++;
                 Check(pop.births == births0 + 1 && kids == 1, $"a well-fed grown creature picks Reproduce and has one offspring ({pop.births - births0} birth, {kids} offspring)");
                 var kid = pop.creatures.FirstOrDefault(c => c.motherId == parent.id);
-                Check(kid != null && (kid.form == founder || kid.form.parent == founder) && kid.growth >= kid.form.plan.birthSize - 1e-4f && kid.growth < kid.form.plan.birthSize + 0.02f,   // (it may grow a little in the rest of the step)
-                      $"the offspring is a copy of its parent (or a mutant of it) at its birth size ({kid?.growth * 100f:0}%, its form {(kid == null ? "-" : kid.form == founder ? "the parent's" : kid.form.parent == founder ? "a mutant of the parent's" : "unrelated")}, birth size {kid?.form.plan.birthSize * 100f:0}%)");
+                Check(kid != null && (kid.form == founder || kid.form.parent == founder) && kid.growth >= CreatureBody.BirthSize - 1e-4f && kid.growth < CreatureBody.BirthSize + 0.02f,   // (it may grow a little in the rest of the step)
+                      $"the offspring is a copy of its parent (or a mutant of it) at its birth size ({kid?.growth * 100f:0}%, its form {(kid == null ? "-" : kid.form == founder ? "the parent's" : kid.form.parent == founder ? "a mutant of the parent's" : "unrelated")}, birth size {CreatureBody.BirthSize * 100f:0}%%)");
                 Check(parent.energy < e0, $"the parent pays for it ({e0 - parent.energy:0} energy)");
                 Check(hungry.activity != CreatureActivity.Reproduce && !pop.ReadyToBreed(hungry, 1f), "a hungry creature can't reproduce (the activity is masked out)");
             }
@@ -109,7 +102,7 @@ namespace Evolution.EditorTools
             sim.Advance(0.01f);
             var adult = pop.Introduce(founder, spot);
             var baby = pop.Introduce(founder, spot + new Vector2(3f, 0f));
-            baby.growth = founder.plan.birthSize; baby.age = 0f;
+            baby.growth = CreatureBody.BirthSize; baby.age = 0f;
             Check(pop.Stage(baby) == CreatureStage.Baby && pop.Stage(adult) == CreatureStage.Adult, $"a newborn is a baby ({baby.growth * 100f:0}% size), a grown one an adult");
             Check(pop.SpeedScale(baby) < 1f && pop.BiteScale(baby) < 1f && pop.Strength(baby) < 1f && CreaturePopulation.Toughness(baby) < 1f,
                   $"a baby walks slower (×{pop.SpeedScale(baby):0.00}), bites less (×{pop.BiteScale(baby):0.00}) and fights weaker (×{pop.Strength(baby):0.00} damage, ×{CreaturePopulation.Toughness(baby):0.00} hit points)");
@@ -137,19 +130,12 @@ namespace Evolution.EditorTools
             }
             Check(baby.growth >= 1f && seen.Contains(CreatureStage.Juvenile) && seen.Contains(CreatureStage.Adult),
                   $"it grows up through juvenile to adult in about {mat:0} days ({string.Join(" -> ", seen)})");
-            Check(paid > founder.body.cost * 0.5f, $"growing costs energy: {paid:0} for {(1f - founder.plan.birthSize) * 100f:0}% of a body costing {founder.body.cost:0}");
+            Check(paid > founder.body.cost * 0.5f, $"growing costs energy: {paid:0} for {(1f - CreatureBody.BirthSize) * 100f:0}% of a body costing {founder.body.cost:0}");
             adult.age = founder.body.lifespanDays * 0.95f;
             Check(pop.Stage(adult) == CreatureStage.Elder && pop.Decay(adult) < 0.9f, $"an old creature is an elder: slower and weaker (×{pop.Decay(adult):0.00})");
 
-            // ---- 95: parental investment ----
-            var small = founder.CloneDNA(); small.plan.birthSize = 0.06f; small.Rebuild();
-            var big = founder.CloneDNA(); big.plan.birthSize = 0.5f; big.Rebuild();
-            Check(pop.LitterSize(small) == 1 && pop.LitterSize(big) == 1, "one offspring at a time, whatever its size (Phase 16)");
-            Check(pop.LitterCost(small, 1) < pop.LitterCost(big, 1) * 0.2f,
-                  $"a small offspring costs its parent far less ({pop.LitterCost(small, 1):0.00} vs {pop.LitterCost(big, 1):0.00} body costs), so small-born forms reproduce more often");
-            var sBaby = pop.Introduce(founder, spot); sBaby.growth = 0.06f;
-            var bBaby = pop.Introduce(founder, spot); bBaby.growth = 0.5f;
-            Check(pop.Odds(bBaby, sBaby) > 0.6f, $"a big baby is safer than a small one (it would win {pop.Odds(bBaby, sBaby) * 100f:0}% of fights between them)");
+            // ---- 95: parental investment (Phase 33: every body is born at the same share of its size) ----
+            Check(pop.LitterSize(founder) == 1, "one offspring at a time (Phase 16)");
 
             // ---- 92/96: species splits, extinction, family tree ----
             int splits = pop.speciations, extinct0 = pop.extinctions;

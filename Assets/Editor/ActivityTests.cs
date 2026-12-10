@@ -29,7 +29,7 @@ namespace Evolution.EditorTools
             var assets = TreeSceneSetup.EnsureAssets();
             var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
             var sim = new Evolution.Sim.EvolutionSim(s, 4);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
             var w = sim.world;
@@ -80,14 +80,12 @@ namespace Evolution.EditorTools
 
             // ---- 161: masks: a body that can't move never picks Approach or Avoid ----
             {
-                var rootedForm = founder.CloneDNA(); rootedForm.Rebuild(); rootedForm.ability = null; rootedForm.attacks = founder.attacks;   // no ability card: an exact body without one can't move
-                rootedForm.gait = null;
+                var rootedForm = founder.Copy(); rootedForm.Rebuild(); rootedForm.ability = null; rootedForm.attacks = founder.attacks;   // no ability card: an exact body without one can't move
                 rootedForm.brain.direct[(int)CreatureActivity.Approach * CreatureBrain.Inputs + CreatureBrain.Bias] = 20f;
                 rootedForm.brain.direct[(int)CreatureActivity.Avoid * CreatureBrain.Inputs + CreatureBrain.Bias] = 20f;
                 var rooted = pop.Introduce(rootedForm, spot);
                 rooted.form.ability = null;   // Introduce measured it; take the card away again so it can't move
-                rootedForm.gait = null;
-                var mover = pop.Introduce(rootedForm.CloneDNA(), spot + new Vector2(0f, 6f));
+                var mover = pop.Introduce(rootedForm.Copy(), spot + new Vector2(0f, 6f));
                 mover.form.Rebuild(); mover.form.ability = founder.ability;
                 mover.form.brain = rootedForm.brain.Clone();
                 bool moved = false;
@@ -205,7 +203,7 @@ namespace Evolution.EditorTools
                     var faller = Card(k => { k.safeFall = 0.05f; });
                     Check(Mode(faller, a, b, false, out _, out _) == MoveMode.Falling, "one that can't hold the slope falls");
                     var f = pop.Introduce(founder, a + (b - a).normalized * (0.495f * w.cellSize));   // right at the edge: its first step goes over
-                    var fForm = founder.CloneDNA(); fForm.Rebuild(); fForm.ability = faller; fForm.attacks = founder.attacks; fForm.gait ??= founder.gait; f.form = fForm;
+                    var fForm = founder.Copy(); fForm.Rebuild(); fForm.ability = faller; fForm.attacks = founder.attacks; f.form = fForm;
                     int falls = pop.falls;
                     for (int k = 0; k < 20 && pop.falls == falls; k++) { f.health = 1f; f.energy = founder.body.cost * 2f; pop.Order(f, CreatureActivity.Approach, Target.Place(b)); f.decisionTimer = 10f; sim.Advance(0.02f); }
                     Check(pop.falls > falls && (f.health < 1f || f.dead), $"falling {bestDrop:0.0} m, beyond its safe fall of {faller.safeFall} m, hurts it (health {f.health:0.00}{(f.dead ? ", " + f.deathCause : "")}; falls {pop.falls - falls}, at {f.pos} from {a} to {b}, {f.moveMode}, {f.state}, {f.activity}, moved {f.distance:0.00} m)");

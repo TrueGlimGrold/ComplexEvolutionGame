@@ -28,7 +28,7 @@ namespace Evolution.EditorTools
             var origSp = pop.SpeciesOf(original);
 
             // Edit: a longer body (every section stretched), as the Body Editor would hand back.
-            var body = original.Exact ? original.graph.Clone() : Body.BodyConvert.FromCreature(original);
+            var body = original.graph.Clone();
             foreach (var s in body.sections) { s.a *= 1.3f; s.b *= 1.3f; }
             var placed = pop.ReleaseBranch(original, body, c.pos, 3);
             Check(placed.Count == 3, $"the edited body is released ({placed.Count} of 3)");
@@ -42,7 +42,7 @@ namespace Evolution.EditorTools
             }
 
             // Bring in a saved body: a new family even though it is the very same body as a living species.
-            var copy = Body.BodyConvert.FromCreature(original);
+            var copy = original.graph.Clone();
             var brought = pop.BringIn(copy, "Twin", c.pos + new Vector2(4f, 0f), 4);
             if (brought.Count > 0)
             {

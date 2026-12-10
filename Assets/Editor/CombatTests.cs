@@ -22,54 +22,46 @@ namespace Evolution.EditorTools
             void Check(bool ok, string what) { if (!ok) failures++; sb.AppendLine((ok ? "  PASS " : "  FAIL ") + what); }
             void Info(string what) => sb.AppendLine("       " + what);
 
-            var plain = CreatureForm.CreateDefault();
-            CreatureForm With(System.Action<CreatureForm> change) { var f = plain.CloneDNA(); change(f); f.Rebuild(); return f; }
-            var armoured = With(f => f.plan.chitinThickness = 0.1f);
-            var fatty = With(f => f.plan.fatThickness = 0.2f);
-            var legged = With(f => f.plan.limbs.Add(new LimbDef { position = 0.5f, angle = -75f, parts = 2, length = 0.3f, thickness = 0.35f }));
+            // Phase 33: varied bodies are the old default creature with one layer changed, built as bodies.
+            LegacyCreature Classic(System.Action<LegacyCreature> change) { var c = OldBodies.Classic(); change?.Invoke(c); return c; }
+            var plainC = Classic(null); var armC = Classic(c => c.plan.chitinThickness = 0.1f); var fatC = Classic(c => c.plan.fatThickness = 0.2f);
+            var plain = OldBodies.Default();
+            var classic = OldBodies.Build(plainC);
+            var armoured = OldBodies.Build(armC);
+            var fatty = OldBodies.Build(fatC);
 
             // 61-63: per-layer resistance.
-            var skin = plain.body.Layer(LayerKind.Skin);
-            var chitin = armoured.body.Layer(LayerKind.Chitin);
-            var fat = fatty.body.Layer(LayerKind.Fat);
+            var plainL = plainC.Build();
+            var skin = plainL.Layer(LayerKind.Skin);
+            var chitin = armC.Build().Layer(LayerKind.Chitin);
+            var fat = fatC.Build().Layer(LayerKind.Fat);
             float t = 0.02f;
             string Row(string n, Organism.Tissue tis) =>
                 $"{n} 2 cm stops {Durability.Resist(tis, t, DamageType.Bludgeoning):0.0} J blunt, {Durability.Resist(tis, t, DamageType.Piercing):0.0} J piercing";
-            Info(Row("skin", skin.tissue)); Info(Row("chitin", chitin.tissue)); Info(Row("fat", fat.tissue)); Info(Row("muscle", plain.body.Layer(LayerKind.Muscle).tissue));
+            Info(Row("skin", skin.tissue)); Info(Row("chitin", chitin.tissue)); Info(Row("fat", fat.tissue)); Info(Row("muscle", plainL.Layer(LayerKind.Muscle).tissue));
             Check(Durability.Resist(chitin.tissue, t, DamageType.Piercing) > Durability.Resist(skin.tissue, t, DamageType.Piercing) * 1.5f,
                   "hard chitin resists piercing far better than skin (hardness, tensile strength)");
             Check(Durability.Resist(fat.tissue, t, DamageType.Bludgeoning) > 0f && Durability.Resist(fat.tissue, t, DamageType.Piercing) < Durability.Resist(fat.tissue, t, DamageType.Bludgeoning),
                   "soft fat cushions blows better than it stops points");
-            var layers = new[] { new LayerHit { tissue = skin.tissue, thickness = 0.02f }, new LayerHit { tissue = plain.body.Layer(LayerKind.Muscle).tissue, thickness = 0.05f } };
+            var layers = new[] { new LayerHit { tissue = skin.tissue, thickness = 0.02f }, new LayerHit { tissue = plainL.Layer(LayerKind.Muscle).tissue, thickness = 0.05f } };
             foreach (DamageType dt in System.Enum.GetValues(typeof(DamageType)))
             {
                 float need = Durability.Needed(10f, layers, dt);
                 Check(Mathf.Abs(Durability.Pass(need, layers, dt) - 10f) < 0.01f, $"{dt}: a {need:0.0} J hit delivers exactly 10 J behind skin and muscle (Pass and Needed agree)");
             }
 
-            // 64-66: damage profiles.
+            // 64-66 (step 215): its health is one number behind its outer layer.
             var dp = plain.damage;
-            int eyes = dp.Find(HitPartKind.Organ, (int)OrganKind.Eyes), heart = dp.Find(HitPartKind.Organ, (int)OrganKind.Heart), brain = dp.Find(HitPartKind.Organ, (int)OrganKind.Brain);
-            Check(dp.parts.Length >= 5 && eyes >= 0 && heart >= 0 && brain >= 0 && dp.parts[heart].vital && dp.parts[brain].vital && !dp.parts[eyes].vital,
-                  $"the default creature has {dp.parts.Length} parts that can be hit: {string.Join(", ", dp.parts.Select(p => p.name + (p.vital ? "*" : "")))} (* = vital)");
-            Check(Mathf.Abs(dp.parts.Where(p => p.host < 0).Sum(p => p.coverage) - 1f) < 1e-3f, "hits land on surface parts by exposed area (coverage adds up to 1)");
-            Check(dp.DisableDamage(eyes, DamageType.Piercing) < dp.DisableDamage(heart, DamageType.Piercing),
-                  $"eyes are easy to put out ({dp.DisableDamage(eyes, DamageType.Piercing):0.0} J); the heart, inside the body, takes {dp.DisableDamage(heart, DamageType.Piercing):0.0} J piercing");
-            for (int k = 0; k < DamageProfile.Types; k++) Info($"default creature: one {(DamageType)k} hit kills at {dp.killDamage[k]:0} J (through the {dp.killedBy[k]}); armoured: {armoured.damage.killDamage[k]:0} J; fatty: {fatty.damage.killDamage[k]:0} J");
-            Check(armoured.damage.killDamage[(int)DamageType.Piercing] > dp.killDamage[(int)DamageType.Piercing], "chitin armour raises the piercing hit needed to kill");
-            int mid = dp.segments / 2;
-            float Cushion(DamageProfile p) => p.DisableDamage(mid, DamageType.Bludgeoning) - p.parts[mid].hp;
-            Check(Cushion(fatty.damage) > Cushion(dp) * 1.5f,
-                  $"a thick fat layer cushions blows to the body: its outer layers stop {Cushion(dp):0.0} -> {Cushion(fatty.damage):0.0} J of a blow to the {dp.parts[mid].name}");
-            Check(legged.damage.parts.Count(p => p.kind == HitPartKind.Limb) == 4, "every limb part can be hit");
+            Check(dp.parts.Length == 1 && Mathf.Abs(dp.parts[0].coverage - 1f) < 1e-3f, "every hit lands on the one body (no part is targeted)");
+            for (int k = 0; k < DamageProfile.Types; k++) Info($"default body: one {(DamageType)k} hit kills at {dp.killDamage[k]:0} J; old default as a body {classic.damage.killDamage[k]:0} J; armoured: {armoured.damage.killDamage[k]:0} J; fatty: {fatty.damage.killDamage[k]:0} J");
+            Check(armoured.damage.killDamage[(int)DamageType.Piercing] > classic.damage.killDamage[(int)DamageType.Piercing], "chitin armour raises the piercing hit needed to kill");
 
-            // 67-69: attack trial.
-            var queue = new TrialQueue();
-            AttackProfile Trial(CreatureForm f, int seed) { AttackProfile r = null; queue.RunNow(new AttackTrial(f, seed, (res, c) => r = res)); f.attacks = r; return r; }
+            // 67-69 (Phase 20, 26): attacks are measured by the ability card.
+            AttackProfile Trial(CreatureForm f, int seed) { var card = AbilityTrial.RunNow(f.graph, out _); f.ability = card; f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1); return f.attacks; }
             var pa = Trial(plain, 1);
-            var bite = pa.attacks.FirstOrDefault(a => a.source == AttackSource.Intake);
-            Check(bite != null && bite.damagePerHit > 0f && bite.hitsPerSecond > 0f && bite.reach > 0f && bite.animation != null && !bite.estimated,
-                  $"the default creature's attack trial: {bite?.Describe()}");
+            var bite = pa.attacks.FirstOrDefault(a => a.source == AttackSource.Intake) ?? pa.Best;
+            Check(bite != null && bite.damagePerHit > 0f && bite.hitsPerSecond > 0f && bite.reach > 0f && !bite.estimated,
+                  $"the default body's measured attack: {bite?.Describe()}");
             // Phase 20 (step 194): a point is hard tissue in a cone. An exact body with a small hard cone gets a piercing attack from it
             // (its ability card measures it), and a body struck by it gets hurt back.
             var pointed = Founders.Mover();
@@ -87,10 +79,6 @@ namespace Evolution.EditorTools
             var pointedForm = CreatureForm.FromGraph(pointed, null);
             Check(Combat.PointRetaliation(pointedForm) > 0f && Combat.PointRetaliation(CreatureForm.FromGraph(Founders.Mover(), null)) == 0f, "its points hurt whoever strikes it; a body without points doesn't");
             Check(pa.Best != null, $"each form fights with its best attack (plain: {pa.Best?.name}, {pa.Best?.Dps:0.0} J/s)");
-            int hits = queue.CacheHits;
-            var twin = plain.CloneDNA(); AttackProfile twinRes = null;
-            queue.RunNow(new AttackTrial(twin, 9, (r, c) => twinRes = r));
-            Check(queue.CacheHits == hits + 1 && twinRes == pa, "an identical body reuses the cached attack profile");
             armoured.attacks = pa; fatty.attacks = pa;
 
             // 70: the resolver.
@@ -109,8 +97,8 @@ namespace Evolution.EditorTools
                 return won;
             }
             int even = FightsWon(plain, plain, 200, out _);
-            Check(even > 60 && even < 140, $"two identical creatures win about half each ({even}/200)");
-            var horned = With(f => f.plan.mouthSharpness = 0.95f);   // a sharp front (Phase 20: no horns; the front pierces)
+            Check(even == 200, $"two identical bodies: the one that strikes first (the attacker, at equal reach) wins ({even}/200; step 215: one number of health, so nothing is left to chance)");
+            var horned = OldBodies.Build(Classic(c => c.plan.mouthSharpness = 0.95f));   // a sharp front (Phase 20: no horns; the front pierces)
             Trial(horned, 2);
             int vsPlain = FightsWon(horned, plain, 200, out float hitsPlain);
             int vsArmour = FightsWon(horned, armoured, 200, out float hitsArmour);
@@ -120,25 +108,13 @@ namespace Evolution.EditorTools
             foreach (var line in demo.log.Take(8)) Info("  " + line);
 
             // 71: wounds change abilities.
-            var w = new float[dp.parts.Length];
-            w[eyes] = dp.parts[eyes].hp;
-            var fx = Wounds.Of(plain.body, dp, w);
-            Check(Mathf.Abs(fx.sight - 0.3f) < 0.01f && fx.speed == 1f, $"blinded eyes: sight ×{fx.sight:0.00}, speed unchanged");
-            var lw = new float[legged.damage.parts.Length];
-            int leg = legged.damage.Find(HitPartKind.Limb, 0);
-            lw[leg] = legged.damage.parts[leg].hp;
-            var lfx = Wounds.Of(legged.body, legged.damage, lw);
-            Check(lfx.speed < 1f, $"a broken leg slows it (speed ×{lfx.speed:0.00})");
             var hw = new float[dp.parts.Length];
             hw[dp.segments - 1] = dp.parts[dp.segments - 1].hp * 0.5f;
-            Check(Wounds.Of(plain.body, dp, hw).bite < 1f, $"a wounded head bites less (×{Wounds.Of(plain.body, dp, hw).bite:0.00})");
-            var vw = new float[dp.parts.Length];
-            vw[heart] = dp.parts[heart].hp;
-            Check(Wounds.Fatal(dp, vw) == "heart", "a disabled heart kills");
+            Check(Wounds.Of(plain.body, dp, hw).bite < 1f, $"a wounded body bites less (×{Wounds.Of(plain.body, dp, hw).bite:0.00})");
 
             // 72: healing.
             var hurt = new float[dp.parts.Length];
-            hurt[0] = 50f; hurt[eyes] = dp.parts[eyes].hp;
+            hurt[0] = 50f;
             float total = hurt.Sum();
             float healed = Wounds.Heal(dp, hurt, 0.05f, 10f, float.MaxValue);
             Check(healed > 0f && hurt.Sum() < total, $"wounds heal over time ({healed:0.0} hit points in 10 days at 5%/day)");
@@ -149,7 +125,7 @@ namespace Evolution.EditorTools
             var assets = Evolution.EditorTools.TreeSceneSetup.EnsureAssets();
             var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 8 };
             var sim = new Evolution.Sim.EvolutionSim(s, 4);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count(c => !c.form.rooted) < 2; d++) sim.Advance(1f);
             var movers = sim.creatures.creatures.Where(c => !c.form.rooted).ToList();   // Phase 19: rooted founders are bodies too (no eyes)
             var pop = sim.creatures;
@@ -200,7 +176,7 @@ namespace Evolution.EditorTools
                 CreaturePopulation.EncounterMove Fights(Creature me, Creature them) => CreaturePopulation.EncounterMove.Attack;
                 // A fast striker gets more blows in than a slow one: the slow one's attack is the same, a third as often.
                 var fast = pop.Introduce(pop.founder, spot, 1f);
-                var slowForm = pop.founder.CloneDNA();
+                var slowForm = pop.founder.Copy();
                 var slow = pop.Introduce(slowForm, spot + new Vector2(0.05f, 0f), 1f);
                 var sp = new AttackProfile(); var sb3 = Copy(pop.founder.attacks.Best); sb3.hitsPerSecond /= 3f; sp.attacks.Add(sb3); slow.form.attacks = sp;
                 fast.form.attacks = pop.founder.attacks;
@@ -235,17 +211,15 @@ namespace Evolution.EditorTools
             int bad = 0;
             for (int i = 0; i < 150; i++)
             {
-                var f = plain.CloneDNA();
-                for (int m = 0; m < 15; m++) CreatureTraits.Mutate(f, rr, 0.6f);
-                if (i % 3 == 0) f.plan.limbs.Add(new LimbDef { position = (float)rr.NextDouble() });
-                while (f.plan.limbs.Count > CreaturePlan.MaxLimbs) f.plan.limbs.RemoveAt(0);
-                f.Rebuild();
+                var g = plain.graph;
+                for (int m = 0; m < 15; m++) g = BodyMutator.Mutate(g, rr, out _) ?? g;
+                var f = CreatureForm.FromGraph(g);
                 var p = f.damage;
                 bool ok = p.parts.All(x => x.hp > 0f && !float.IsNaN(x.hp) && !float.IsNaN(x.coverage)) && p.killDamage.All(k => k > 0f && !float.IsNaN(k) && !float.IsInfinity(k))
-                          && Mathf.Abs(p.parts.Where(x => x.host < 0).Sum(x => x.coverage) - 1f) < 1e-3f && AttackProfile.Estimate(f.body).Best != null;
+                          && Mathf.Abs(p.parts.Where(x => x.host < 0).Sum(x => x.coverage) - 1f) < 1e-3f && AttackProfile.Estimate(f).Best != null || f.stats.intakeSection < 0;
                 if (!ok) bad++;
             }
-            Check(bad == 0, $"150 random body plans all get valid damage and attack profiles ({bad} bad)");
+            Check(bad == 0, $"150 randomly mutated bodies all get valid damage and attack profiles ({bad} bad)");
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
             if (failures == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());

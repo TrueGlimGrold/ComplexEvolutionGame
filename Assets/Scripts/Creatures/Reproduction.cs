@@ -160,7 +160,7 @@ namespace Evolution.Creatures
         public Genes GenesOf(CreatureForm f)
         {
             if (_genes.TryGetValue(f, out var g)) return g;
-            g = f.Exact ? Body.BodyGenome.Of(f.graph, CreatureGenome.Flatten(f)).genes : CreatureGenome.Flatten(f);
+            g = Body.BodyGenome.Of(f.graph, CreatureForm.BrainGenesOf(f.brain)).genes;
             _genes[f] = g;
             return g;
         }

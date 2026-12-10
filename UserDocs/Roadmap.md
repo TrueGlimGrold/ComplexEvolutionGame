@@ -585,7 +585,7 @@ The designer asked for these in the current game, before Phases 19–27:
    - **eating:** what its intake tissue gets from what it bites (step 227).
 
    There is no fertility multiplier, and no growth that skips this. A body in poor ground grows slowly or not at all. The cell readout shows what the selected body would take in there.
-186. [ ] **Exact bodies only.** The simulation reads each body's section graph and ability card directly.
+186. [x] **Exact bodies only.** The simulation reads each body's section graph and ability card directly.
    - First, find and fix why seed 3 collapsed with exact bodies on (see GameDesigner.md). Seed 3 also collapses without tree storms (Phase 18), so check both together.
    - Then remove `BodyConvert.ToTree` and `ToCreature`, `CreatureGenome`, the gait race and the classic creature model. *(2026-12-08: the designer moved this removal to its own phase, Phase 24, done after Phase 21, the biome tiles and the evolving biomes.)*
 187. [x] **Small founders.** The built-in founders have 1 to 3 sections. One example is a single section with root and light-catching tissue, born rooted; another is two sections with one joint and intake tissue. They are starting points, not imitations of anything.
@@ -735,9 +735,9 @@ Everything step 186 needs. Today an exact body is turned into the old worm-shape
 215. [x] **Health from the body itself.** A body's health is one number, worked out from its own sections and their tissues (a hard cone, a soft stalk, a muscle limb each by its own tissue), not from the copy's segments, heart and brain. No part of a body is targeted: a blow takes from that one number *(designer, 2026-12-09)*. The tolerance trials (steps 228–229) replace the worked-out number with measured blunt and sharp tolerance, and being 50% of the way to dead brings the wounded card (steps 229b–229c).
 216. [x] **Size from the graph.** Length, radius, reach, contact distance and size comparisons come from the body's measured sections (`BodyStats`), not from the copy.
 217. [x] **Drawn from the graph.** A body is drawn from its sections (its mesh and rig built from the graph), and the motion recorded in its trials is played back on that rig.
-218. [ ] **One genome.** Only the body genome remains; `CreatureGenome` goes. New seed strings are body strings; old creature and tree strings are converted once when read.
-219. [ ] **Old tools and files.** The Designer's old creature tools (the default worm, plan sliders) become body tools. Old saves and seed strings still load, through a one-time converter that turns an old creature into a body graph.
-220. [ ] **Remove the old model.** Remove `BodyConvert.ToTree` and `ToCreature`, the classic `CreaturePlan`/`CreatureBody` build, the gait race and the old mutation code, and tick step 186. Every test suite passes and the 300-year balance run still holds.
+218. [x] **One genome.** Only the body genome remains; `CreatureGenome` goes. New seed strings are body strings; old creature and tree strings are converted once when read.
+219. [x] **Old tools and files.** The Designer's old creature tools (the default worm, plan sliders) become body tools. Old saves and seed strings still load, through a one-time converter that turns an old creature into a body graph.
+220. [x] **Remove the old model.** Remove `BodyConvert.ToTree` and `ToCreature`, the classic `CreaturePlan`/`CreatureBody` build, the gait race and the old mutation code, and tick step 186. Every test suite passes and the 300-year balance run still holds.
 
 **Phase 24 notes (2026-12-09).**
 - **215:** an exact body's health is one number (`DamageProfile.Whole`): each of its tissues' mass times how well it holds together (0.6 + 0.08 × toughness) × (1 + tensile strength / 100), the sum to the power 2/3 (as the old hit points grew with size). No part is targeted: every blow takes from that number after the outer tissue of its main section has soaked up what it can (as skin did); too much damage in all kills. Two factors are fitted once for moving bodies (to the default body) and once for bodies in the ground (to the rooted founder): the outer layer's thickness, so it stops what the old outermost segment stopped, and the health, so that behind it the body stands the blows its old many-part profile stood (default 615, rooted founder 2730). Without the layer fit the rooted founder's own soft tissue let the movers' weak first attacks through, still bodies could be killed, and the bodies that eat halved on the quick checks. Wounds still slow a body and weaken its bite as before (with one number, none, slower only and both gave the same quick-check results). The tolerance trials (steps 228–229) will measure both numbers instead of fitting them.
@@ -939,7 +939,12 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 
 ## Phase 33 — One body model
 
-268. [ ] Steps 218–220 and 186: only the body genome and exact bodies remain; old saves convert once when read.
+268. [x] Steps 218–220 and 186: only the body genome and exact bodies remain; old saves convert once when read.
+
+**Notes (2026-12-10).**
+- **268:** the old worm model (plan, layer tissues, gaits, rigs, the old trials and damage profiles) is gone from the game. What is left of it sits in `Scripts/Legacy` and is used only to read old saves and old seed strings, which become exact bodies once when read. Every body is a graph of sections: `CreatureForm` is the graph and brain, `CreatureBody` the numbers measured from it. Its ability card is its only trial; attacks come from the card.
+- Changes that came with it: skin toxin and poison are gone; the start-screen gait race and the designer's gait trials are gone (placing a body queues its card); a body with no seeing surface still notices food and water close by (sight 0.3); thorns use the intake tissue's hardness; drag uses the measured mass; run speed no longer has an endurance factor; two identical bodies now fight to the same end every time (one number of health).
+- Phase check (150 years), seeds 1, 2, 3 and 5: all four pass. Bodies that eat on average 108, 252, 76, 82 (Phase 30: 81, 75, 78, 166); species alive at the end 3, 20, 20, 9 (Phase 30: 5, 6, 5, 13).
 
 ## Phase 34 — Wounded bodies
 

@@ -148,7 +148,7 @@ namespace Evolution.Body
 
         // ---------------- Converters (step 143) ----------------
 
-        public static BodyGenome FromCreature(CreatureForm f) => Of(BodyConvert.FromCreature(f), CreatureGenome.Flatten(f));
+        public static BodyGenome FromCreature(LegacyCreature c) => Of(BodyConvert.FromCreature(c), LegacyGenome.Flatten(c));
 
         // ---------------- Bases: compact text against a built-in body ----------------
 
@@ -162,10 +162,10 @@ namespace Evolution.Body
             return _bases[id] ??= id switch
             {
                 TreeBase => LegacyTree(),
-                CreatureBase => FromCreature(CreatureForm.CreateDefault()),
+                CreatureBase => FromCreature(LegacyCreature.Default()),
                 RootedBase => Of(Founders.Rooted()),
                 EmptyBase => new BodyGenome { genes = new Genes(), names = new List<string>() },   // for a body no other base fits
-                _ => Of(Founders.Mover(), BrainGenes(CreatureGenome.Flatten(CreatureForm.CreateDefault()))),
+                _ => Of(Founders.Mover(), BrainGenes(LegacyGenome.Flatten(LegacyCreature.Default()))),
             };
         }
 
@@ -254,7 +254,7 @@ namespace Evolution.Body
             if (text.StartsWith(SeedString.CreaturePrefix) || text.StartsWith(SeedString.OldCreaturePrefix))
             {
                 if (!SeedString.TryImport(text, out CreatureForm form, out error)) return false;
-                body = FromCreature(form); return true;
+                body = Of(form.graph, CreatureForm.BrainGenesOf(form.brain)); return true;
             }
             if (!text.StartsWith(OldPrefix)) { error = "That isn't a seed string (it should start with EVO-B2, EVO-C2 or EVO-T2)."; return false; }
             string payload;

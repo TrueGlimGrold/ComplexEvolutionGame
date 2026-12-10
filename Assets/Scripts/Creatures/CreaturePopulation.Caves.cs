@@ -190,7 +190,7 @@ namespace Evolution.Creatures
             c.moveMode = MoveMode.Ground;
             c.distance += moved;
             c.energy -= moved * c.form.MoveCostPerMetre(_sim.settings) * c.growth;
-            float perCycle = (c.form.gait != null && c.form.gait.Moves ? c.form.gait.cycleDistance : c.form.body.stride * c.form.body.gripEfficiency) * LengthScale(c);
+            float perCycle = c.form.CycleDistance * LengthScale(c);
             c.gaitPhase += moved / Mathf.Max(1e-3f, perCycle);
             c.surface = InCave(c) ? PatchKind.CaveFloor : SurfaceFor(MoveMode.Ground, w, w.CellOf(c.pos), c.surface);
         }

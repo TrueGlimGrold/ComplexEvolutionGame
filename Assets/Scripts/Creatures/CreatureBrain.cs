@@ -224,4 +224,52 @@ namespace Evolution.Creatures
             return (float)(System.Math.Sqrt(-2.0 * System.Math.Log(u1)) * System.Math.Cos(2.0 * System.Math.PI * u2));
         }
     }
+
+    /// <summary>A brain as genes ("brain.*"), shared by the body genome and the old creature genome.</summary>
+    public static class BrainGenes
+    {
+        /// <summary>The founders' brain seed: every founder starts from the same instincts.</summary>
+        public const int FounderSeed = 1234;
+
+        public static void Put(Organism.Genes g, CreatureBrain brain)
+        {
+            if (brain != null)
+            {
+                g.Put("brain.v", CreatureBrain.Version);
+                g.Put("brain.hidden", brain.Hidden);
+                for (int k = 0; k < brain.direct.Length; k++) g.Put($"brain.d.{k}", brain.direct[k]);
+                for (int h = 0; h < brain.Hidden; h++)
+                {
+                    var wi = brain.hiddenIn[h];
+                    for (int i = 0; i < wi.Length; i++) g.Put($"brain.h.{h}.in.{i}", wi[i]);
+                    var wo = brain.hiddenOut[h];
+                    for (int o = 0; o < wo.Length; o++) g.Put($"brain.h.{h}.out.{o}", wo[o]);
+                }
+            }
+        }
+
+        public static CreatureBrain Get(Organism.Genes g)
+        {
+            // No brain genes, or genes of the old mode brain (before Phase 16): the founders' instincts.
+            int v = g.I("brain.v", 1);
+            if (!g.Has("brain.hidden") || v < 2 || v > CreatureBrain.Version) return CreatureBrain.Founder(new System.Random(FounderSeed));
+            // Version 2 (before 2026-12-07) had one input fewer: its rows are read with the old width, and the new input starts at 0.
+            int stride = v == 2 ? CreatureBrain.InputsV2 : CreatureBrain.Inputs;
+            var b = new CreatureBrain { direct = new float[CreatureBrain.Outputs * CreatureBrain.Inputs] };
+            for (int o = 0; o < CreatureBrain.Outputs; o++)
+                for (int i = 0; i < stride; i++) b.direct[o * CreatureBrain.Inputs + i] = g.F($"brain.d.{o * stride + i}", 0f);
+            if (v < 4) b.direct[(int)CreatureActivity.Dormant * CreatureBrain.Inputs + CreatureBrain.Bias] = -4f;   // before step 213b: dormancy starts as a rare option
+            int hidden = g.I("brain.hidden", 0);
+            for (int h = 0; h < hidden; h++)
+            {
+                var wi = new float[CreatureBrain.Inputs];
+                for (int i = 0; i < stride; i++) wi[i] = g.F($"brain.h.{h}.in.{i}", 0f);
+                var wo = new float[CreatureBrain.Outputs];
+                for (int o = 0; o < wo.Length; o++) wo[o] = g.F($"brain.h.{h}.out.{o}", 0f);
+                b.hiddenIn.Add(wi);
+                b.hiddenOut.Add(wo);
+            }
+            return b;
+        }
+    }
 }

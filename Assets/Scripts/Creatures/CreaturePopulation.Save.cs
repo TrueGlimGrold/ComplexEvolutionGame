@@ -9,41 +9,14 @@ using UnityEngine;
 namespace Evolution.Creatures
 {
     [Serializable]
-    public class GaitSave
-    {
-        public GaitGenome genome;
-        public float raceDistance, raceSeconds, cycleDistance, workPerMetre;
-        public int segments, races, improvements;
-        public float[] variantDistances;
-        public Vector3[] pos;
-        public Quaternion[] rot;
-
-        public static GaitSave From(Gait g) => g == null ? null : new GaitSave
-        {
-            genome = g.genome, raceDistance = g.raceDistance, raceSeconds = g.raceSeconds, cycleDistance = g.cycleDistance,
-            workPerMetre = g.workPerMetre, segments = g.segments, races = g.races, improvements = g.improvements,
-            variantDistances = g.variantDistances, pos = g.pos, rot = g.rot,
-        };
-
-        public Gait ToGait() => new Gait
-        {
-            genome = genome, raceDistance = raceDistance, raceSeconds = raceSeconds, cycleDistance = cycleDistance,
-            workPerMetre = workPerMetre, segments = segments, races = races, improvements = improvements,
-            variantDistances = variantDistances ?? new float[0], pos = pos, rot = rot,
-        };
-    }
-
-    [Serializable]
     public class FormSave
     {
         public int id, parentId = -1, totalBorn, parent2Id = -1, speciesId = -1;
+        /// <summary>Saves before Phase 33 hold an old-style genome here (turned into a body once, when read).</summary>
         public string name, mutation, genome;
-        /// <summary>Designer tool 3: the exact body (an EVO-B1 string with its brain), for forms that run on one.</summary>
+        /// <summary>Its body (an EVO-B1 string with its brain).</summary>
         public string body;
         public float bornYear;
-        public bool hasGait, gaitPending;
-        public GaitSave gait;
-        public List<string> gaitHistory = new List<string>();
         public float[] dietKg;
     }
 
@@ -98,24 +71,18 @@ namespace Evolution.Creatures
             var d = new CreaturePopulationSave
             {
                 founderId = founder.id, nextId = _nextId, nextFormId = _nextFormId, born = born, starved = starved, oldAge = oldAge,
-                malnourished = malnourished, gaitImprovements = gaitImprovements, froze = froze, overheated = overheated, arrived = arrived, waterKgDrunk = waterKgDrunk, meatKgEaten = meatKgEaten, returnYear = returnYear, arrivals = arrivals,
+                malnourished = malnourished, froze = froze, overheated = overheated, arrived = arrived, waterKgDrunk = waterKgDrunk, meatKgEaten = meatKgEaten, returnYear = returnYear, arrivals = arrivals,
                 malnutritionDeaths = (int[])malnutritionDeaths.Clone(), popHistory = new List<int>(popHistory),
                 nextSpeciesId = _nextSpeciesId, speciations = speciations, extinctions = extinctions, births = births,
                 speciesHistory = new List<int>(speciesHistory),
             };
-            var used = new HashSet<int>();
             foreach (var f in forms)
             {
-                used.Add(f.genome.baseSeed);
-                // Walks are kept for forms that can still be seen (alive, or the founder); extinct ones only keep their genome.
-                bool keepGait = f.gait != null && (f.alive > 0 || f == founder);
                 d.forms.Add(new FormSave
                 {
                     id = f.id, parentId = f.parent?.id ?? -1, parent2Id = f.parent2?.id ?? -1, speciesId = SpeciesOf(f)?.id ?? -1,
                     totalBorn = f.totalBorn, name = f.name, mutation = f.mutation,
-                    body = f.Exact ? Evolution.Body.BodyGenome.Of(f.graph, CreatureGenome.Flatten(f)).ExportExact(f.name) : null,
-                    genome = f.genome.ToString(), bornYear = f.bornYear, hasGait = keepGait, gaitPending = f.gaitPending && f.alive > 0,
-                    gait = keepGait ? GaitSave.From(f.gait) : null, gaitHistory = new List<string>(f.gaitHistory), dietKg = (float[])f.dietKg.Clone(),
+                    body = f.Genome, bornYear = f.bornYear, dietKg = (float[])f.dietKg.Clone(),
                 });
             }
             foreach (var c in creatures)
@@ -134,12 +101,6 @@ namespace Evolution.Creatures
                     id = s.id, name = s.name, typeFormId = s.type.id, parentId = s.parent?.id ?? -1, peak = s.peak, forms = s.forms,
                     totalBorn = s.totalBorn, bornYear = s.bornYear, extinctYear = s.extinctYear,
                 });
-            foreach (int id in used)
-                if (id != 0 && !bases.Exists(b => b.kind == "creature" && b.id == id))
-                {
-                    var b = CreatureGenome.Base(id);
-                    bases.Add(PopulationFile.BaseSave("creature", id, b.genes, new[] { b.gutName, b.muscleName, b.skinName }));
-                }
             return d;
         }
 
@@ -157,24 +118,23 @@ namespace Evolution.Creatures
                 {
                     if (!Evolution.Body.BodyGenome.TryImport(fs.body, out var bg, out string err, false)) throw new InvalidDataException($"Bad body for creature form {fs.name}: {err}");
                     var bgenes = bg.Brain();
-                    f = CreatureForm.FromGraph(bg.ToGraph(), bgenes != null ? CreatureGenome.GetBrain(bgenes) : null);
+                    f = CreatureForm.FromGraph(bg.ToGraph(), bgenes != null ? BrainGenes.Get(bgenes) : null);
                 }
                 else
                 {
-                    if (!CreatureGenome.TryParse(fs.genome, out var g)) throw new InvalidDataException($"Bad genome for creature form {fs.name}.");
-                    f = g.ToForm();
+                    // A save from before Phase 33: an old-style creature, turned into a body once (step 219).
+                    if (!LegacyGenome.TryParse(fs.genome, out var g)) throw new InvalidDataException($"Bad genome for creature form {fs.name}.");
+                    f = CreatureForm.FromLegacy(g.ToLegacy());
                 }
                 f.id = fs.id; f.name = fs.name; f.mutation = fs.mutation ?? ""; f.bornYear = fs.bornYear; f.totalBorn = fs.totalBorn;
                 if (fs.parentId >= 0 && byId.TryGetValue(fs.parentId, out var parent)) f.parent = parent;
-                if (fs.hasGait && fs.gait != null) f.gait = fs.gait.ToGait();
-                if (fs.gaitHistory != null) f.gaitHistory.AddRange(fs.gaitHistory);
                 if (fs.dietKg != null) { if (fs.dietKg.Length == 4) { f.dietKg[0] = fs.dietKg[0]; f.dietKg[1] = fs.dietKg[1]; f.dietKg[2] = fs.dietKg[3]; } else Array.Copy(fs.dietKg, f.dietKg, Mathf.Min(fs.dietKg.Length, f.dietKg.Length)); }   // saves before step 175 had a fruit entry
                 forms.Add(f);
                 byId[f.id] = f;
             }
             founder = byId.TryGetValue(d.founderId, out var fo) ? fo : forms[0];
             _nextId = d.nextId; _nextFormId = d.nextFormId;
-            born = d.born; starved = d.starved; oldAge = d.oldAge; malnourished = d.malnourished; gaitImprovements = d.gaitImprovements;
+            born = d.born; starved = d.starved; oldAge = d.oldAge; malnourished = d.malnourished;
             arrived = d.arrived; froze = d.froze; overheated = d.overheated; waterKgDrunk = d.waterKgDrunk; meatKgEaten = d.meatKgEaten; returnYear = d.returnYear; arrivals = d.arrivals;
             if (d.malnutritionDeaths != null) Array.Copy(d.malnutritionDeaths, malnutritionDeaths, Mathf.Min(d.malnutritionDeaths.Length, malnutritionDeaths.Length));
             popHistory.AddRange(d.popHistory);
@@ -232,27 +192,9 @@ namespace Evolution.Creatures
             foreach (var s in species) s.alive = 0;
             foreach (var c in creatures) { var s = SpeciesOf(c.form); if (s != null) s.alive++; }
 
-            // Walks: identical bodies share results again, and anything still missing races (founder now, others in the background).
+            // Every living form gets its trials again (identical bodies share one result).
             foreach (var f in forms)
-                if (f.gait != null) trials.Store(GaitTrial.KindName, GaitTrial.BodyKey(f.body), new RaceResult { winner = f.gait, distances = f.gait.variantDistances });
-            if (founder.gait == null && !founder.Exact)
-                trials.RunNow(new GaitTrial(founder, GaitLab.FreshVariants(founder.GaitJoints, _rng), "founder", true, (res, cached) => Apply(founder, res, false, "founder")));
-            // Attacks aren't saved: every living form gets its attack trial again (identical bodies share one result).
-            foreach (var f in forms)
-                if (f == founder || f.alive > 0) { QueueAttackTrial(f, f == founder); QueueAbilityCard(f, f == founder); }
-            foreach (var fs in d.forms)
-            {
-                var f = byId[fs.id];
-                if (f == founder || f.alive <= 0 || f.Exact || (f.gait != null && !fs.gaitPending)) continue;
-                var form = f;
-                form.gait ??= form.parent?.gait ?? founder.gait;
-                form.gaitPending = true;
-                trials.Enqueue(new GaitTrial(form, GaitLab.Challengers(form.gait?.genome, form.GaitJoints, _rng), "new body", true, (res, cached) =>
-                {
-                    form.gaitPending = false;
-                    Apply(form, res, !cached, cached ? "same body as before" : "new body");
-                }));
-            }
+                if (f == founder || f.alive > 0) QueueAbilityCard(f, f == founder);
         }
     }
 }

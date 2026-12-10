@@ -181,115 +181,6 @@ namespace Evolution.Creatures
             Combat.quiet = wasQuiet;
             return (float)(sum / trials);
         }
-
-        public static DamageProfile Compute(CreatureBody b)
-        {
-            var prof = new DamageProfile();
-            var plan = b.plan;
-            var list = new List<HitPart>();
-            var jz = plan.JointZ();
-            int segs = b.boneZ.Length;
-            prof.segments = segs;
-            var outer = new float[CreaturePlan.KindCount];
-            var area = new List<float>();
-            float L = plan.length, R = plan.radius;
-
-            // Outer layers (skin, chitin, fat: outermost first) and inner layers (muscle, cartilage, bone) at a point of the body,
-            // scaled to a radius.
-            LayerHit[] Layers(float z, float radius, bool inner)
-            {
-                plan.Bounds(z, jz, outer);
-                var l = new List<LayerHit>();
-                var kinds = inner ? new[] { LayerKind.Muscle, LayerKind.Cartilage, LayerKind.Bone } : new[] { LayerKind.Skin, LayerKind.Chitin, LayerKind.Fat };
-                foreach (var k in kinds)
-                {
-                    var layer = b.Layer(k);
-                    if (layer == null) continue;
-                    int ki = (int)k;
-                    float innerEdge = 0f;
-                    for (int j = ki - 1; j >= 0; j--) if (plan.Has(CreaturePlan.Order[j])) { innerEdge = outer[j]; break; }
-                    float thick = (outer[ki] - innerEdge) * radius;
-                    if (thick > 1e-5f) l.Add(new LayerHit { kind = k, tissue = layer.tissue, thickness = thick });
-                }
-                return l.ToArray();
-            }
-
-            for (int s = 0; s < segs; s++)
-            {
-                float z0 = b.boneZ[s], z1 = s + 1 < segs ? b.boneZ[s + 1] : L, zm = 0.5f * (z0 + z1);
-                float r = R * plan.Profile(zm / L) * plan.RadiusScale(zm, jz);
-                list.Add(new HitPart
-                {
-                    name = GaitGenome.SegmentName(s, segs), kind = HitPartKind.Segment, index = s,
-                    hp = Durability.Hp(b.segmentMass[s]), layers = Layers(zm, r, false),
-                });
-                area.Add(2f * Mathf.PI * r * (z1 - z0));
-            }
-            for (int i = 0; i < b.limbParts.Length; i++)
-            {
-                var lp = b.limbParts[i];
-                int host = lp.parent;
-                while (host >= segs) host = b.limbParts[host - segs].parent;
-                float zh = Mathf.Clamp(lp.pivot.z, 0f, L);
-                list.Add(new HitPart
-                {
-                    name = $"limb {lp.limb + 1}{(lp.side < 0 ? " left" : lp.side > 0 ? " right" : "")} part {i + 1}", kind = HitPartKind.Limb, index = i,
-                    hp = Durability.Hp(lp.mass), layers = Layers(zh, lp.radiusBase, false),
-                });
-                area.Add(2f * Mathf.PI * 0.5f * (lp.radiusBase + lp.radiusTip) * lp.length);
-            }
-            // Organs: eyes and nose are on the surface of the head (unprotected); the heart and brain sit inside a segment,
-            // behind its outer and inner layers, and a hit on that segment reaches them only sometimes.
-            foreach (var o in b.organs)
-            {
-                if (o.mass <= 1e-6f) continue;
-                var part = new HitPart { name = o.kind.ToString().ToLowerInvariant(), kind = HitPartKind.Organ, index = (int)o.kind, hp = Durability.Hp(o.mass), vital = o.vital };
-                if (o.kind == OrganKind.Eyes)
-                {
-                    float rr = plan.eyeSize * R;
-                    part.layers = new LayerHit[0];
-                    list.Add(part);
-                    area.Add(Mathf.PI * rr * rr * 2f);
-                }
-                else
-                {
-                    float z0 = b.boneZ[o.segment], z1 = o.segment + 1 < segs ? b.boneZ[o.segment + 1] : L, zm = 0.5f * (z0 + z1);
-                    float r = R * plan.Profile(zm / L) * plan.RadiusScale(zm, jz);
-                    part.host = o.segment;
-                    part.layers = Layers(zm, r, true);
-                    part.coverage = Mathf.Clamp(3f * o.mass / Mathf.Max(0.01f, b.segmentMass[o.segment]), 0.05f, 0.5f);
-                    list.Add(part);
-                    area.Add(0f);
-                }
-            }
-            float total = 0f;
-            for (int i = 0; i < list.Count; i++) if (list[i].host < 0) total += area[i];
-            for (int i = 0; i < list.Count; i++) if (list[i].host < 0) list[i].coverage = area[i] / Mathf.Max(1e-6f, total);
-            prof.parts = list.ToArray();
-
-            float segHp = 0f;
-            for (int s = 0; s < segs; s++) segHp += prof.parts[s].hp;
-            prof.totalHp = 0.6f * segHp;
-            for (int t = 0; t < Types; t++)
-            {
-                var type = (DamageType)t;
-                float best = float.MaxValue; string by = "wounds";
-                for (int s = 0; s < segs; s++)
-                {
-                    float d = Durability.Needed(prof.totalHp, prof.parts[s].layers, type);
-                    if (d < best) { best = d; by = "wounds"; }
-                }
-                for (int i = 0; i < prof.parts.Length; i++)
-                {
-                    if (!prof.parts[i].vital) continue;
-                    float d = prof.DisableDamage(i, type);
-                    if (d < best) { best = d; by = prof.parts[i].name; }
-                }
-                prof.killDamage[t] = best;
-                prof.killedBy[t] = by;
-            }
-            return prof;
-        }
     }
 
     /// <summary>
@@ -397,7 +288,7 @@ namespace Evolution.Creatures
             deathCause = Wounds.Fatal(form.damage, this.damage);
         }
 
-        public Attack Attack => (form.attacks ?? AttackProfile.Estimate(form.body)).Best;
+        public Attack Attack => (form.attacks ?? AttackProfile.Estimate(form)).Best;
     }
 
     public class FightResult

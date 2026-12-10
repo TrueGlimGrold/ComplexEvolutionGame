@@ -151,7 +151,7 @@ namespace Evolution.Sim
                     GUILayout.Label("A body saved in the Body Editor: every creature lives on exactly that body.", _small);
                 }
                 else if (_founderChoice == 2 && _run.customFounder != null)
-                    GUILayout.Label($"The creature from the designer: {_run.customFounder.body.mass:0.#} kg, {_run.customFounder.Joints} joints, {_run.customFounder.body.limbParts.Length} limb parts.", _small);
+                    GUILayout.Label($"The creature from the designer: {_run.customFounder.body.mass:0.#} kg, {_run.customFounder.Joints} joints, {_run.customFounder.graph.sections.Count} sections.", _small);
             }
             GUILayout.EndVertical();
             if (oneColumn) GUILayout.EndVertical(); else GUILayout.EndHorizontal();

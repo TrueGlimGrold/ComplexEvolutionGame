@@ -19,135 +19,27 @@ namespace Evolution.Creatures
         public float restEyeHeight, lookEyeHeight;
         /// <summary>How much further it sees by lifting its eyes (horizon grows with the square root of eye height), 1..2.</summary>
         public float horizon = 1f;
-        public Gait lookAnimation;
         public bool measured;
 
-        public static SenseProfile Compute(CreatureBody b, float baseRange, LookResult look = null)
+        /// <summary>
+        /// From its body: it sees only with a seeing surface (sight from its size, <see cref="CreatureBody.sight"/>); its eyes rest
+        /// at 1.5 times its radius, and its trials measured how high it can hold them (<see cref="Body.Trials.AbilityCard.eyeHeight"/>):
+        /// the horizon grows with the square root of that height, up to twice as far.
+        /// </summary>
+        public static SenseProfile Compute(CreatureForm f, float baseRange)
         {
-            var p = new SenseProfile
-            {
-                fieldOfView = b.plan.eyeSize > 0f ? b.fieldOfView : 0f,
-                restEyeHeight = RestEyeHeight(b),
-            };
-            p.lookEyeHeight = look != null ? look.meanEyeHeight : p.restEyeHeight;
+            var b = f.body;
+            var p = new SenseProfile { fieldOfView = b.sees ? b.fieldOfView : 0f, restEyeHeight = RestEyeHeight(f) };
+            float look = f.ability != null && f.ability.eyeHeight > 0f ? f.ability.eyeHeight : p.restEyeHeight;
+            p.lookEyeHeight = Mathf.Max(p.restEyeHeight, look);
             p.horizon = Mathf.Clamp(Mathf.Sqrt(p.lookEyeHeight / Mathf.Max(0.01f, p.restEyeHeight)), 1f, 2f);
-            p.lookAnimation = look?.animation;
-            p.measured = look != null;
-            p.sightRange = b.plan.eyeSize > 0f ? baseRange * b.sight * b.eyeRangeFactor * p.horizon : 0f;
+            p.measured = f.ability != null;
+            p.sightRange = b.sees ? baseRange * b.sight * p.horizon : 0f;
             return p;
         }
 
-        public static float RestEyeHeight(CreatureBody b) => b.plan.radius * 1.5f + b.standHeight;
+        public static float RestEyeHeight(CreatureForm f) => f.Radius * 1.5f;
 
-        /// <summary>Where the eyes are on the head part, in its (unrotated) frame.</summary>
-        public static Vector3 EyePoint(CreatureBody b)
-        {
-            int head = b.boneZ.Length - 1;
-            return new Vector3(0f, b.plan.radius * 0.5f, b.plan.length * 0.88f - b.boneZ[head]);
-        }
-    }
-
-    public class LookResult
-    {
-        public float meanEyeHeight;
-        public Gait animation;
-    }
-
-    /// <summary>
-    /// The looking trial (roadmap step 74): ten look-around patterns (rearing, lifting the head) in a short physics test.
-    /// The one that holds the eyes highest on average wins: a higher eye sees further. Its movement is kept as the
-    /// look-around animation (played while resting).
-    /// </summary>
-    public sealed class LookTrial : ITrial
-    {
-        public const string KindName = "Looking trial";
-        public const float Seconds = 2.4f;
-
-        readonly System.Random _rng;
-        readonly Action<LookResult, bool> _onDone;
-        GaitRace _race;
-        LookResult _result;
-        int _steps;
-
-        public string Kind => KindName;
-        public CreatureForm Form { get; }
-        public ulong Key { get; }
-        public bool UseCache => true;
-        public bool Started => _race != null || Done;
-        public bool Done { get; private set; }
-        public float Progress => Done ? 1f : _steps / (float)TotalSteps;
-        public int TotalSteps => Mathf.RoundToInt(Seconds / GaitRace.StepSeconds);
-
-        public LookTrial(CreatureForm form, int seed, Action<LookResult, bool> onDone)
-        {
-            Form = form;
-            _rng = new System.Random(seed);
-            _onDone = onDone;
-            Key = GaitTrial.BodyKey(form.body) ^ 0x1f83d9abfb41bd6bUL;
-        }
-
-        public void Begin()
-        {
-            if (Started) return;
-            if (Form.body.GaitJoints <= 0) { Done = true; return; }
-            var variants = new List<GaitGenome>();
-            for (int i = 0; i < 10; i++)
-            {
-                // Slow, held movements: lift the front and look about.
-                var g = GaitGenome.RandomStrike(Form.body.GaitJoints, _rng);
-                g.period = 0.8f + (float)_rng.NextDouble() * 1.4f;
-                variants.Add(g);
-            }
-            _race = new GaitRace(Form.body, variants, GaitRace.HiddenOrigin, Seconds);
-        }
-
-        public void Step()
-        {
-            if (Done) return;
-            if (!Started) Begin();
-            if (_race == null) return;
-            _race.StepOnce();
-            _steps++;
-            if (_race.Done) { Judge(); Done = true; }
-        }
-
-        void Judge()
-        {
-            var b = Form.body;
-            int head = b.boneZ.Length - 1;
-            var eye = SenseProfile.EyePoint(b);
-            float ground = GaitRace.HiddenOrigin.y;
-            int best = -1; float bestH = 0f;
-            for (int v = 0; v < _race.Variants; v++)
-            {
-                if (_race.Failed(v)) continue;
-                int frames = _race.RecordedFrames(v), from = Mathf.RoundToInt(0.4f / GaitRace.RecordDt);
-                if (frames <= from + 2) continue;
-                float sum = 0f;
-                for (int f = from; f < frames; f++)
-                    sum += (_race.RecordedPosition(v, f, head) + _race.RecordedRotation(v, f, head) * eye).y - ground;
-                float h = sum / (frames - from);
-                if (h > bestH) { bestH = h; best = v; }
-            }
-            _result = new LookResult { meanEyeHeight = best >= 0 ? bestH : SenseProfile.RestEyeHeight(b), animation = best >= 0 ? _race.RecordingAsGait(best) : null };
-        }
-
-        public object Complete()
-        {
-            Done = true;
-            _result ??= new LookResult { meanEyeHeight = SenseProfile.RestEyeHeight(Form.body) };
-            _onDone?.Invoke(_result, false);
-            return _result;
-        }
-
-        public void CompleteFromCache(object cached)
-        {
-            Done = true;
-            _result = cached as LookResult;
-            _onDone?.Invoke(_result, true);
-        }
-
-        public void Dispose() { _race?.Dispose(); _race = null; }
     }
 
     /// <summary>
@@ -162,9 +54,6 @@ namespace Evolution.Creatures
         public static float SizeFactor(CreatureBody b) => Mathf.Clamp(Mathf.Sqrt(b.mass / 100f), 0.3f, 2f);
 
         /// <param name="hidden">How far B can be seen (1 = fully; less when its outer colour matches the ground). Negative = 1.</param>
-        public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, CreatureBody aBody, CreatureBody bBody, Vector2 bPos, float hidden = -1f) =>
-            Notices(a, aPos, aHeadingDeg, aBody.plan.length, bBody, bBody.plan.length, bPos, hidden);
-
         /// <summary>Step 216: with the two bodies' lengths measured from their own sections.</summary>
         public static How Notices(SenseProfile a, Vector2 aPos, float aHeadingDeg, float aLength, CreatureBody bBody, float bLength, Vector2 bPos, float hidden = -1f)
         {
@@ -191,7 +80,7 @@ namespace Evolution.Creatures
         /// <summary>Seconds the attacker needs to kill the defender by wounds (its best attack, through the defender's layers).</summary>
         public static float TimeToKill(CreatureForm attacker, CreatureForm defender)
         {
-            var atk = (attacker.attacks ?? AttackProfile.Estimate(attacker.body)).Best;
+            var atk = (attacker.attacks ?? AttackProfile.Estimate(attacker)).Best;
             if (atk == null) return 1e6f;
             var p = defender.damage;
             float perHit = 0f;

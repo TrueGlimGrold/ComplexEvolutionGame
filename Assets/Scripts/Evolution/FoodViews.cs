@@ -27,7 +27,7 @@ namespace Evolution.Sim
             {
                 var c = sim.carcasses[i];
                 float k = Mathf.Sqrt(Mathf.Clamp01(c.kg / Mathf.Max(1e-3f, c.startKg)));
-                float len = c.form.plan.length * Mathf.Max(0.3f, k), rad = c.form.plan.radius * Mathf.Max(0.3f, k);
+                float len = c.form.Length * Mathf.Max(0.3f, k), rad = c.form.Radius * Mathf.Max(0.3f, k);
                 var t = _meat[i].transform;
                 t.position = sim.world.At(c.pos, rad * 0.8f);
                 t.rotation = Quaternion.Euler(90f, c.id * 47f, 0f);

@@ -25,15 +25,12 @@ namespace Evolution.EditorTools
                 var tm = mover.tolerance;
                 Check(tm != null && tm.dropShares.Count > 0, $"228 the ball lands on the mover: {tm?.dropShares.Count} drops measured");
                 Check(tm != null && tm.bluntHits > 0 && tm.sharpHits > 0, $"the mover: {tm?.Describe()}");
-                var defG = BodyConvert.FromCreature(CreatureForm.CreateDefault());
+                var defG = BodyConvert.FromCreature(OldBodies.Classic());
                 var dc = AbilityTrial.RunNow(defG, out _);
-                var old = DamageProfile.Compute(CreatureForm.CreateDefault().body);
-                sb.AppendLine($"  info fit: the old default body's profile killed with {old.killDamage[0]:0.#} blunt / {old.killDamage[1]:0.#} sharp; measured {dc.tolerance?.bluntHealth:0.#} / {dc.tolerance?.sharpHealth:0.#} ({dc.tolerance?.Describe()}); CrushScale {Tolerance.CrushScale}, CutScale {Tolerance.CutScale}");
+                sb.AppendLine($"  info fit: the old default body measured {dc.tolerance?.bluntHealth:0.#} / {dc.tolerance?.sharpHealth:0.#} ({dc.tolerance?.Describe()}); CrushScale {Tolerance.CrushScale}, CutScale {Tolerance.CutScale}");
                 var rooted = AbilityTrial.RunNow(Founders.Rooted(), out _);
-                var oldR = DamageProfile.Compute(CreatureForm.FromGraph(Founders.Rooted()).body);
-                sb.AppendLine($"  info the rooted founder: old {oldR.killDamage[0]:0.#} / {oldR.killDamage[1]:0.#}; measured {rooted.tolerance?.Describe()}");
-                var oldM = DamageProfile.Compute(CreatureForm.FromGraph(mg).body);
-                sb.AppendLine($"  info the mover: old {oldM.killDamage[0]:0.#} / {oldM.killDamage[1]:0.#}; measured {tm?.bluntHealth:0.#} / {tm?.sharpHealth:0.#}");
+                sb.AppendLine($"  info the rooted founder: measured {rooted.tolerance?.Describe()}");
+                sb.AppendLine($"  info the mover: measured {tm?.bluntHealth:0.#} / {tm?.sharpHealth:0.#}");
 
                 // 229a: dead when half the body by mass is no longer joined.
                 int n = mg.sections.Count;

@@ -49,7 +49,6 @@ namespace Evolution.Creatures
             RigTemplate t = null;
             // Step 244: every body is drawn from its sections, an old-model body too (converted once, as its trials convert it).
             BodyGraph graph = f.graph;
-            if (graph == null) { try { graph = BodyConvert.FromCreature(f); } catch { graph = null; } }
             if (graph == null) { _unbuildable.Add(f); return null; }
             try { t = RigTemplate.From(graph); } catch { t = null; }
             l = new Look { parts = BodyEditorView.PartMeshes(graph, t, out var pivots), pivots = pivots, template = t };

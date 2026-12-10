@@ -23,9 +23,6 @@ namespace Evolution.Creatures
         public float strikeMass;
         public float impactSpeed, impactEnergy;   // m/s, J
         public float damagePerHit, hitsPerSecond, reach;
-        /// <summary>The strike pattern that won the attack trial, and its recorded animation.</summary>
-        public GaitGenome motion;
-        public Gait animation;
         public bool estimated;
         public float Dps => damagePerHit * hitsPerSecond;
 
@@ -52,23 +49,6 @@ namespace Evolution.Creatures
             }
         }
 
-        /// <summary>What an old-style body can attack with: its front section. (An exact body's attacks are measured by its
-        /// ability card: <see cref="FromCard"/>.)</summary>
-        public static List<Attack> Options(CreatureBody b)
-        {
-            var list = new List<Attack>();
-            int segs = b.boneZ.Length, head = segs - 1;
-            float headLen = b.plan.length - b.boneZ[head];
-            var frontType = DamageTypes.ForPoint(b.plan.mouthSharpness);
-            list.Add(new Attack
-            {
-                name = $"attack (section {head + 1})", source = AttackSource.Intake, type = frontType, hardness = b.mouthHardness,
-                sharpness = b.plan.mouthSharpness, part = head, localTip = new Vector3(0f, 0f, headLen), strikeMass = 0.5f * PartMass(b, head),
-            });
-            return list;
-        }
-
-        static float PartMass(CreatureBody b, int part) => part < b.boneZ.Length ? b.segmentMass[part] : b.limbParts[part - b.boneZ.Length].mass;
 
         /// <summary>
         /// Phase 20 (step 194): an exact body's attacks are the ones its ability card measured: every section that can strike (a
@@ -92,17 +72,27 @@ namespace Evolution.Creatures
             return p;
         }
 
-        /// <summary>A rough profile before the attack trial has run: every attack strikes at 1 m/s once a second.</summary>
-        public static AttackProfile Estimate(CreatureBody b)
+        /// <summary>
+        /// A rough profile before its ability card has measured its attacks: the section it takes food in with strikes at 1 m/s
+        /// once a second, with half that section's mass behind it (a body with no intake surface has no attack yet).
+        /// </summary>
+        public static AttackProfile Estimate(CreatureForm f)
         {
             var p = new AttackProfile { estimated = true };
-            foreach (var a in Options(b))
+            var st = f.stats; var g = f.graph;
+            int si = st?.intakeSection ?? -1;
+            if (g == null || si < 0 || si >= g.sections.Count) return p;
+            var s = g.sections[si];
+            float all = 0f, mine = 0f;
+            for (int k = 0; k < g.sections.Count; k++) { var sk = g.sections[k]; Body.BodyMeasure.Shell(sk, sk.Length, 0f, 1f, out float v, out _); all += v; if (k == si) mine = v; }
+            float mass = f.body.mass * (all > 0f ? mine / all : 1f);   // its share of the body by volume
+            var a = new Attack
             {
-                a.estimated = true;
-                a.impactSpeed = 1f;
-                Score(a, 1f, 1f, b.plan.length * 0.5f + a.localTip.magnitude);
-                p.attacks.Add(a);
-            }
+                name = $"attack (section {si + 1})", source = AttackSource.Intake, type = DamageTypes.ForPoint(0.3f), hardness = f.body.intakeHardness,
+                sharpness = 0.3f, part = si, localTip = new Vector3(0f, 0f, s.Length), strikeMass = 0.5f * mass, estimated = true,
+            };
+            Score(a, 1f, 1f, f.Length * 0.5f + s.Length);
+            p.attacks.Add(a);
             return p;
         }
 
@@ -116,154 +106,4 @@ namespace Evolution.Creatures
         }
     }
 
-    /// <summary>
-    /// The attack trial (roadmap steps 67-68): for each attack the body has, ten strike patterns are tried in a short physics
-    /// test (the gait race's rigid body, 2.4 s each). The striking point's fastest speed gives the impact energy, the pattern's
-    /// cycle gives the hits per second, and the pattern with the most damage per second wins; its movement is kept as the
-    /// attack animation. The result is an <see cref="AttackProfile"/>.
-    /// </summary>
-    public sealed class AttackTrial : ITrial
-    {
-        public const string KindName = "Attack trial";
-        public const float Seconds = 2.4f;
-        public const int Variants = 10;
-        /// <summary>Faster than this is physics noise, not a strike.</summary>
-        public const float MaxSpeed = 8f;
-
-        readonly System.Random _rng;
-        readonly Action<AttackProfile, bool> _onDone;
-        readonly List<Attack> _options;
-        AttackProfile _result;
-        GaitRace _race;
-        int _option = -1;
-        int _steps;
-
-        public string Kind => KindName;
-        public CreatureForm Form { get; }
-        public ulong Key { get; }
-        public bool UseCache => true;
-        public bool Started => _option >= 0;
-        public bool Done { get; private set; }
-        public float Progress => Done ? 1f : _steps / (float)Mathf.Max(1, TotalSteps);
-        public int TotalSteps => _options.Count * Mathf.RoundToInt(Seconds / GaitRace.StepSeconds);
-        public AttackProfile Result => _result;
-
-        public AttackTrial(CreatureForm form, int seed, Action<AttackProfile, bool> onDone)
-        {
-            Form = form;
-            _rng = new System.Random(seed);
-            _onDone = onDone;
-            _options = AttackProfile.Options(form.body);
-            Key = KeyOf(form.body, _options);
-        }
-
-        public static ulong KeyOf(CreatureBody b, List<Attack> options)
-        {
-            ulong h = GaitTrial.BodyKey(b) ^ 0x9e3779b97f4a7c15UL;
-            void Add(float v)
-            {
-                long q = (long)Math.Round(v * 10000.0);
-                for (int i = 0; i < 8; i++) { h ^= (byte)(q >> (i * 8)); h *= 1099511628211UL; }
-            }
-            foreach (var a in options) { Add((int)a.source); Add((int)a.type); Add(a.hardness); Add(a.sharpness); Add(a.part); Add(a.localTip.x); Add(a.localTip.y); Add(a.localTip.z); Add(a.strikeMass); }
-            return h;
-        }
-
-        public void Begin()
-        {
-            if (Started || Done) return;
-            _result = new AttackProfile();
-            if (Form.body.GaitJoints <= 0) { Done = true; return; }
-            NextOption();
-        }
-
-        void NextOption()
-        {
-            _race?.Dispose();
-            _race = null;
-            _option++;
-            if (_option >= _options.Count) { Done = true; return; }
-            var variants = new List<GaitGenome>();
-            for (int i = 0; i < Variants; i++) variants.Add(GaitGenome.RandomStrike(Form.body.GaitJoints, _rng));
-            _race = new GaitRace(Form.body, variants, GaitRace.HiddenOrigin, Seconds);
-        }
-
-        public void Step()
-        {
-            if (Done) return;
-            if (!Started) Begin();
-            if (_race == null) return;
-            _race.StepOnce();
-            _steps++;
-            if (_race.Done)
-            {
-                Judge(_options[_option], _race);
-                NextOption();
-            }
-        }
-
-        /// <summary>Picks the strike pattern that does the most damage per second and records it into the attack.</summary>
-        void Judge(Attack a, GaitRace race)
-        {
-            int best = -1; float bestDps = -1f, bestSpeed = 0f, bestReach = 0f;
-            float L = Form.body.plan.length;
-            for (int v = 0; v < race.Variants; v++)
-            {
-                if (race.Failed(v)) continue;
-                int frames = race.RecordedFrames(v);
-                if (frames < 4) continue;
-                Vector3 start = race.RecordedPosition(v, 0, 0) + new Vector3(0f, 0f, L * 0.5f);
-                Vector3 prev = Tip(race, v, 0, a);
-                float top = 0f, reach = 0f;
-                int skip = Mathf.RoundToInt(0.2f / GaitRace.RecordDt);
-                for (int f = 1; f < frames; f++)
-                {
-                    Vector3 tip = Tip(race, v, f, a);
-                    float speed = (tip - prev).magnitude / GaitRace.RecordDt;
-                    prev = tip;
-                    reach = Mathf.Max(reach, (tip - start).magnitude);
-                    if (f > skip && speed <= MaxSpeed) top = Mathf.Max(top, speed);
-                }
-                float hits = 1f / race.genomes[v].period;
-                float dps = 0.5f * a.strikeMass * top * top * a.TypeFactor * hits;
-                if (dps > bestDps) { bestDps = dps; best = v; bestSpeed = top; bestReach = reach; }
-            }
-            if (best < 0)
-            {
-                AttackProfile.Score(a, 0.3f, 0.5f, L * 0.5f);   // nothing worked: a feeble lunge
-                a.estimated = true;
-            }
-            else
-            {
-                AttackProfile.Score(a, bestSpeed, 1f / race.genomes[best].period, bestReach);
-                a.motion = race.genomes[best];
-                a.animation = race.RecordingAsGait(best);
-            }
-            _result.attacks.Add(a);
-        }
-
-        static Vector3 Tip(GaitRace race, int v, int frame, Attack a) =>
-            race.RecordedPosition(v, frame, a.part) + race.RecordedRotation(v, frame, a.part) * a.localTip;
-
-        public object Complete()
-        {
-            Done = true;
-            if (_result == null) _result = AttackProfile.Estimate(Form.body);
-            _onDone?.Invoke(_result, false);
-            return _result;
-        }
-
-        public void CompleteFromCache(object cached)
-        {
-            Done = true;
-            _result = cached as AttackProfile;
-            _onDone?.Invoke(_result, true);
-        }
-
-        public void Dispose()
-        {
-            _race?.Dispose();
-            _race = null;
-        }
-    }
 }

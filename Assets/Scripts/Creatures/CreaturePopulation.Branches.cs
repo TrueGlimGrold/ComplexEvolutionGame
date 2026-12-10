@@ -17,7 +17,6 @@ namespace Evolution.Creatures
             var form = CreatureForm.FromGraph(edited, original.brain?.Clone());
             form.parent = original;
             form.mutation = "edited in the Body Editor";
-            form.gait = original.gait ?? founder.gait;
             form.ability = null;
             return Place(form, pos, count, false, true);
         }
@@ -28,7 +27,6 @@ namespace Evolution.Creatures
             var form = CreatureForm.FromGraph(body);
             form.name = string.IsNullOrEmpty(name) ? null : name;
             form.mutation = "brought in from the Body Editor";
-            form.gait = founder.gait;
             return Place(form, pos, count, false, true);
         }
     }

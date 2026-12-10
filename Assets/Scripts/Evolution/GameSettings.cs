@@ -30,8 +30,6 @@ namespace Evolution.Sim
         public float frameBudgetMs = 25f;
         public float fastForwardBudgetMs = 250f;
         public float autosaveYears = 25f;
-        [Tooltip("Show the founder's gait race before a new world starts.")]
-        public bool showGaitTrials = true;
 
         // ---- Help ----
         [Tooltip("The first-world tutorial has been finished or dismissed.")]
@@ -84,7 +82,6 @@ namespace Evolution.Sim
             run.frameBudgetMs = Mathf.Clamp(frameBudgetMs, 5f, 100f);
             run.fastForwardBudgetMs = Mathf.Clamp(fastForwardBudgetMs, 50f, 1000f);
             run.autosaveYears = Mathf.Max(0f, autosaveYears);
-            run.showGaitTrials = showGaitTrials;
             run.ClampSpeed();
         }
     }

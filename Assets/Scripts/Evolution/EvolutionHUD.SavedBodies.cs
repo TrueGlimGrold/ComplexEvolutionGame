@@ -49,7 +49,7 @@ namespace Evolution.Sim
                 string name = pick;
                 _run.AskForClick($"bring in {count} of {name}", pt =>
                 {
-                    var pop = sim.creatures ?? _run.EnsureCreatures(test, null);
+                    var pop = sim.creatures ?? _run.EnsureCreatures(test);
                     var placed = pop.BringIn(session.body.Clone(), name, pt, count);
                     _designNote = placed.Count > 0 ? $"Brought in {placed.Count} of {name}: species {pop.SpeciesOf(placed[0].form)?.name}, a new family." : "There was no room there.";
                 });

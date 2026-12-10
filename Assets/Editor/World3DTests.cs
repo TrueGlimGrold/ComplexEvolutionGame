@@ -346,21 +346,21 @@ namespace Evolution.EditorTools
                 Check(found && cw.AirOxygen(deep) < 0.8f && cw.AirOxygen(deep) >= SimWorld.DeepCaveOxygen - 1e-4f, $"deep in a cave the air holds less ({cw.AirOxygen(deep):0.00})");
 
                 // Breathing: a plain body breathes air through its skin; gills breathe water.
-                var plain = CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin);
-                var gilled = plain.CloneDNA(); gilled.skin.SetAbsorption(Evolution.Organism.Nutrient.Oxygen, 0.2f); gilled.skin.waterBreathing = 1f; gilled.Rebuild(); gilled.UpdateGenome();
-                var lunged = plain.CloneDNA(); lunged.skin.SetAbsorption(Evolution.Organism.Nutrient.Oxygen, 0.2f); lunged.Rebuild(); lunged.UpdateGenome();
+                var plain = OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin);
+                var gilled = plain.Copy(); OldBodies.Skin(gilled).SetAbsorption(Evolution.Organism.Nutrient.Oxygen, 0.2f); OldBodies.Skin(gilled).waterBreathing = 1f; gilled.Rebuild();
+                var lunged = plain.Copy(); OldBodies.Skin(lunged).SetAbsorption(Evolution.Organism.Nutrient.Oxygen, 0.2f); lunged.Rebuild();
                 Check(plain.breatheAir >= 1.2f && plain.breatheWater < 0.5f && gilled.breatheWater > 3f && gilled.breatheAir == 0f && lunged.breatheAir > plain.breatheAir,
                       $"plain skin breathes air ({plain.breatheAir:0.0}x its need), gills breathe water ({gilled.breatheWater:0.0}x, none from air), lungs breathe air better ({lunged.breatheAir:0.0}x)");
                 Check(plain.dailyNeeds[CreatureNutrition.OxygenIndex] > 0f && Mathf.Abs(plain.dailyNeeds[CreatureNutrition.OxygenIndex] - plain.body.energyUpkeep * SimWorld.OxygenPerEnergy) < 1e-4f,
                       $"every tissue uses oxygen in proportion to its upkeep ({plain.dailyNeeds[CreatureNutrition.OxygenIndex]:0.00} kg a day for {plain.body.energyUpkeep:0.00} upkeep)");
-                var small = plain.CloneDNA(); small.plan.length *= 0.5f; small.plan.radius *= 0.5f; small.Rebuild(); small.UpdateGenome();
+                var smallG = plain.graph.Clone(); smallG.ScaleAll(0.5f); var small = CreatureForm.FromGraph(smallG, plain.brain);
                 small.SetReserves(30f, 3f); plain.SetReserves(30f, 3f);
                 float holdBig = plain.storeCapacity[CreatureNutrition.OxygenIndex] / plain.dailyNeeds[CreatureNutrition.OxygenIndex] * 1440f;
                 float holdSmall = small.storeCapacity[CreatureNutrition.OxygenIndex] / small.dailyNeeds[CreatureNutrition.OxygenIndex] * 1440f;
                 Check(holdBig > holdSmall && holdBig < 240f, $"a breath lasts longer for a bigger body ({holdSmall:0} min at {small.body.mass:0} kg, {holdBig:0} min at {plain.body.mass:0} kg)");
-                var gilledGenes = new Evolution.Organism.Genes(); gilledGenes.PutTissue("t", gilled.skin);
+                var gilledGenes = new Evolution.Organism.Genes(); gilledGenes.PutTissue("t", OldBodies.Skin(gilled));
                 var back = gilledGenes.GetTissue("t", "t");
-                var plainGenes = new Evolution.Organism.Genes(); plainGenes.PutTissue("t", plain.skin);
+                var plainGenes = new Evolution.Organism.Genes(); plainGenes.PutTissue("t", OldBodies.Skin(plain));
                 Check(Mathf.Approximately(back.waterBreathing, 1f) && !plainGenes.Has("t.waterBreathing"),
                       "water breathing is a gene of the tissue (written only when used, so older genomes stay the same)");
             }
@@ -402,7 +402,7 @@ namespace Evolution.EditorTools
 
                 // A creature walks into a cave through its mouth, along the floor, and back out.
                 var csim = new EvolutionSim(new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 2, founderGroups = 0 }, 3);
-                csim.creatures = new CreaturePopulation(csim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 2);
+                csim.creatures = new CreaturePopulation(csim, OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 2);
                 for (int d = 0; d < 400 && csim.creatures.creatures.Count == 0; d++) csim.Advance(1f);
                 var pop = csim.creatures;
                 foreach (var old in pop.creatures) old.dead = true;

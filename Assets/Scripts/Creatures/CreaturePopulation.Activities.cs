@@ -17,7 +17,7 @@ namespace Evolution.Creatures
     public partial class CreaturePopulation
     {
         /// <summary>The founders' instincts, used by every creature when brains are off (fixed, and free).</summary>
-        static readonly CreatureBrain Instinct = CreatureBrain.Founder(new System.Random(CreatureGenome.FounderBrainSeed));
+        static readonly CreatureBrain Instinct = CreatureBrain.Founder(new System.Random(BrainGenes.FounderSeed));
 
         /// <summary>Score bonus for carrying on with the same activity and target (so it doesn't dither).</summary>
         public const float Stickiness = 0.3f;
@@ -117,7 +117,7 @@ namespace Evolution.Creatures
         }
 
         /// <summary>The food value (0..1) of a creature's body to an eater: what the brain sees as "target food value".</summary>
-        public float FoodValueOf(Creature eater, CreatureForm body, float kg) => BodyFood(eater, body, kg, body.skin.hardness);
+        public float FoodValueOf(Creature eater, CreatureForm body, float kg) => BodyFood(eater, body, kg, body.body.OuterHardness);
 
         static bool Dormant(Creature c) => c.activity == CreatureActivity.Dormant && c.state == CreatureState.Acting;
         static bool Resting(Creature c) => c.activity == CreatureActivity.Rest && c.state == CreatureState.Acting;
@@ -481,7 +481,7 @@ namespace Evolution.Creatures
             bool kin = Related(o.form, c.form);
             x[CreatureBrain.SameSpecies] = SpeciesOf(o.form) == SpeciesOf(c.form) ? 1f : 0f;
             x[CreatureBrain.Kin] = kin ? 1f : 0f;
-            x[CreatureBrain.Food] = BodyFood(c, o.form, o.form.body.mass * Mathf.Max(0f, o.growth - (o.form.stats?.buriedShare ?? 0f)), o.form.skin.hardness);   // only what is above the ground can be eaten
+            x[CreatureBrain.Food] = BodyFood(c, o.form, o.form.body.mass * Mathf.Max(0f, o.growth - (o.form.stats?.buriedShare ?? 0f)), o.form.body.OuterHardness);   // only what is above the ground can be eaten
             // Danger: its chance of beating me (own kind doesn't count, unless it is coming for me).
             bool comingForMe = o.aim.body == c && (o.activity == CreatureActivity.Attack || o.activity == CreatureActivity.Eat);
             float theirOdds = Odds(o, c);
@@ -502,7 +502,7 @@ namespace Evolution.Creatures
             x[CreatureBrain.Size] = RelSize(m.kg, c.form.body.mass * c.growth);
             x[CreatureBrain.SameSpecies] = SpeciesOf(m.form) == SpeciesOf(c.form) ? 1f : 0f;
             x[CreatureBrain.Kin] = Related(m.form, c.form) ? 1f : 0f;
-            x[CreatureBrain.Food] = BodyFood(c, m.form, m.kg, m.form.skin.hardness * 0.5f);
+            x[CreatureBrain.Food] = BodyFood(c, m.form, m.kg, m.form.body.OuterHardness * 0.5f);
             x[CreatureBrain.Remembered] = Remembered(c, m.form);
             Surroundings(c, m.pos, x);
         }
@@ -546,9 +546,7 @@ namespace Evolution.Creatures
         /// <summary>Food value of a body, alive or dead.</summary>
         float BodyFood(Creature c, CreatureForm f, float kg, float hardness)
         {
-            float res = Mathf.Clamp01(c.form.gut.chemicalResistance.poison);
-            return FoodValue(c, CreatureNutrition.MeatFood(f), CreatureNutrition.MeatEnergyPerKg(f), c.form.body.BiteRateAgainst(hardness),
-                             kg, 1f - 0.6f * f.plan.toxin * (1f - res));
+            return FoodValue(c, CreatureNutrition.MeatFood(f), CreatureNutrition.MeatEnergyPerKg(f), c.form.body.BiteRateAgainst(hardness), kg, 1f);
         }
 
         /// <summary>Food value of water: it gives only water, so it is worth how thirsty the body is.</summary>
@@ -790,7 +788,7 @@ namespace Evolution.Creatures
         {
             var s = _sim.settings;
             var m = c.aim.carcass;
-            float kg = Mathf.Min(m.kg, c.form.body.BiteRateAgainst(m.form.skin.hardness * 0.5f) * vigor * days);
+            float kg = Mathf.Min(m.kg, c.form.body.BiteRateAgainst(m.form.body.OuterHardness * 0.5f) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, m.form, kg);
             m.kg -= kg;
@@ -810,7 +808,6 @@ namespace Evolution.Creatures
             meatKgEaten += kg;
             c.eatenKg += kg;
             Ate(c, FoodKind.Meat, kg);
-            Poison(c, f.plan.toxin, kg);   // a poisonous body sickens whoever eats it
         }
 
         /// <summary>
@@ -865,7 +862,7 @@ namespace Evolution.Creatures
             float buried = o.form.stats?.buriedShare ?? 0f;
             if (PullsOut(c, o)) buried = 0f;   // step 227a: it pulls harder than the body is anchored, so it can reach its buried part too
             float reachable = Mathf.Max(0f, o.growth - buried) * o.form.body.mass;   // an eater above the ground can't reach the rest
-            float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.skin.hardness) * vigor * days);
+            float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.body.OuterHardness) * vigor * days);
             if (kg <= 0f) { FinishMeal(c, null); return; }
             // Step 270: what a body holds is in its tissue (an eater gets it with the meat, as always). Storage tissue holds no more,
             // but an eater that can't reach it (too high, under too hard a cover, underground) can't eat that share of the body: each
@@ -1006,7 +1003,7 @@ namespace Evolution.Creatures
             c.distance += step;
             c.energy -= step * c.form.MoveCostPerMetre(_sim.settings) * _sim.settings.moveCostFactor * cf * c.growth;   // (step 245: the slider)
             // The recorded walk advances one cycle per cycleDistance metres, so the feet don't skate (shorter strides when small).
-            float perCycle = (c.form.gait != null && c.form.gait.Moves ? c.form.gait.cycleDistance : body.stride * body.gripEfficiency) * LengthScale(c);
+            float perCycle = c.form.CycleDistance * LengthScale(c);
             c.gaitPhase += step / Mathf.Max(1e-3f, perCycle);
             int cellBefore = w.CellOf(c.pos);
             c.pos = w.Wrap(next);   // Phase 22: on a tile, off one edge and in at the other

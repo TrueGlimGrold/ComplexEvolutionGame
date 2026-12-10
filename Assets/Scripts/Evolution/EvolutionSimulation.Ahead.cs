@@ -23,7 +23,6 @@ namespace Evolution.Sim
         public void SimulateAhead(float years, string saveAs = null)
         {
             if (Sim == null || years <= 0f) return;
-            if (Trials != null) EndTrials(true);
             _aheadFrom = Sim.Years; _aheadTo = Sim.Years + years; _aheadSaveAs = saveAs;
             _aheadClock = System.Diagnostics.Stopwatch.StartNew();
             fastForward = true; paused = false;

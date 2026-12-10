@@ -55,7 +55,6 @@ namespace Evolution.Sim
             p.frameBudgetMs = Mathf.Round(SliderRow("Time per frame", p.frameBudgetMs, 5f, 60f, $"{p.frameBudgetMs:0} ms"));
             p.fastForwardBudgetMs = Mathf.Round(SliderRow("Max frame time", p.fastForwardBudgetMs, 50f, 1000f, $"{p.fastForwardBudgetMs:0} ms") / 10f) * 10f;
             p.autosaveYears = Mathf.Round(SliderRow("Autosave every", p.autosaveYears, 0f, 200f, p.autosaveYears <= 0f ? "never" : $"{p.autosaveYears:0} years") / 5f) * 5f;
-            p.showGaitTrials = ToggleRow("Show first race", p.showGaitTrials);
             GUILayout.Label("<i>Time per frame: how much of each frame the simulation may use (more = faster at high speeds, a less smooth picture). " +
                             "Max frame time: the same in Max, where nothing is drawn.</i>", _small);
 
@@ -222,7 +221,7 @@ namespace Evolution.Sim
         void TutorialCard()
         {
             var p = _run.prefs;
-            if (p == null || p.tutorialDone || _run.Trials != null) return;
+            if (p == null || p.tutorialDone) return;
             if (_run.paused) _tutorialPaused = true;
             if (_tutorialStep < TutorialCards.Length && TutorialStepDone(_tutorialStep)) { _tutorialStep++; _tutorialPaused = false; }
             if (_tutorialStep >= TutorialCards.Length) { p.tutorialDone = true; p.Save(); return; }

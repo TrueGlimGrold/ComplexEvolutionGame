@@ -22,24 +22,21 @@ namespace Evolution.EditorTools
             var assets = TreeSceneSetup.EnsureAssets();
             var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
             var sim = new Evolution.Sim.EvolutionSim(s, 4);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
             Check(s.creatureAttacks && pop.creatures.Count > 0, "attacks are on");
             Vector2 spot = pop.creatures[0].pos;
             var preyForm = pop.founder;
             var queue = new TrialQueue();
-            void Measure(CreatureForm f, int seed) { queue.RunNow(new AttackTrial(f, seed, (r, c) => f.attacks = r)); }
+            void Measure(CreatureForm f, int seed) { var card = Evolution.Body.Trials.AbilityTrial.RunNow(f.graph, out _); f.ability = card; f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1); }
 
             int makeSeed = 100;
             // Step 216: an exact body's size is its sections': grow the body itself (the old copy's plan no longer sets it).
             void Grow(CreatureForm f, float length) { if (f.graph != null && f.Length > 0f) f.graph.ScaleAll(length / f.Length); }
-            CreatureForm Make(System.Action<CreatureForm> change) { var f = preyForm.CloneDNA(); change(f); f.Rebuild(); Measure(f, makeSeed++); return f; }   // fixed seeds: repeatable attack trials
-            var predatorForm = Make(f =>
-            {
-                f.plan.length = 2.4f; f.plan.radius = 0.25f; f.plan.mouthSharpness = 0.9f; f.plan.mouthOpening = 0.9f; Grow(f, 2.4f);   // big, tearing jaws
-                f.gut.SetAbsorption(Organism.Nutrient.Protein, 2f);
-            });
+            // The founder's body grown to a length, then changed.
+            CreatureForm Make(System.Action<CreatureForm> change, float length = 0f) { var f = preyForm.Copy(); if (length > 0f) Grow(f, length); change?.Invoke(f); f.Rebuild(); Measure(f, makeSeed++); return f; }
+            var predatorForm = Make(f => OldBodies.Gut(f).SetAbsorption(Organism.Nutrient.Protein, 2f), 2.4f);   // big, and takes in protein well
             predatorForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = 10f;
 
             // 82/83 (Phase 16: Attack aimed at a body): an attack ends in a fight; the loser becomes a carcass that the winner eats.
@@ -73,29 +70,6 @@ namespace Evolution.EditorTools
                 sim.Advance(0.2f);
                 Check(pop.scavengedKg > before, $"another creature scavenges the carcass ({pop.scavengedKg - before:0.0} kg), counted apart from kills");
             }
-
-            // 85: prey defences.
-            var toxicForm = Make(f => f.plan.toxin = 1f);
-            Check(toxicForm.body.toxinUpkeep > 0f, $"a skin toxin costs upkeep ({toxicForm.body.toxinUpkeep:0.00}/day at 100%)");
-            var eater = pop.Introduce(preyForm, spot + new Vector2(12f, 0f));
-            var resistantForm = preyForm.CloneDNA(); resistantForm.gut.chemicalResistance.poison = 0.9f; resistantForm.Rebuild(); resistantForm.attacks = preyForm.attacks;
-            var resistant = pop.Introduce(resistantForm, spot + new Vector2(14f, 0f));
-            var dead = pop.Introduce(toxicForm, spot + new Vector2(13f, 1f));
-            dead.dead = true; dead.deathCause = "Starvation";
-            sim.Advance(0.01f);
-            var toxicMeat = sim.carcasses.LastOrDefault(m => m.form == toxicForm);
-            if (toxicMeat != null)
-            {
-                eater.health = 1f; resistant.health = 1f;
-                foreach (var c in new[] { eater, resistant }) { pop.Order(c, CreatureActivity.Eat, Target.Of(toxicMeat), true); c.decisionTimer = 10f; }
-                sim.Advance(0.3f);
-                Check(eater.health < resistant.health, $"eating a poisonous creature sickens (health {eater.health:0.00}); a poison-resistant gut suffers less ({resistant.health:0.00})");
-            }
-            eater.energy = resistant.energy = 0.3f * preyForm.body.cost;
-            float plainValue = pop.FoodValueOf(eater, preyForm, preyForm.body.mass);
-            float toxicValue = pop.FoodValueOf(eater, toxicForm, toxicForm.body.mass);
-            float resistValue = pop.FoodValueOf(resistant, toxicForm, toxicForm.body.mass);
-            Check(toxicValue < plainValue * 0.7f && resistValue > toxicValue, $"a poisonous body has less food value (the brain's \"target food value\": {plainValue:0.00} -> {toxicValue:0.00}; {resistValue:0.00} to a poison-resistant gut)");
 
             // Phase 20 (step 194): points are hard tissue in cones on an exact body (the moving founder with three on its back).
             var spikyG = Evolution.Body.Founders.Mover();
@@ -135,8 +109,8 @@ namespace Evolution.EditorTools
             if (food != null)
             {
                 food.growth = 1f;
-                var weakForm = Make(f => { f.plan.length = 0.8f; f.plan.radius = 0.08f; Grow(f, 0.8f); });
-                var strongForm = Make(f => { f.plan.length = 2.4f; f.plan.radius = 0.25f; Grow(f, 2.4f); });
+                var weakForm = Make(null, 0.8f);
+                var strongForm = Make(null, 2.4f);
                 strongForm.brain.direct[(int)CreatureActivity.Attack * CreatureBrain.Inputs + CreatureBrain.Bias] = -10f;
                 var weakEater = pop.Introduce(weakForm, food.pos + new Vector2(0.5f + CreaturePopulation.Reach(food) * 0.5f, 0f));
                 pop.Order(weakEater, CreatureActivity.Eat, Target.Of(food), true); weakEater.decisionTimer = 10f;

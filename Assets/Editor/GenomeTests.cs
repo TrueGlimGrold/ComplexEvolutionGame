@@ -34,40 +34,31 @@ namespace Evolution.EditorTools
             Check(shown.energyUpkeepPerKg == gutT.energyUpkeepPerKg && shown.hideFlags == HideFlags.DontSave, "a tissue can be turned into a temporary asset for inspection");
             Object.DestroyImmediate(shown);
 
-            // 2. Built-in default creature: no assets at all.
-            var def = CreatureForm.CreateDefault();
-            var fromDefaults = CreatureForm.Create(new CreaturePlan(), TissueDefaults.Gut(), TissueDefaults.Muscle(), TissueDefaults.Skin());
-            Check(fromDefaults.genome.baseSeed == 0 && fromDefaults.genome.DeltaCount == 0, $"the default creature is genome '{fromDefaults.genome}' (base 0, no deltas)");
-            Check(SameBody(def, fromDefaults, out string why0), "seed 0 rebuilds the default creature without any assets" + why0);
+            // 2. Phase 33: the old built-in default creature (genome base 0, from an old save or seed string) still turns into a body, with no assets.
+            var fromDefaults = CreatureForm.FromLegacy(new LegacyGenome(0, null).ToLegacy());
+            Check(fromDefaults.graph.sections.Count > 0 && fromDefaults.body.mass > 0f, $"an old genome (base 0) turns into a body of {fromDefaults.graph.sections.Count} sections, {fromDefaults.body.mass:0.#} kg, without any assets");
 
-            // 3. Creatures: a long chain of mutations (body + brain), each form round-tripped.
-            var founder = CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin);
-            Check(founder.genome.DeltaCount == 0, $"a founder is just its base seed ({founder.genome})");
+            // 3. Bodies: a long chain of mutations (body + brain), each form round-tripped through its genome text.
+            var founder = OldBodies.Default();
             var rng = new System.Random(11);
             var forms = new System.Collections.Generic.List<CreatureForm> { founder };
-            int bad = 0, textBad = 0, maxDeltas = 0; long totalDeltas = 0, totalChars = 0;
+            int bad = 0, maxChars = 0; long totalChars = 0;
             string firstBad = "";
+            CreatureForm Read(string text) => Evolution.Body.BodyGenome.TryImport(text, out var bg, out _, false) ? CreatureForm.FromGraph(bg.ToGraph(), bg.Brain() != null ? BrainGenes.Get(bg.Brain()) : null) : null;
             for (int i = 0; i < 300; i++)
             {
                 var parent = forms[rng.Next(forms.Count)];
-                var f = parent.CloneDNA();
-                CreatureTraits.Mutate(f, rng, 0.3f);
-                f.brain.Mutate(rng, 0.3f, 0.25f, 12);
-                f.UpdateGenome();
+                var brain = parent.brain.Clone();
+                brain.Mutate(rng, 0.3f, 0.25f, 12);
+                var f = CreatureForm.FromGraph(Evolution.Body.BodyMutator.Mutate(parent.graph, rng, out _) ?? parent.graph, brain);
                 forms.Add(f);
-
-                var back = f.genome.ToForm();
-                if (!SameBody(f, back, out string why) || back.genome.ToString() != f.genome.ToString()) { bad++; if (firstBad == "") firstBad = why; }
-                string text = f.genome.ToString();
-                if (!CreatureGenome.TryParse(text, out var parsed) || !SameBody(f, parsed.ToForm(), out _)) textBad++;
-                totalDeltas += f.genome.DeltaCount; totalChars += text.Length;
-                maxDeltas = Mathf.Max(maxDeltas, f.genome.DeltaCount);
+                string text = f.Genome;
+                var back = Read(text);
+                if (back == null || !SameBody(f, back, out string why) || back.Genome != text) { bad++; if (firstBad == "") firstBad = back == null ? " — unreadable" : SameBody(f, back, out string w2) ? " — text differs" : w2; }
+                totalChars += text.Length; maxChars = Mathf.Max(maxChars, text.Length);
             }
-            int genes = CreatureGenome.Flatten(founder).Count;
-            Check(bad == 0, $"300 mutated creatures: genome -> body -> genome gives identical stats and genome ({bad} differ){firstBad}");
-            Check(textBad == 0, $"the text form of every creature genome rebuilds it exactly ({textBad} differ)");
-            sb.AppendLine($"  creature genes {genes}; mean {totalDeltas / 300f:0.0} deltas (max {maxDeltas}), mean text {totalChars / 300f:0} chars. " +
-                          $"Example 1-mutation genome: {forms[1].genome}");
+            Check(bad == 0, $"300 mutated bodies: genome -> body -> genome gives identical stats and genome ({bad} differ){firstBad}");
+            sb.AppendLine($"  mean genome text {totalChars / 300f:0} chars (max {maxChars})");
 
             // 4. The two founders as exact body strings (step 187): written and read back unchanged.
             var settings = new SimSettings();
@@ -87,7 +78,7 @@ namespace Evolution.EditorTools
             settings.maxCreatures = TestWorld.MaxBodies;   // Phase 19: rooted bodies fill a full world; keep the run short
             settings.creatureArrivalMinBodies = 0;
             var sim = new EvolutionSim(settings, 5);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin), 5);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), a.gut, a.muscle, a.skin), 5);
             for (int d = 0; d < 25 * 360; d++) sim.Advance(1f);
             int assetsAfter = Resources.FindObjectsOfTypeAll<TissueMaterial>().Length;
             Check(assetsAfter == assetsBefore, $"25 simulated years created no TissueMaterial assets ({assetsBefore} before, {assetsAfter} after; " +
@@ -103,9 +94,9 @@ namespace Evolution.EditorTools
             foreach (var f in sim.creatures.forms.Where(f => f.alive > 0))
             {
                 var lf = loaded.creatures.forms.FirstOrDefault(x => x.id == f.id);
-                if (lf == null || lf.alive != f.alive || !SameBody(f, lf, out _) || (f.gait != null && lf.gait == null)) fDiff++;
+                if (lf == null || lf.alive != f.alive || !SameBody(f, lf, out _)) fDiff++;
             }
-            Check(fDiff == 0, $"every living body form is rebuilt identically, walk included ({fDiff} differ)");
+            Check(fDiff == 0, $"every living body form is rebuilt identically ({fDiff} differ)");
             Check(Mathf.Approximately(loaded.Years, sim.Years), $"the clock is restored (year {sim.Years:0.00} -> {loaded.Years:0.00})");
             bool ran = true;
             try { for (int d = 0; d < 2 * 360; d++) loaded.Advance(1f); }
@@ -126,17 +117,12 @@ namespace Evolution.EditorTools
             if (a.mass != b.mass) why = $" — mass {a.mass} vs {b.mass}";
             else if (a.cost != b.cost) why = $" — cost {a.cost} vs {b.cost}";
             else if (a.energyUpkeep != b.energyUpkeep) why = $" — upkeep {a.energyUpkeep} vs {b.energyUpkeep}";
-            else if (a.biteRate != b.biteRate || a.digestEfficiency != b.digestEfficiency || a.reach != b.reach) why = " — mouth stats differ";
-            else if (!a.jointTorque.SequenceEqual(b.jointTorque) || !a.jointBend.SequenceEqual(b.jointBend)) why = " — joints differ";
-            else if (GaitTrial.BodyKey(a) != GaitTrial.BodyKey(b)) why = " — gait-race body key differs";
+            else if (a.biteRate != b.biteRate || a.digestEfficiency != b.digestEfficiency || a.intakeHardness != b.intakeHardness) why = " — intake stats differ";
+            else if (a.sight != b.sight || a.moveCostPerMetre != b.moveCostPerMetre) why = " — sight or moving differs";
             else if (!x.dailyNeeds.SequenceEqual(y.dailyNeeds) || !x.absorption.SequenceEqual(y.absorption)) why = " — nutrition differs";
             else if (x.brain.Connections != y.brain.Connections || !x.brain.direct.SequenceEqual(y.brain.direct)) why = " — brain differs";
-            else if (CreatureTraitsDiffer(x, y)) why = " — traits differ";
             return why == "";
         }
-
-        static bool CreatureTraitsDiffer(CreatureForm x, CreatureForm y) =>
-            x.gut.nutritionReport != y.gut.nutritionReport || x.skin.grip != y.skin.grip || x.muscle.tensileStrength != y.muscle.tensileStrength;
 
     }
 }

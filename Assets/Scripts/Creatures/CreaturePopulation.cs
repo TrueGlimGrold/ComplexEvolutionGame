@@ -131,34 +131,6 @@ namespace Evolution.Creatures
         public List<LifeEntry> history;
     }
 
-    /// <summary>One gait race, for the log and the HUD.</summary>
-    public class GaitRaceRecord
-    {
-        public float year;
-        public CreatureForm form;
-        public string reason;            // "founder", "new body", "re-race"
-        public float[] distances;
-        public string[] notes;
-        public int winner;
-        public float oldDistance = float.NaN, newDistance;
-        public bool changed;             // the walking animation changed
-        public float speedPerDay;
-
-        public string Summary()
-        {
-            var inv = CultureInfo.InvariantCulture;
-            string best = newDistance.ToString("0.00", inv);
-            if (reason == "same body as before")
-                return $"reused the walk of an identical body: {best} m in 10 s";
-            if (reason == "founder")
-                return $"best of {distances.Length} walking variants went {best} m in 10 s";
-            if (reason == "new body")
-                return changed ? $"a new walk (variant {winner + 1}) beat the inherited one: {best} m vs {distances[0].ToString("0.00", inv)} m in 10 s"
-                               : $"the inherited walk still won: {best} m in 10 s";
-            return changed ? $"found a better walk: {oldDistance.ToString("0.00", inv)} -> {best} m in 10 s"
-                           : $"no better walk found (still {best} m in 10 s)";
-        }
-    }
 
     /// <summary>
     /// Every living body (roadmap Phase 19: one population, one engine). Bodies run on continuous time (any number of days
@@ -181,10 +153,8 @@ namespace Evolution.Creatures
         public readonly List<int> popHistory = new List<int>();
         /// <summary>Living species at the end of each year.</summary>
         public readonly List<int> speciesHistory = new List<int>();
-        public readonly List<GaitRaceRecord> races = new List<GaitRaceRecord>();
-        public event Action<GaitRaceRecord> OnRace;
         public bool arrived;
-        public int born, starved, oldAge, malnourished, gaitImprovements, froze, overheated, killed;
+        public int born, starved, oldAge, malnourished, froze, overheated, killed;
         /// <summary>Deaths from running out of oxygen (step 171).</summary>
         public int suffocated;
         public int trampled, storesTaken, storesHidden, fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
@@ -202,39 +172,22 @@ namespace Evolution.Creatures
         /// <summary>How many forms have been made here so far (Phase 22: a tile's rate of new forms).</summary>
         public int FormsMade => _nextFormId - 1;
 
-        /// <param name="founderRace">The founder's gait race, if it was already run (e.g. shown on screen before the simulation). Otherwise it is raced now.</param>
         /// <summary>A population with the built-in founders (step 187): the rooted founder is planted now; the moving founder arrives later.</summary>
         public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.Mover()), seed) { }
 
-        /// <summary>A population whose moving founder is <paramref name="founder"/> (run on its exact body), with the built-in rooted founder planted now.</summary>
-        public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed, RaceResult founderRace = null)
+        /// <summary>A population whose moving founder is <paramref name="founder"/>, with the built-in rooted founder planted now.</summary>
+        public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed)
         {
             _sim = sim;
             _rng = new System.Random(seed ^ 0x5eed);
             _attackSeed = seed ^ 0x47ac;
-            // Step 186: every body runs on its exact body graph.
-            // The old default creature becomes the built-in moving founder (the same tissues and features on 2 sections).
-            if (!founder.Exact) founder = founder.genome.baseSeed == 0 && founder.genome.DeltaCount == 0
-                ? CreatureForm.FromGraph(Body.Founders.Mover(), founder.brain)
-                : CreatureForm.FromGraph(Body.BodyConvert.FromCreature(founder), founder.brain);
             this.founder = founder;
             founder.id = _nextFormId++;
             founder.name = "C" + founder.id;
             founder.bornYear = sim.Years;
             forms.Add(founder);
-            if (founder.Exact) { }   // no worm gait race: it moves as its trials found
-            else if (founderRace != null)
-            {
-                Apply(founder, founderRace, false, "founder");
-                trials.Store(GaitTrial.KindName, GaitTrial.BodyKey(founder.body), founderRace);
-            }
-            else
-            {
-                // The founders must be able to walk when they arrive, so their first race runs right away.
-                trials.RunNow(new GaitTrial(founder, GaitLab.FreshVariants(founder.GaitJoints, _rng), "founder", true,
-                                            (res, cached) => Apply(founder, res, false, "founder")));
-            }
-            QueueAttackTrial(founder, true);
+            // The founders must know how they can move when they arrive, so their trials run right away.
+            QueueAttacks(founder);
             QueueAbilityCard(founder, true);
             AssignSpecies(founder);
             SetUpRootedFounder();
@@ -248,8 +201,7 @@ namespace Evolution.Creatures
             r.id = _nextFormId++;
             r.name = "C" + r.id;
             r.bornYear = _sim.Years;
-            r.gait ??= founder.gait;
-            r.attacks ??= AttackProfile.Estimate(r.body);
+            r.attacks ??= AttackProfile.Estimate(r);
             forms.Add(r);
             rootedFounder = r;
             QueueAbilityCard(r, true);
@@ -326,29 +278,18 @@ namespace Evolution.Creatures
             return w.openWater[cell] && f.ability != null && Mathf.Max(f.ability.swimSurface, f.ability.swimSubmerged) > 0f;
         }
 
-        /// <summary>
-        /// Gives a form its attack profile: an estimate (or the parent's) at once, and the real one from an attack trial, run now
-        /// (founders) or in the background. Uses its own random numbers, so it never changes the rest of the simulation.
-        /// </summary>
-        void QueueAttackTrial(CreatureForm f, bool now)
+        /// <summary>Gives a form its attacks: the ones its ability card measured, or (until it has one) an estimate or its parent's.</summary>
+        void QueueAttacks(CreatureForm f)
         {
-            if (f.Exact && f.ability != null) { f.attacks = AttackProfile.FromCard(f.ability, f.stats?.intakeSection ?? -1); return; }
-            if (f.attacks == null) f.attacks = AttackProfile.Estimate(f.body);
-            if (!_sim.settings.attackTrials || f.Exact) return;   // an exact body's attacks come with its ability card (Phase 20)
-            f.attackPending = true;
-            var trial = new AttackTrial(f, _attackSeed ^ (f.id * 7919), (res, cached) =>
-            {
-                f.attackPending = false;
-                if (res != null) f.attacks = res;
-            });
-            if (now) trials.RunNow(trial); else trials.Enqueue(trial, true);
+            if (f.ability != null) { f.attacks = AttackProfile.FromCard(f.ability, f.stats?.intakeSection ?? -1); return; }
+            if (f.attacks == null) f.attacks = AttackProfile.Estimate(f);
         }
 
         int _attackSeed;
 
-        /// <summary>Background physics trials (gait races) for new and re-racing body forms, with a result cache.</summary>
+        /// <summary>Background physics trials, with a result cache.</summary>
         public TrialQueue trials { get; private set; } = new TrialQueue();
-        /// <summary>Phase 15 ability cards: a queue of its own, so the gait races (and so the run) are never delayed.</summary>
+        /// <summary>Phase 15 ability cards: a queue of their own.</summary>
         public TrialQueue abilityTrials { get; private set; } = new TrialQueue();
         /// <summary>Phase 22: false for a tile that shares another tile's trial queues (only the owner runs them, once a day for all tiles).</summary>
         public bool pumpTrials = true;
@@ -359,68 +300,20 @@ namespace Evolution.Creatures
             trials.TransferTo(owner.trials); abilityTrials.TransferTo(owner.abilityTrials);   // what it had queued (a loaded tile) runs there
             trials = owner.trials; abilityTrials = owner.abilityTrials; pumpTrials = false;
         }
-        /// <summary>Body forms walking with their parent's gait while their own race waits in the queue.</summary>
-        public int GaitsPending { get { int n = 0; foreach (var f in forms) if (f.gaitPending && f.alive > 0) n++; return n; } }
 
         float Rand(float a, float b) => a + (float)_rng.NextDouble() * (b - a);
 
         public int FormsAlive { get { int n = 0; foreach (var f in forms) if (f.alive > 0) n++; return n; } }
 
-        /// <summary>Called once a year: some living forms race again to see if a better walk exists for the same body.</summary>
+        /// <summary>Called once a year: the population's yearly records.</summary>
         public void RecordYear()
         {
             popHistory.Add(creatures.Count);
             RecordSpeciesYear();
             PruneKillTimes();
             speciesHistory.Add(SpeciesAlive);
-            var s = _sim.settings;
-            for (int i = 0; i < forms.Count; i++)
-            {
-                var f = forms[i];
-                if (f.alive <= 0 || f.gaitPending || _rng.NextDouble() >= s.gaitRelearnChance || f.Exact) continue;
-                var form = f;
-                // A re-race deliberately looks for a better walk, so it never takes a cached result; it runs in the background.
-                trials.Enqueue(new GaitTrial(form, GaitLab.Challengers(form.gait?.genome, form.GaitJoints, _rng), "re-race", false, (res, cached) =>
-                {
-                    var rec = Apply(form, res, true, "re-race");
-                    if (rec != null && rec.changed)
-                    {
-                        gaitImprovements++;
-                        _sim.Log($"Creature form {form.name} re-raced and {rec.Summary()} ({rec.speedPerDay:0.0} m/day). Its walking animation changed.");
-                    }
-                }));
-            }
         }
 
-        /// <summary>
-        /// Takes a race's winner as the form's walk. With a baseline (variant 1 = the walk it already had or inherited),
-        /// the animation only changes if another variant went further.
-        /// </summary>
-        GaitRaceRecord Apply(CreatureForm f, RaceResult res, bool hasBaseline, string reason)
-        {
-            if (res == null || res.winner == null) return null;
-            var old = f.gait;
-            var rec = new GaitRaceRecord
-            {
-                year = _sim.Years, form = f, reason = reason, distances = res.distances, notes = res.notes, winner = res.winnerIndex,
-                oldDistance = old != null ? old.raceDistance : float.NaN, newDistance = res.winner.raceDistance,
-                changed = !hasBaseline || res.winnerIndex != 0,
-            };
-            if (reason == "re-race" && !rec.changed && old != null)
-                old.races++;   // same body, same walk won: keep the saved animation
-            else
-            {
-                // A new body re-records even the inherited walk, because it moves differently in this body.
-                res.winner.races = (old?.races ?? 0) + 1;
-                res.winner.improvements = (old?.improvements ?? 0) + (hasBaseline && rec.changed ? 1 : 0);
-                f.gait = res.winner;
-            }
-            rec.speedPerDay = f.SpeedPerDay(_sim.settings.crawlSecondsPerDay);
-            f.gaitHistory.Add($"Year {rec.year:0}: {reason}: {rec.Summary()}");
-            races.Add(rec);
-            OnRace?.Invoke(rec);
-            return rec;
-        }
 
         /// <summary>Year the next group of founders arrives after a die-out (-1 = none scheduled).</summary>
         public float returnYear = -1f;
@@ -448,9 +341,8 @@ namespace Evolution.Creatures
                 CreatureHistory.Add(newcomer, LifeEvent.Arrived, _sim.Day);
             }
             var b = founder.body;
-            _sim.Log($"{what} {count} creatures arrived. Each has {founder.Joints} joint(s), {b.mass:0} kg " +
-                     $"(gut {b.gutStats.mass:0}, muscle {b.muscleStats.mass:0}, skin {b.skinStats.mass:0}) and walks the way that won its gait race: " +
-                     $"{founder.gait?.raceDistance:0.00} m in 10 s = {founder.SpeedPerDay(s.crawlSecondsPerDay):0.0} m/day.");
+            _sim.Log($"{what} {count} creatures arrived. Each has {founder.graph.sections.Count} sections, {founder.Joints} joint(s), {b.mass:0.#} kg, " +
+                     $"and moves as its trials found: {founder.SpeedPerDay(s.crawlSecondsPerDay):0.0} m/day.");
         }
         /// <summary>
         /// Background trials: a few physics steps per simulated day. In play mode never more than a few milliseconds per frame (so it
@@ -684,24 +576,16 @@ namespace Evolution.Creatures
             return true;
         }
 
-        /// <summary>A mutated body: a new form, which gets its own 10-second gait race before it can walk.</summary>
+        /// <summary>A mutated body: a new form (one of the body model's mutations, and its brain's).</summary>
         CreatureForm NewForm(CreatureForm parent)
         {
-            if (parent.Exact)
-            {
-                // An exact body mutates as a body graph (one of the body model's mutations), and its brain as always.
-                Body.BodyMutator.AddSectionWeight = _sim.settings.addSectionWeight;   // step 245: the live slider
-                var g = Body.BodyMutator.Mutate(parent.graph, _rng, out string what) ?? parent.graph;
-                var brain = parent.brain.Clone();
-                var s = _sim.settings;
-                string m = what ?? "no change";
-                if (s.creatureBrains) m += "; " + brain.Mutate(_rng, s.brainMutationStrength, s.brainNeuronMutationChance, s.brainMaxNeurons);
-                return RegisterForm(CreatureForm.FromGraph(g, brain), parent, m);
-            }
-            var f = parent.CloneDNA();
-            // Behaviour evolves with the body: the brain mutates too.
-            string mutation = MutateDNA(f);
-            return RegisterForm(f, parent, mutation);
+            Body.BodyMutator.AddSectionWeight = _sim.settings.addSectionWeight;   // step 245: the live slider
+            var g = Body.BodyMutator.Mutate(parent.graph, _rng, out string what) ?? parent.graph;
+            var brain = parent.brain.Clone();
+            var s = _sim.settings;
+            string m = what ?? "no change";
+            if (s.creatureBrains) m += "; " + brain.Mutate(_rng, s.brainMutationStrength, s.brainNeuronMutationChance, s.brainMaxNeurons);
+            return RegisterForm(CreatureForm.FromGraph(g, brain), parent, m);
         }
 
         // ---------------- Wounds and fights (the resolver is used by attacks between creatures in a later phase) ----------------
@@ -928,11 +812,11 @@ namespace Evolution.Creatures
         {
             var card = c.form.ability;
             if (!c.form.Exact || card == null) return v * flee;
-            float run = Mathf.Max(card.run, card.walk) * CreatureForm.ExactSpeedScale * c.form.body.endurance * c.fx.speed * SpeedScale(c);
+            float run = Mathf.Max(card.run, card.walk) * CreatureForm.ExactSpeedScale * c.fx.speed * SpeedScale(c);
             return Mathf.Min(v * flee, Mathf.Max(v, run));
         }
 
-        /// <summary>Metres a second it moves when it hurries (its ability card or gait race; wounds slow it).</summary>
+        /// <summary>Metres a second it moves when it hurries (its ability card; wounds slow it).</summary>
         float SpeedPerSecond(Creature c) =>
             c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) / Mathf.Max(1e-3f, _sim.settings.crawlSecondsPerDay) * c.fx.speed * SpeedScale(c);
 
@@ -976,8 +860,7 @@ namespace Evolution.Creatures
                 form.id = _nextFormId++;
                 form.name ??= "C" + form.id;
                 form.bornYear = _sim.Years;
-                form.gait ??= founder.gait;
-                form.attacks ??= AttackProfile.Estimate(form.body);
+                form.attacks ??= AttackProfile.Estimate(form);
                 forms.Add(form);
                 AssignSpecies(form);
                 QueueAbilityCard(form);
@@ -987,8 +870,7 @@ namespace Evolution.Creatures
 
         /// <summary>
         /// Puts creatures the player made (designer or seed string, roadmap steps 115 and 118) into the world around a point.
-        /// A new form joins the population and its species; if it hasn't run its trials yet, its gait race and attack trial
-        /// are queued (it walks like the founder meanwhile). Placing creatures before the first ones arrive counts as their arrival.
+        /// A new form joins the population and its species; if it hasn't run its trials yet, its trials are queued. Placing creatures before the first ones arrive counts as their arrival.
         /// </summary>
         /// <param name="ownSpecies">Designer tool 3: always a species of its own (a new family, or a new branch of its parent's).</param>
         public List<Creature> Place(CreatureForm form, Vector2 pos, int count, bool trialsDone, bool ownSpecies = false)
@@ -1000,22 +882,7 @@ namespace Evolution.Creatures
                 form.bornYear = _sim.Years;
                 forms.Add(form);
                 AssignSpecies(form, null, ownSpecies);
-                var rng = new System.Random(_attackSeed ^ (form.id * 7907));   // its own random numbers: placing never shifts the rest of the run
-                if (form.Exact) form.gait ??= founder.gait;   // an exact body moves by its ability card: no gait race
-                else if (trialsDone && form.gait != null)
-                    trials.Store(GaitTrial.KindName, GaitTrial.BodyKey(form.body), new RaceResult { winner = form.gait, distances = form.gait.variantDistances });
-                else
-                {
-                    form.gait ??= founder.gait;
-                    form.gaitPending = true;
-                    var f = form;
-                    trials.Enqueue(new GaitTrial(f, GaitLab.FreshVariants(f.GaitJoints, rng), "player design", true, (res, cached) =>
-                    {
-                        f.gaitPending = false;
-                        Apply(f, res, false, cached ? "same body as before" : "player design");
-                    }));
-                }
-                if (!trialsDone || form.attacks == null) QueueAttackTrial(form, false);
+                QueueAttacks(form);
                 QueueAbilityCard(form);
             }
             var placed = new List<Creature>();
@@ -1042,23 +909,8 @@ namespace Evolution.Creatures
         /// <summary>Makes a creature look around and decide right now.</summary>
         public void DecideNow(Creature c) => Decide(c);
 
-        /// <summary>A form's senses: worked out on first use; its looking trial (in the background) then refines how far it sees.</summary>
-        public SenseProfile SensesOf(CreatureForm f)
-        {
-            if (f.senses != null) return f.senses;
-            var b = f.body;
-            f.senses = SenseProfile.Compute(b, _sim.settings.creatureSenseRange);
-            if (_sim.settings.attackTrials && !f.lookPending)
-            {
-                f.lookPending = true;
-                trials.Enqueue(new LookTrial(f, _attackSeed ^ (f.id * 104729), (res, cached) =>
-                {
-                    f.lookPending = false;
-                    if (res != null) f.senses = SenseProfile.Compute(f.body, _sim.settings.creatureSenseRange, res);
-                }), true);
-            }
-            return f.senses;
-        }
+        /// <summary>A form's senses: from its body and its ability card (worked out again when the card arrives).</summary>
+        public SenseProfile SensesOf(CreatureForm f) => f.senses ??= SenseProfile.Compute(f, _sim.settings.creatureSenseRange);
 
         /// <summary>Mutations apart (through the family tree) within which two forms count as the same kind.</summary>
         public const int KinGenerations = 6;
@@ -1240,23 +1092,13 @@ namespace Evolution.Creatures
             c.form.dietKg[(int)kind] += kg;
         }
 
-        /// <summary>Poisonous food sickens the eater (less with a poison-resistant gut). Returns the health lost.</summary>
-        float Poison(Creature c, float toxin, float kg)
-        {
-            if (toxin <= 0f || kg <= 0f) return 0f;
-            float loss = _sim.settings.poisonPerKg * toxin * kg * (1f - Mathf.Clamp01(c.form.gut.chemicalResistance.poison));
-            c.health -= loss;
-            if (c.health <= 0f && !c.dead) { c.health = 0f; c.dead = true; c.deathCause = "Poisoned"; }
-            return loss;
-        }
-
-        /// <summary>Thorns wound the mouth of a creature biting bark (a harder mouth suffers less).</summary>
+        /// <summary>Thorns wound the mouth of a creature biting bark (a harder intake tissue suffers less).</summary>
         void Thorns(Creature c, float thorns, float kg)
         {
             if (thorns <= 0f || kg <= 0f || c.dead) return;
             var p = c.form.damage;
             if (c.wounds == null || c.wounds.Length != p.parts.Length) c.wounds = new float[p.parts.Length];
-            float dmg = _sim.settings.thornDamagePerKg * thorns * kg * Mathf.Clamp(3f / Mathf.Max(0.1f, c.form.body.mouthHardness), 0.3f, 2f);
+            float dmg = _sim.settings.thornDamagePerKg * thorns * kg * Mathf.Clamp(3f / Mathf.Max(0.1f, c.form.body.intakeHardness), 0.3f, 2f);
             c.wounds[p.segments - 1] += dmg;
             thornDamage += dmg;
             AfterWounds(c);

@@ -9,9 +9,9 @@ namespace Evolution.EditorTools
     {
         static readonly string[] Suites =
         {
-            "AbilityTests", "ActivityTests", "BehaviourTests", "BodyEditorTests", "BodyModelTests", "BodyPlanTests", "BranchTests",
+            "AbilityTests", "ActivityTests", "BehaviourTests", "BodyEditorTests", "BodyModelTests", "BranchTests",
             "CaveLifeTests", "ChunkTests", "CombatTests", "CreatureNutritionTests", "DesignerToolsSmoke", "EnvironmentTests",
-            "EvolvabilityTests", "EvolvingBiomeTests", "ExactBodyTests", "ExactOnlyTests", "FoodTests", "GaitTests", "GenomeTests", "InteractionTests", "LifeRulesTests",
+            "EvolvabilityTests", "EvolvingBiomeTests", "ExactBodyTests", "ExactOnlyTests", "FoodTests", "GenomeTests", "InteractionTests", "LifeRulesTests",
             "PerfTests", "PlayerTests", "RegionWorldTests", "ReleaseTests", "ReproductionTests", "SkeletonTests", "TemperatureTrialTests", "AttackTrialTests", "ToleranceTests", "GripWindTests", "FlingTests", "StorageTests", "TrainTests", "CacheTests", "TissueNutritionTests", "TissueTests",
             "TrialTests", "VisualsTests", "World3DTests", "WorldEditorTests", "WorldTests",
         };

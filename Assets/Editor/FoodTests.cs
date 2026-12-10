@@ -25,7 +25,7 @@ namespace Evolution.EditorTools
             var s = new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 12 };
 
             // 44. Digestion: each part of the food by its own absorption.
-            var form = CreatureForm.CreateDefault();
+            var form = OldBodies.Default();
             form.SetReserves(s.nutrientReserveDays, s.waterReserveDays);
             var c = new Creature { form = form, stores = (float[])form.storeCapacity.Clone() };
             var bark = TissueDefaults.Bark();
@@ -34,8 +34,8 @@ namespace Evolution.EditorTools
             float e0 = CreatureNutrition.Digest(c, barkFood, barkEnergy, 1f, 1f);
             Check(Mathf.Abs(e0 - barkEnergy * 0.6f) < 1e-4f, $"a default gut gets the same energy from bark as before ({e0:0.000} = {barkEnergy * 0.6f:0.000})");
 
-            var sugarGut = form.CloneDNA(); sugarGut.gut.SetAbsorption(Nutrient.Sunlight, 1.2f); sugarGut.Rebuild(); sugarGut.SetReserves(120, 10);
-            var proteinGut = form.CloneDNA(); proteinGut.gut.SetAbsorption(Nutrient.Protein, 1.5f); proteinGut.Rebuild(); proteinGut.SetReserves(120, 10);
+            var sugarGut = form.Copy(); OldBodies.Gut(sugarGut).SetAbsorption(Nutrient.Sunlight, 1.2f); sugarGut.Rebuild(); sugarGut.SetReserves(120, 10);
+            var proteinGut = form.Copy(); OldBodies.Gut(proteinGut).SetAbsorption(Nutrient.Protein, 1.5f); proteinGut.Rebuild(); proteinGut.SetReserves(120, 10);
             var cs = new Creature { form = sugarGut, stores = (float[])sugarGut.storeCapacity.Clone() };
             var cp = new Creature { form = proteinGut, stores = (float[])proteinGut.storeCapacity.Clone() };
             float eSugar = CreatureNutrition.Digest(cs, barkFood, barkEnergy, 1f, 1f), eProtBark = CreatureNutrition.Digest(cp, barkFood, barkEnergy, 1f, 1f);
@@ -57,7 +57,7 @@ namespace Evolution.EditorTools
             // 46-48. A run with creatures and carcasses (fruit was removed in Phase 16: a seed is just a small offspring body).
             s.maxCreatures = TestWorld.MaxBodies;   // Phase 19: rooted bodies fill a full world; keep the run short
             var sim = new EvolutionSim(s, 4);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin), 4);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), a.gut, a.muscle, a.skin), 4);
             for (int d = 0; d < 25 * 360; d++) sim.Advance(1f);
             var pop = sim.creatures;
             Check(pop.waterKgDrunk > 0f, $"creatures drink: eating water ({pop.waterKgDrunk:0} kg)");

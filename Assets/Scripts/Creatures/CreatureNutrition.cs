@@ -109,9 +109,8 @@ namespace Evolution.Creatures
         {
             if (MeatCache.TryGetValue(form, out var m)) return m;
             if (MeatCache.Count > 4000) MeatCache.Clear();
-            var b = form.body;
             m = new float[Count];
-            if (form.Exact && form.stats != null)
+            if (form.stats != null)
             {
                 // Phase 19: its own tissues, by mass.
                 var st = form.stats; var g = form.graph;
@@ -124,12 +123,6 @@ namespace Evolution.Creatures
                 }
                 MeatCache[form] = m;
                 return m;
-            }
-            float mt = Mathf.Max(1e-4f, b.mass);
-            for (int i = 0; i < Count; i++)
-            {
-                var n = Tracked[i];
-                m[i] = b.LayerSum(l => l.stats.mass * l.tissue.GetComposition(n)) / mt;
             }
             MeatCache[form] = m;
             return m;
@@ -160,19 +153,6 @@ namespace Evolution.Creatures
             float p = Passive(n);
             float r = gut.GetAbsorption(n), rf = Tissue.ReferenceAbsorption(n);
             return p + (1f - p) * (r / (r + rf));
-        }
-
-        /// <summary>kg per day of each tracked nutrient the whole body uses.</summary>
-        public static float[] DailyNeeds(CreatureBody b)
-        {
-            var d = new float[Count];
-            for (int i = 0; i < Count; i++)
-            {
-                var n = Tracked[i];
-                // Oxygen: every tissue burns it in proportion to its upkeep (step 171).
-                d[i] = n == Nutrient.Oxygen ? b.energyUpkeep * Sim.SimWorld.OxygenPerEnergy : b.LayerSum(l => l.stats.mass * l.tissue.GetMaintenance(n));
-            }
-            return d;
         }
 
         public static float[] Efficiencies(Tissue gut)

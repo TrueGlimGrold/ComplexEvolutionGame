@@ -15,7 +15,7 @@ namespace Evolution.EditorTools
         public static void Run()
         {
             var a = TreeSceneSetup.EnsureAssets();
-            var form = CreatureForm.Create(new CreaturePlan(), a.gut, a.muscle, a.skin);
+            var form = OldBodies.Create(new CreaturePlan(), a.gut, a.muscle, a.skin);
             var b = form.body;
             float leafEnergy = a.leaves.buildCostPerKg * b.digestEfficiency;
             float barkEnergy = a.bark.buildCostPerKg * 0.6f * b.digestEfficiency;
@@ -37,7 +37,6 @@ namespace Evolution.EditorTools
             }
             sb.AppendLine("  Protein can also be built from nitrogen: 0.48 kg N + 6 energy per kg (1/3 efficiency). Water: plus drinking from damp ground.");
             Debug.Log(sb.ToString());
-            form.Destroy();
         }
     }
 }

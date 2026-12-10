@@ -21,16 +21,12 @@ namespace Evolution.Sim
         public const string OldCreaturePrefix = "EVO-C1:", OldTreePrefix = "EVO-T1:";
 
         static List<string> _creatureNames;
-        static List<string> CreatureNames { get { if (_creatureNames == null) { var d = CreatureForm.CreateDefault(); _creatureNames = new List<string> { d.gut.name, d.muscle.name, d.skin.name }; } return _creatureNames; } }
+        static List<string> CreatureNames { get { if (_creatureNames == null) { var d = LegacyCreature.Default(); _creatureNames = new List<string> { d.gut.name, d.muscle.name, d.skin.name }; } return _creatureNames; } }
 
         // ---------------- Creatures ----------------
 
-        public static string Export(CreatureForm f)
-        {
-            if (f.Exact) return Body.BodyGenome.Of(f.graph, CreatureGenome.Flatten(f)).Export(f.name);   // an exact body: its whole design
-            return CreaturePrefix + ShortGenes.Encode(0, CreatureGenome.Base(0).genes, CreatureGenome.Flatten(f),
-                new List<string> { f.gut.name, f.muscle.name, f.skin.name }, CreatureNames);
-        }
+        /// <summary>A body seed string: its whole design, with its brain.</summary>
+        public static string Export(CreatureForm f) => Body.BodyGenome.Of(f.graph, CreatureForm.BrainGenesOf(f.brain)).Export(f.name);
 
         /// <summary>Rebuilds a creature form from a seed string (it gets a name when it joins a population).</summary>
         public static bool TryImport(string text, out CreatureForm form, out string error)
@@ -43,7 +39,7 @@ namespace Evolution.Sim
                 try
                 {
                     var genes = bg.Brain();
-                    form = CreatureForm.FromGraph(bg.ToGraph(), genes != null ? CreatureGenome.GetBrain(genes) : null);
+                    form = CreatureForm.FromGraph(bg.ToGraph(), genes != null ? BrainGenes.Get(genes) : null);
                     form.mutation = "imported from a body seed string";
                     return true;
                 }
@@ -51,12 +47,12 @@ namespace Evolution.Sim
             }
             if ((text ?? "").Trim().StartsWith(CreaturePrefix))
             {
-                if (!ShortGenes.TryDecode(text.Trim().Substring(CreaturePrefix.Length), _ => CreatureGenome.Base(0).genes, _ => CreatureNames, out _, out var sg, out var sn) || sn.Count != 3)
+                if (!ShortGenes.TryDecode(text.Trim().Substring(CreaturePrefix.Length), _ => LegacyGenome.Base(0).genes, _ => CreatureNames, out _, out var sg, out var sn) || sn.Count != 3)
                 { error = "The seed string is damaged (it may have been cut short)."; return false; }
                 try
                 {
-                    int sid = CreatureGenome.RegisterBase(sg, sn[0], sn[1], sn[2]);
-                    form = new CreatureGenome(sid, null).ToForm(); error = null;
+                    int sid = LegacyGenome.RegisterBase(sg, sn[0], sn[1], sn[2]);
+                    form = CreatureForm.FromLegacy(new LegacyGenome(sid, null).ToLegacy()); error = null;
                     form.mutation = "imported from a seed string";
                     return true;
                 }
@@ -66,9 +62,9 @@ namespace Evolution.Sim
             if (!CompactGenes.TryDecode(parts[4], out _, out var deltas)) { error = "The genes in the seed string can't be read."; return false; }
             try
             {
-                var genes = CompactGenes.Expand(CreatureGenome.Base(0).genes, deltas);
-                int id = CreatureGenome.RegisterBase(genes, parts[0], parts[1], parts[2]);
-                form = new CreatureGenome(id, null).ToForm();
+                var genes = CompactGenes.Expand(LegacyGenome.Base(0).genes, deltas);
+                int id = LegacyGenome.RegisterBase(genes, parts[0], parts[1], parts[2]);
+                form = CreatureForm.FromLegacy(new LegacyGenome(id, null).ToLegacy());
                 form.mutation = string.IsNullOrEmpty(parts[3]) ? "imported from a seed string" : $"imported from a seed string (was {parts[3]})";
                 return true;
             }

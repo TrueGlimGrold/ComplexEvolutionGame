@@ -48,23 +48,18 @@ namespace Evolution.Sim
         {
             var f = c.form;
             var b = f.body;
-            GUILayout.Label($"<b>Body</b>: {b.boneZ.Length} segments, {f.Joints} joint{(f.Joints == 1 ? "" : "s")}, {b.layers.Length} layers" + (b.limbParts.Length > 0 ? $", {b.limbParts.Length} limb parts" : ""), _label);
+            GUILayout.Label($"<b>Body</b>: " + PartsText(f), _label);
             GUILayout.Label($"{f.Length:0.00} m long, {f.Radius * 2f:0.00} m thick, {b.mass:0.#} kg as an adult ({b.mass * c.growth:0.#} kg now). Body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day.", _small);
             GUILayout.Label("<b>Temperature</b> (its trial): " + f.TemperatureOf(sim.settings).Describe(), _small);   // Phase 25
-            GUILayout.Label("<b>Layers</b> (inside out)", _label);
-            foreach (var l in b.layers)
-                GUILayout.Label($"• {l.kind}: {l.stats.mass:0.##} kg ({l.tissue?.name})", _small);
-            if (f.Joints > 0)
-                GUILayout.Label($"Joints bend up to {b.jointBend[0] * Mathf.Rad2Deg:0}° (limited by the {b.bendLimitedBy[0]}); muscle torque {b.jointTorque[0]:0} N·m.", _small);
-            GUILayout.Label(PartsText(b), _small);
-            GUILayout.Label($"Mouth reaches {b.reach:0.00} m high; eats {b.biteRate:0.#} kg/day; digests {b.digestEfficiency * 100:0}%.", _small);
+            GUILayout.Label("<b>Tissues</b>", _label);
+            if (f.stats != null)
+                for (int t = 0; t < f.graph.tissues.Count && t < f.stats.layers.Length; t++)
+                    if (f.stats.layers[t].mass > 0f) GUILayout.Label($"• {f.graph.tissues[t].name}: {f.stats.layers[t].mass * CreatureBody.KMass:0.##} kg", _small);
             GUILayout.Label(EatenProfile(f), _small);
             var need = f.dailyNeeds;
             int pi = CreatureNutrition.ProteinIndex;
-            GUILayout.Label(need != null && need[pi] > 0f
-                ? $"Its muscle is stronger than plain muscle ({f.muscle.tensileStrength:0.00} MPa), so it needs {need[pi] * 1000f:0.#} g of protein a day, which only meat gives."
-                : "Its muscle is plain, so it needs no protein.", _small);
-            GUILayout.Label($"Genome: base {f.genome.baseSeed} + {f.genome.DeltaCount} changed genes.", _small);
+            if (need != null && need[pi] > 0f) GUILayout.Label($"Its tissues need {need[pi] * 1000f:0.#} g of protein a day, which only meat gives.", _small);
+            GUILayout.Label("Genome: " + f.Genome.Length + " characters (copy its seed string to share it).", _small);
         }
 
         /// <summary>What 1 kg of this body gives whoever eats it (2026-12-07): its nutrient profile, from what its tissues are made of.</summary>
@@ -85,23 +80,12 @@ namespace Evolution.Sim
         void CreatureTrialsTab(Creature c, EvolutionSim sim)
         {
             var f = c.form;
-            var g = f.gait;
-            GUILayout.Label("<b>Gait race</b> (10 walks, 10 seconds of physics)", _label);
-            if (f.gaitPending) GUILayout.Label($"<color=#ffd070>Its own race is still queued; it walks like {f.parent?.name ?? "the founder"} meanwhile.</color>", _small);
-            if (g != null)
-            {
-                GUILayout.Label($"Winner: <b>{g.raceDistance:0.00} m in 10 s</b> → {f.SpeedPerDay(sim.settings.crawlSecondsPerDay):0.0} m/day, {f.MoveCostPerMetre(sim.settings):0.0} energy per metre. {g.races} races, {g.improvements} better walks found.", _small);
-                var d = g.variantDistances;
-                if (d != null && d.Length > 0)
-                {
-                    float max = Mathf.Max(0.1f, d.Max());
-                    for (int i = 0; i < d.Length; i++) Bar($"Walk {i + 1}: {d[i]:0.00} m", Mathf.Clamp01(d[i] / max), Mathf.Approximately(d[i], g.raceDistance) ? new Color(0.5f, 0.9f, 1f) : new Color(0.6f, 0.6f, 0.7f));
-                }
-                for (int i = Mathf.Max(0, f.gaitHistory.Count - 5); i < f.gaitHistory.Count; i++) GUILayout.Label("• " + f.gaitHistory[i], _small);
-            }
+            GUILayout.Label("<b>Moving</b> (its ability card)", _label);
+            GUILayout.Label(f.ability == null ? $"<color=#ffd070>Its trials are still queued; it moves like {f.trialsParent?.name ?? f.parent?.name ?? "the founder"} meanwhile.</color>"
+                                              : $"{f.SpeedPerDay(sim.settings.crawlSecondsPerDay):0.0} m/day, {f.MoveCostPerMetre(sim.settings):0.0} energy per metre.", _small);
             GUILayout.Space(4);
-            GUILayout.Label("<b>Attack trial</b> (its best strike with each weapon)", _label);
-            if (f.attackPending) GUILayout.Label("<color=#ffd070>Still queued: using an estimate.</color>", _small);
+            GUILayout.Label("<b>Attacks</b> (its best strike with each weapon)", _label);
+            if (f.ability == null) GUILayout.Label("<color=#ffd070>Still queued: using an estimate.</color>", _small);
             if (f.attacks != null)
                 foreach (var a in f.attacks.attacks) GUILayout.Label($"• {a.Describe()}", _small);
             if (f.damage != null)

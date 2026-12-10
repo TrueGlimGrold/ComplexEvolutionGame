@@ -30,7 +30,7 @@ namespace Evolution.EditorTools
 
                 var s = new GameSettings { maxDaysPerSecond = 100f, allowMax = false,
                                            dayNightLighting = false, creatureDetailDistance = 25f,
-                                           drawDistance = 800f, frameBudgetMs = 12f, fastForwardBudgetMs = 600f, autosaveYears = 50f, showGaitTrials = false, tutorialDone = true };
+                                           drawDistance = 800f, frameBudgetMs = 12f, fastForwardBudgetMs = 600f, autosaveYears = 50f, tutorialDone = true };
                 s.Save();
                 var l = GameSettings.Load();
                 Check(File.Exists(tmp) && JsonUtility.ToJson(l) == JsonUtility.ToJson(s), "save -> load gives the same settings");
@@ -52,7 +52,7 @@ namespace Evolution.EditorTools
                 Check(Mathf.Abs(run.SpeedMultiplier - 10f) < 0.01f, "speeds under the cap are untouched");
                 Check(run.creatureDetailDistance == 25f && run.drawDistance == 800f, "draw distances applied");
                 Check(!run.dayNightLighting, "lighting applied");
-                Check(run.frameBudgetMs == 12f && run.fastForwardBudgetMs == 600f && run.autosaveYears == 50f && !run.showGaitTrials, "simulation budgets, autosave and first race applied");
+                Check(run.frameBudgetMs == 12f && run.fastForwardBudgetMs == 600f && run.autosaveYears == 50f, "simulation budgets and autosave applied");
                 var wild = new GameSettings { frameBudgetMs = 9999f, fastForwardBudgetMs = 1f, autosaveYears = -5f };
                 wild.Apply(run, false);
                 Check(run.frameBudgetMs <= 100f && run.fastForwardBudgetMs >= 50f && run.autosaveYears >= 0f, "out-of-range values are clamped");

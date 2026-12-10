@@ -14,7 +14,7 @@ namespace Evolution.Sim
             if (Sim == null || c == null || c.dead) return false;
             if (!Application.CanStreamedLevelBeLoaded(BranchEdit.EditorScene)) { Sim.Log("The Body Editor isn't part of this build."); return false; }
             var f = c.form;
-            BodyGraph body = f.Exact ? f.graph.Clone() : BodyConvert.FromCreature(f);
+            BodyGraph body = f.graph.Clone();
             body.name = f.name;
             SavePopulation(BranchEdit.SaveName);
             BranchEdit.Pending = new BranchEdit { formId = f.id, formName = f.name, pos = c.pos, body = body, count = Mathf.Max(1, count), watch = watch };
@@ -66,7 +66,7 @@ namespace Evolution.Sim
         {
             if (_branchTest || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-branchtest") < 0) return false;
             _branchTest = true;
-            showGaitTrials = false; autosaveYears = 0f; InMenu = false;
+            autosaveYears = 0f; InMenu = false;
             settings.creatureArrivalYear = 1f; settings.creatureArrivalMinBodies = 0;
             NewRun();
             fastForward = true;

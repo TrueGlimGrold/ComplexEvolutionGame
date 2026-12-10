@@ -19,11 +19,11 @@ namespace Evolution.Creatures
         public const float SuffocationDays = 0.05f;
 
         /// <summary>The body's best oxygen-absorbing tissue: how well it absorbs (0..1 of the most it could) and how much from water.</summary>
-        public static void Uptake(CreatureBody b, out float efficiency, out float fromWater)
+        public static void Uptake(Body.BodyGraph g, Tissue outer, out float efficiency, out float fromWater)
         {
             float best = 0f, water = 0f;
             float rf = Tissue.ReferenceAbsorption(Nutrient.Oxygen);
-            foreach (var t in new[] { b.skin, b.gut, b.muscle })
+            foreach (var t in g.tissues)
             {
                 if (t == null) continue;
                 float r = t.GetAbsorption(Nutrient.Oxygen);
@@ -31,7 +31,7 @@ namespace Evolution.Creatures
                 if (e > best) { best = e; water = Mathf.Clamp01(t.waterBreathing); }
             }
             // Plain skin: no uptake trait, air only (unless the skin itself breathes water).
-            if (best <= 0f && b.skin != null) water = Mathf.Clamp01(b.skin.waterBreathing);
+            if (best <= 0f && outer != null) water = Mathf.Clamp01(outer.waterBreathing);
             efficiency = best;
             fromWater = water;
         }
@@ -40,9 +40,9 @@ namespace Evolution.Creatures
         /// How much oxygen it can take in from air and from water at full strength, as multiples of its need: plain skin
         /// gives <see cref="SkinAir"/> in open air; an absorbing tissue gives up to three times that from the medium it suits.
         /// </summary>
-        public static void Capacity(CreatureBody b, out float air, out float water)
+        public static void Capacity(Body.BodyGraph g, Tissue outer, out float air, out float water)
         {
-            Uptake(b, out float e, out float w);
+            Uptake(g, outer, out float e, out float w);
             air = SkinAir * (1f + 2f * e) * (1f - w);
             water = SkinAir * (0.1f + 2.9f * e) * w * 3f;   // water holds ~1/3 the oxygen of air: gills must work harder
         }

@@ -21,19 +21,19 @@ namespace Evolution.EditorTools
             int P = CreatureNutrition.ProteinIndex, N = CreatureNutrition.NitrogenIndex;
 
             // ---- Strong muscle needs protein; what a body gives when eaten ----
-            var plain = CreatureForm.CreateDefault();
+            var plain = OldBodies.Default();
             CreatureForm WithMuscle(float mpa)
             {
-                var f = plain.CloneDNA();
-                f.muscle.tensileStrength = mpa;
-                f.muscle.RecalculateDerived();
+                var f = plain.Copy();
+                OldBodies.Muscle(f).tensileStrength = mpa;
+                OldBodies.Muscle(f).RecalculateDerived();
                 f.Rebuild();
                 return f;
             }
             var strong = WithMuscle(TissueNutrition.PlainMuscleStrength * 2f);
             var stronger = WithMuscle(TissueNutrition.PlainMuscleStrength * 3f);
-            Check(Mathf.Abs(plain.muscle.tensileStrength - TissueNutrition.PlainMuscleStrength) < 1e-4f && plain.dailyNeeds[P] <= 0f,
-                  $"plain muscle ({plain.muscle.tensileStrength:0.00} MPa) needs no protein ({plain.dailyNeeds[P] * 1000f:0.000} g/day)");
+            Check(Mathf.Abs(OldBodies.Muscle(plain).tensileStrength - TissueNutrition.PlainMuscleStrength) < 1e-4f && plain.dailyNeeds[P] <= 0f,
+                  $"plain muscle ({OldBodies.Muscle(plain).tensileStrength:0.00} MPa) needs no protein ({plain.dailyNeeds[P] * 1000f:0.000} g/day)");
             Check(strong.dailyNeeds[P] > 0f && stronger.dailyNeeds[P] > strong.dailyNeeds[P] * 2f,
                   $"stronger muscle needs protein, more the stronger it is ({strong.dailyNeeds[P] * 1000f:0.0} g/day at 2×, {stronger.dailyNeeds[P] * 1000f:0.0} at 3×)");
             Check(TissueNutrition.NutrientFor(TissueTrait.TensileStrength, false) == Nutrient.Nitrogen,
@@ -47,7 +47,7 @@ namespace Evolution.EditorTools
             var assets = TreeSceneSetup.EnsureAssets();
             var s = new Evolution.Sim.SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 4 };
             var sim = new Evolution.Sim.EvolutionSim(s, 4);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 4);
             for (int d = 0; d < 400 && sim.creatures.creatures.Count == 0; d++) sim.Advance(1f);
             var pop = sim.creatures;
             Vector2 spot = pop.creatures.Count > 0 ? pop.creatures[0].pos : Vector2.zero;
@@ -65,7 +65,7 @@ namespace Evolution.EditorTools
                   $"with plenty of nitrogen but no meat, a strong-muscled body runs short of protein (protein {lifter.stores[P]:0.0000} kg, short of {(lifter.shortage >= 0 ? CreatureNutrition.Tracked[lifter.shortage].ToString() : "nothing")})");
 
             // ---- Heat and cold cost energy, not health ----
-            var cold = pop.Introduce(plain.CloneDNA(), spot + new Vector2(-2f, 0f), 3f);
+            var cold = pop.Introduce(plain.Copy(), spot + new Vector2(-2f, 0f), 3f);
             float Drain(float shift, out float outside, out float healthLost)
             {
                 s.temperatureOffset = shift;
@@ -102,7 +102,7 @@ namespace Evolution.EditorTools
             Check(water < 0 || !sim.creatures.CanLiveAt(rf, water), "water holds a body only if it can swim (the rooted founder can't)");
 
             // ---- Remembering other lines ----
-            var lineA = plain.CloneDNA(); var lineB = plain.CloneDNA();
+            var lineA = plain.Copy(); var lineB = plain.Copy();
             var a = pop.Introduce(lineA, spot + new Vector2(0f, 3f), 2f);
             var b = pop.Introduce(lineB, spot + new Vector2(0f, 3.5f), 2f);
             var kinA = pop.Introduce(Child(lineA), spot + new Vector2(1f, 3f), 2f);
@@ -123,7 +123,7 @@ namespace Evolution.EditorTools
             var baby = pop.creatures.Count > before ? pop.creatures[pop.creatures.Count - 1] : null;
             var killerChild = Child(winner.form);
             var grandChild = Child(killerChild);
-            var stranger = pop.Introduce(plain.CloneDNA(), spot + new Vector2(-3f, 3f), 2f);
+            var stranger = pop.Introduce(plain.Copy(), spot + new Vector2(-3f, 3f), 2f);
             pop.Introduce(killerChild, spot + new Vector2(3f, 3f), 2f);
             pop.Introduce(grandChild, spot + new Vector2(3f, 4f), 2f);
             Check(baby != null && pop.Remembered(baby, winner.form) > 0f, $"a newborn has its parent's memories ({(baby != null ? pop.DescribeMemories(baby) : "no baby")})");
@@ -141,14 +141,14 @@ namespace Evolution.EditorTools
             g.Put("brain.v", 2); g.Put("brain.hidden", 0);
             g.Put($"brain.d.{(int)CreatureActivity.Avoid * CreatureBrain.InputsV2 + CreatureBrain.Danger}", 2.5f);
             g.Put($"brain.d.{(int)CreatureActivity.Eat * CreatureBrain.InputsV2 + CreatureBrain.Bias}", 4.5f);
-            var old = CreatureGenome.GetBrain(g);
+            var old = BrainGenes.Get(g);
             Check(old.W(CreatureActivity.Avoid, CreatureBrain.Danger) == 2.5f && old.W(CreatureActivity.Eat, CreatureBrain.Bias) == 4.5f && old.W(CreatureActivity.Avoid, CreatureBrain.Remembered) == 0f,
                   "an old brain keeps its weights when read (the new input starts at 0)");
 
             sb.AppendLine(failures == 0 ? "ALL PASSED" : $"{failures} FAILED");
             Debug.Log(sb.ToString());
 
-            CreatureForm Child(CreatureForm parent) { var f = parent.CloneDNA(); f.parent = parent; return f; }
+            CreatureForm Child(CreatureForm parent) { var f = parent.Copy(); f.parent = parent; return f; }
         }
     }
 }

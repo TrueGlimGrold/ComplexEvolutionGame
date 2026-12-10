@@ -12,8 +12,6 @@ namespace Evolution.Sim
     /// Records a run to a folder:
     ///   events.txt       - extinctions, spreading mutations (as they happen)
     ///   population.csv   - one row per year: bodies alive, and how many catch light, eat and move; forms and species alive
-    ///   gait_races.csv   - every gait race: why it ran, all 10 variant distances, whether the walk changed
-    ///   gait_animations/ - keyframes of every walk that was saved (one looping cycle per file)
     ///   body_forms.csv   - every body form: parent, mutation, success, abilities
     /// </summary>
     public class EvolutionLog : IDisposable
@@ -21,7 +19,6 @@ namespace Evolution.Sim
         public readonly string folder;
         readonly EvolutionSim _sim;
         readonly StreamWriter _events, _population;
-        StreamWriter _gaits;
         Creatures.CreaturePopulation _creatures;
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -46,54 +43,12 @@ namespace Evolution.Sim
         }
 
         /// <summary>
-        /// Starts recording creature gait races: gait_races.csv (one row per race, all 10 variant distances) and
-        /// gait_animations/ (the keyframes of every walk that was saved).
+        /// Follows a creature population (its forms are written with the yearly records).
         /// </summary>
         public void AttachCreatures(Creatures.CreaturePopulation pop)
         {
             if (pop == null || _creatures == pop) return;
             _creatures = pop;
-            _gaits = new StreamWriter(Path.Combine(folder, "gait_races.csv"), false, Encoding.UTF8);
-            _gaits.WriteLine("year,form,parent,reason,winner_variant,animation_changed,previous_best_m,best_m,sim_speed_m_per_day,cycle_m,cycle_s," +
-                             string.Join(",", Enumerable.Range(1, Creatures.GaitLab.Variants).Select(i => "variant" + i + "_m")) + ",form_mutation,winning_walk");
-            foreach (var r in pop.races) WriteRace(r);
-            pop.OnRace += WriteRace;
-        }
-
-        void WriteRace(Creatures.GaitRaceRecord r)
-        {
-            var f = r.form;
-            var g = f.gait;
-            _gaits.WriteLine(string.Join(",", new[]
-            {
-                r.year.ToString("0.0", Inv), f.name, f.parent?.name ?? "", r.reason, (r.winner + 1).ToString(Inv), r.changed ? "yes" : "no",
-                float.IsNaN(r.oldDistance) ? "" : r.oldDistance.ToString("0.000", Inv), r.newDistance.ToString("0.000", Inv),
-                r.speedPerDay.ToString("0.00", Inv), g.cycleDistance.ToString("0.0000", Inv), g.genome.period.ToString("0.000", Inv),
-                string.Join(",", Enumerable.Range(0, Creatures.GaitLab.Variants).Select(i => i < r.distances.Length ? r.distances[i].ToString("0.000", Inv) : "")),
-                Csv(f.mutation), Csv(g.genome.Describe()),
-            }));
-            _gaits.Flush();
-            if (r.changed) WriteAnimation(f, g, r);
-        }
-
-        /// <summary>One looping gait cycle: every segment's bone position and rotation at each keyframe (creature space, +Z forward).</summary>
-        void WriteAnimation(Creatures.CreatureForm f, Creatures.Gait g, Creatures.GaitRaceRecord r)
-        {
-            string dir = Path.Combine(folder, "gait_animations");
-            Directory.CreateDirectory(dir);
-            var sb = new StringBuilder();
-            sb.AppendLine($"# Walk of creature form {f.name}, saved in year {r.year:0.0} ({r.reason}). Race: {r.newDistance:0.00} m in 10 s. " +
-                          $"Cycle: {g.genome.period:0.00} s, {g.cycleDistance * 100:0.0} cm forward per cycle. {g.genome.Describe()}");
-            sb.AppendLine("frame,time_s,segment,pos_x,pos_y,pos_z,rot_x,rot_y,rot_z,rot_w");
-            for (int k = 0; k < Creatures.Gait.Frames; k++)
-                for (int s = 0; s < g.segments; s++)
-                {
-                    var p = g.pos[k * g.segments + s]; var q = g.rot[k * g.segments + s];
-                    sb.AppendLine(string.Join(",", k.ToString(Inv), (g.genome.period * k / Creatures.Gait.Frames).ToString("0.0000", Inv), s.ToString(Inv),
-                        p.x.ToString("0.0000", Inv), p.y.ToString("0.0000", Inv), p.z.ToString("0.0000", Inv),
-                        q.x.ToString("0.00000", Inv), q.y.ToString("0.00000", Inv), q.z.ToString("0.00000", Inv), q.w.ToString("0.00000", Inv)));
-                }
-            File.WriteAllText(Path.Combine(dir, $"{f.name}_race{g.races}.csv"), sb.ToString());
         }
 
         void WriteForms()
@@ -148,8 +103,6 @@ namespace Evolution.Sim
             _sim.OnYear -= WriteYear;
             _events.Dispose();
             _population.Dispose();
-            if (_creatures != null) _creatures.OnRace -= WriteRace;
-            _gaits?.Dispose();
         }
     }
 }

@@ -23,12 +23,12 @@ namespace Evolution.Creatures
         {
             if (_imported.TryGetValue(src, out var f) && forms.Contains(f)) return f;
             if (_imported.TryGetValue(src, out f)) { forms.Add(f); return f; }
-            f = src.Exact ? CreatureForm.FromGraph(src.graph, src.brain) : src.genome.ToForm();
+            f = CreatureForm.FromGraph(src.graph, src.brain);
             f.id = _nextFormId++;
             f.name = "C" + f.id;
             f.bornYear = _sim.Years;
             f.mutation = "came from another biome";
-            f.ability = src.ability; f.attacks = src.attacks; f.gait = src.gait; f.senses = src.senses; f.lookPending = src.senses != null;
+            f.ability = src.ability; f.attacks = src.attacks; f.senses = src.senses;
             forms.Add(f);
             AssignSpecies(f, null, true);
             _imported[src] = f;
@@ -61,7 +61,7 @@ namespace Evolution.Creatures
             if (from == null || from.dead || creatures.Count >= _sim.settings.maxCreatures) return null;
             var f = ImportForm(from.form);
             if (!SpotFor(f, out var pos)) return null;
-            float birth = _sim.settings.creatureLifeStages ? f.plan.birthSize : 1f;
+            float birth = _sim.settings.creatureLifeStages ? CreatureBody.BirthSize : 1f;
             var c = Spawn(pos, f.body.cost * 2f * birth, f, _sim.settings.creatureNutrition ? 0.75f : 1f);
             c.growth = birth;
             CreatureHistory.Add(c, LifeEvent.Arrived, _sim.Day);
@@ -80,7 +80,7 @@ namespace Evolution.Creatures
             if (from == null || from.dead || creatures.Count < s.maxCreatures || s.birthWaitingList <= 0) return false;
             var f = ImportForm(from.form);
             if (!SpotFor(f, out var pos)) return false;
-            float birth = s.creatureLifeStages ? f.plan.birthSize : 1f;
+            float birth = s.creatureLifeStages ? CreatureBody.BirthSize : 1f;
             var b = new WaitingBirth { parentForm = f, pos = pos, motherId = -1, energy = f.body.cost * 2f * birth, fill = s.creatureNutrition ? 0.75f : 1f,
                                        growth = birth, heading = Rand(0f, 360f), day = _sim.Day };
             if (waiting.Count < s.birthWaitingList) waiting.Add(b);

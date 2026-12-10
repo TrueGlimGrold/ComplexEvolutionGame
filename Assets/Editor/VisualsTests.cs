@@ -23,7 +23,7 @@ namespace Evolution.EditorTools
             var s = new SimSettings { creatureArrivalYear = 1f, creatureArrivalMinBodies = 0, initialCreatures = 30 };
             configure?.Invoke(s);
             var sim = new EvolutionSim(s, seed);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.CreateDefault(), seed);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Default(), seed);
             for (int d = 0; d < years * 360; d++) sim.Advance(1f);
             return (sim, assets);
         }
@@ -88,47 +88,24 @@ namespace Evolution.EditorTools
             Check(gv.Texture.GetPixel(land % w.size, land / w.size).a == 0f, "the data views show no snow");
             gv.Clear();
 
-            // ---- 122: skin colour genes ----
+            // ---- 122 / Phase 20: a body's colour comes from its outer tissue's properties (no colour genes) ----
             var form = pop.founder;
-            var g = CreatureGenome.Flatten(form);
-            Check(g.Has("plan.skin.hue") && g.Has("plan.skin.shade") && Mathf.Approximately(form.plan.skinHue, CreaturePlan.DefaultSkinHue),
-                  $"the skin colour is two genes ({CreatureViewsName(form)})");
-            var plan = form.plan.Clone();
-            plan.skinHue = 0.4f; plan.skinShade = 0.8f;
-            var src = form;
-            var pale = CreatureForm.Create(plan, src.gut, src.muscle, src.skin, src.brain, false, src.bone, src.cartilage, src.fat, src.chitin);
-            pale.genome = CreatureGenome.Of(pale, src.genome.baseSeed);
-            string seed = SeedString.Export(pale);
-            bool ok = SeedString.TryImport(seed, out CreatureForm imported, out string err);
-            Check(ok && Mathf.Abs(imported.plan.skinHue - 0.4f) < 0.4f * 0.016f && Mathf.Abs(imported.plan.skinShade - 0.8f) < 0.8f * 0.016f, $"it travels in seed strings, within the 1.5% rounding ({imported.plan.skinHue:0.000}, {imported.plan.skinShade:0.000})");
-            var rng = new System.Random(3);
-            bool changedOff = false, changedOn = false;
-            for (int i = 0; i < 400; i++)
-            {
-                var a = form.CloneDNA(); CreatureTraits.Mutate(a, rng, 0.25f, false);
-                if (a.plan.skinHue != form.plan.skinHue || a.plan.skinShade != form.plan.skinShade) changedOff = true;
-                var b = form.CloneDNA(); CreatureTraits.Mutate(b, rng, 0.25f, true);
-                if (b.plan.skinHue != form.plan.skinHue || b.plan.skinShade != form.plan.skinShade) changedOn = true;
-                if (b.plan.skinHue < 0f || b.plan.skinHue >= 1f || b.plan.skinShade < 0f || b.plan.skinShade > 1f) changedOn = false;
-            }
-            Check(!changedOff && changedOn, "with the setting off the colour never mutates; on, it does (and stays in range)");
+            Check(!Evolution.Body.BodyGenome.Of(form.graph).genes.Keys.Any(k => k.Contains("skin.hue") || k.Contains("skin.shade")), "there are no colour genes: its colour comes from its outer tissue");
 
-            // Camouflage: the same pattern hides a matching coat better than a clashing one.
+            // Camouflage: the same pattern hides a coat like the ground better than a clashing one (its outer tissue's evolved hue and shade).
             var spot = pop.creatures[0].pos;
             int cell = w.CellOf(spot);
             var ground = w.GroundTone(cell, sim.Day);
             Color.RGBToHSV(ground, out float gh, out float gsat, out float gval);
-            var matchPlan = plan.Clone(); matchPlan.skinHue = gh; matchPlan.skinShade = Mathf.InverseLerp(0.08f, 0.97f, gval);
-            var clashPlan = plan.Clone(); clashPlan.skinHue = Mathf.Repeat(gh + 0.5f, 1f); clashPlan.skinShade = gval > 0.5f ? 0.02f : 1f;
-            CreatureForm Make(CreaturePlan p) { var f = CreatureForm.Create(p, src.gut, src.muscle, src.skin, src.brain, false, src.bone, src.cartilage, src.fat, src.chitin); f.genome = CreatureGenome.Of(f, src.genome.baseSeed); return f; }
-            var cm = pop.Place(Make(matchPlan), spot, 1, true)[0];
-            var cc = pop.Place(Make(clashPlan), spot, 1, true)[0];
+            CreatureForm Coat(float hue, float shade) { var f = pop.founder.Copy(); var t = OldBodies.Skin(f); t.hue = hue; t.shade = shade; f.Rebuild(); return f; }
+            var cm = pop.Place(Coat(gh, Mathf.InverseLerp(0.08f, 0.97f, gval)), spot, 1, true)[0];
+            var cc = pop.Place(Coat(Mathf.Repeat(gh + 0.5f, 1f), gval > 0.5f ? 0.02f : 1f), spot, 1, true)[0];
             cm.pos = spot; cc.pos = spot;
             float hm = pop.Hidden(cm), hc = pop.Hidden(cc);
             Check(pop.SkinMatch(cm) > pop.SkinMatch(cc) && hm < hc,
-                  $"a coat like the ground ({Fmt(cm.form.plan.SkinColor)} on {Fmt(ground)}) is seen at ×{hm:0.00} the distance, a clashing one at ×{hc:0.00}");
-            var near = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, pop.founder.body, cm.form.body, spot, hm);
-            var far = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, pop.founder.body, cc.form.body, spot, hc);
+                  $"a coat like the ground ({Fmt(cm.form.OuterColour)} on {Fmt(ground)}) is seen at ×{hm:0.00} the distance, a clashing one at ×{hc:0.00}");
+            var near = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, pop.founder.Length, cm.form.body, cm.form.Length, spot, hm);
+            var far = Detection.Notices(pop.SensesOf(pop.founder), spot + new Vector2(0f, -20f), 0f, pop.founder.Length, cc.form.body, cc.form.Length, spot, hc);
             sb.AppendLine($"  (at 20 m a founder notices the matching coat by {near}, the clashing one by {far})");
             s.skinColour = false;
             Check(pop.Hidden(cm) == 1f && pop.Hidden(cc) == 1f, "with skin colour off, nothing blends in");
@@ -154,10 +131,7 @@ namespace Evolution.EditorTools
             for (int f = 0; f < Mathf.CeilToInt(CreatureViews.DeathSeconds * 30f) + 2; f++) views.Build(pop, null);
             Check(views.DyingCount == 0, "after two seconds it has sunk away");
             var bite = CreatureViews.Bite(pop.founder);
-            if (pop.founder.Exact)   // Phase 20: an exact body's attacks come from its ability card (no recorded strike): it eats with the plain eating pose
-                Check(bite == null || bite.source == AttackSource.Intake && bite.animation == null, "an exact founder eats with the plain eating pose (its attacks come from its ability card)");
-            else
-                Check(bite != null && bite.animation != null && bite.animation.segments == pop.founder.body.PartCount, "eating plays the founder's bite from its attack trial");
+            Check(bite == null || bite.source == AttackSource.Intake, "the founder eats with the plain eating pose (its attacks come from its ability card)");
             views.Clear();
 
             UnityEngine.Object.DestroyImmediate(root);
@@ -166,7 +140,6 @@ namespace Evolution.EditorTools
             if (failures == 0) Debug.Log(sb.ToString()); else Debug.LogError(sb.ToString());
         }
 
-        static string CreatureViewsName(CreatureForm f) => EvolutionHUD.ColourName(f.plan.skinHue, f.plan.skinShade) + " by default";
         static string Fmt(Color c) => $"rgb {c.r.ToString("0.00", CultureInfo.InvariantCulture)} {c.g.ToString("0.00", CultureInfo.InvariantCulture)} {c.b.ToString("0.00", CultureInfo.InvariantCulture)}";
     }
 }

@@ -15,7 +15,7 @@ namespace Evolution.EditorTools
             var assets = TreeSceneSetup.EnsureAssets();
             var s = new SimSettings();
             var sim = new EvolutionSim(s, 1);
-            sim.creatures = new CreaturePopulation(sim, CreatureForm.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 1);
+            sim.creatures = new CreaturePopulation(sim, OldBodies.Create(new CreaturePlan(), assets.gut, assets.muscle, assets.skin), 1);
             var pop = sim.creatures;
             int day = 0;
             while (!pop.arrived && day < 365 * 40) { sim.Advance(1f); day++; }
@@ -73,7 +73,7 @@ namespace Evolution.EditorTools
                 var adults = alive.Where(c => c.growth >= 0.999f).ToList();
                 if (alive.Count > 0)
                     sb.AppendLine($"   end of year: {adults.Count} grown of {alive.Count}; growth {string.Join(" ", alive.Take(12).Select(c => c.growth.ToString("0.00")))}; adult energy {string.Join(" ", adults.Take(12).Select(c => (c.energy / c.form.body.cost).ToString("0.00")))}; " +
-                                  $"need {(adults.Count > 0 ? adults[0].form.body.cost * (0.5f + 1.5f * adults[0].form.plan.birthSize) / adults[0].form.body.cost : 0f):0.00}; birthSize {pop.founder.plan.birthSize:0.00}, maturity {pop.MaturityDays(pop.founder):0} days, lifespan {pop.founder.body.lifespanDays:0} days");
+                                  $"need {(adults.Count > 0 ? adults[0].form.body.cost * (0.5f + 1.5f * CreatureBody.BirthSize) / adults[0].form.body.cost : 0f):0.00}; birthSize {CreatureBody.BirthSize:0.00}, maturity {pop.MaturityDays(pop.founder):0} days, lifespan {pop.founder.body.lifespanDays:0} days");
                 if (c0 != null)
                     sb.AppendLine($"   one: inputs {string.Join(" ", c0.brainInputs.Select(v => v.ToString("0.00")))}; best scores {string.Join(" ", c0.brainOutputs.Select(v => v.ToString("0.0")))}; speed/day {c0.form.SpeedPerDay(s.crawlSecondsPerDay):0.0} m; cost {c0.form.body.cost:0}, upkeep {c0.form.body.energyUpkeep:0.00}/day, brain {c0.form.BrainEnergyPerDay(s):0.00}/day, move {c0.form.MoveCostPerMetre(s):0.00}/m, hidden {c0.form.brain.Hidden}, card walk {c0.form.ability?.walk:0.000} run {c0.form.ability?.run:0.000}");
                 if (pop.creatures.Count == 0) break;

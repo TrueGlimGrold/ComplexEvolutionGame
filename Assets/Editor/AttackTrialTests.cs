@@ -31,13 +31,13 @@ namespace Evolution.EditorTools
                 TrialPhysicsPool.Clear();
                 var mover = AbilityTrial.RunNow(Founders.Mover(), out _);
                 Check(mover.Best != null && mover.attacks.Exists(a => a.source.StartsWith("attack (section")), $"the moving founder hits the ball: {D(mover.attacks)}");
-                var def = AbilityTrial.RunNow(BodyConvert.FromCreature(CreatureForm.CreateDefault()), out _);
+                var def = AbilityTrial.RunNow(BodyConvert.FromCreature(OldBodies.Classic()), out _);
                 Check(def.Best != null, $"the old default body: {D(def.attacks)}");
                 var mf = CreatureForm.FromGraph(Founders.Mover());
                 float oldBite = mf.body.biteRate;
                 mf.ability = mover;
                 Check(mover.biteKgPerDay > 0f && mover.bitesPerSecond > 0f, $"227 the bite trial: {mover.bitesPerSecond:0.##} bites a second, {mover.biteKgPerDay:0.###} kg a day (worked out from its gut it was {oldBite:0.###}; the form now bites {mf.body.biteRate:0.###})");
-                var df = CreatureForm.CreateDefault();
+                var df = OldBodies.Default();
                 sb.AppendLine($"  info the old default body bites {def.biteKgPerDay:0.###} kg a day measured, {df.body.biteRate:0.###} worked out");
                 bool clip = mover.clips.ContainsKey("attack");
                 Check(clip && mover.Best.cooldown > 0f, $"226 the best hit is kept as an attack clip with its numbers (clip {(clip ? "kept" : "missing")})");

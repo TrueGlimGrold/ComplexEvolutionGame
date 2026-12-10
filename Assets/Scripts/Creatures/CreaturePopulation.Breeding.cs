@@ -42,7 +42,7 @@ namespace Evolution.Creatures
         public float Strength(Creature c) => c.growth * Decay(c);
         /// <summary>Hit points compared to an adult (they scale like mass^(2/3), as in the damage profile).</summary>
         public static float Toughness(Creature c) => c.growth >= 0.999f ? 1f : Mathf.Pow(c.growth, 2f / 3f);
-        /// <summary>Walking speed compared to an adult: the gait race's walk scaled down to its length (the same strides, shorter).</summary>
+        /// <summary>Walking speed compared to an adult: its walk scaled down to its length (the same strides, shorter).</summary>
         public float SpeedScale(Creature c) => LengthScale(c) * Decay(c) * WindSlowing(c);
         /// <summary>Bite rate compared to an adult (mouth area: mass^(2/3)).</summary>
         public float BiteScale(Creature c) => Toughness(c) * Decay(c);
@@ -85,7 +85,7 @@ namespace Evolution.Creatures
         void Grow(Creature c)
         {
             if (c.growth >= 1f) return;
-            float birth = Mathf.Min(c.form.plan.birthSize, 1f);
+            float birth = Mathf.Min(CreatureBody.BirthSize, 1f);
             float target = Grown(c) ? 1f : Mathf.Min(1f, birth + (1f - birth) * c.age / MaturityDays(c.form));
             float want = target - c.growth;
             if (want <= 0f) return;
@@ -108,7 +108,7 @@ namespace Evolution.Creatures
 
         /// <summary>What <paramref name="n"/> offspring cost the parent, as a fraction of its body's cost: each is its body at birth size plus a starting reserve of twice that. (With one parent per offspring instead of two,
         /// this keeps the cost of an offspring to the population where the old litters had it, so numbers grow about as fast as before.)</summary>
-        public float LitterCost(CreatureForm f, int n) => n * 3f * (_sim.settings.creatureLifeStages ? f.plan.birthSize : 1f);
+        public float LitterCost(CreatureForm f, int n) => n * 3f * (_sim.settings.creatureLifeStages ? CreatureBody.BirthSize : 1f);
 
         /// <summary>
         /// Ready to reproduce: grown up, well fed (an offspring's cost plus half a body in reserve; more if it's short of some
@@ -137,7 +137,7 @@ namespace Evolution.Creatures
             var s = _sim.settings;
             var mf = mother.form;
             var body = mf.body;
-            float birth = s.creatureLifeStages ? mf.plan.birthSize : 1f;
+            float birth = s.creatureLifeStages ? CreatureBody.BirthSize : 1f;
             float fill = s.creatureNutrition ? 0.75f : 1f;
             mother.energy -= LitterCost(mf, 1) * body.cost;
             mother.children++;
@@ -221,17 +221,7 @@ namespace Evolution.Creatures
             babiesBorn++;
         }
 
-        /// <summary>Mutates a form's body and brain in place (not yet registered). Returns what changed.</summary>
-        string MutateDNA(CreatureForm f)
-        {
-            var s = _sim.settings;
-            string m = CreatureTraits.Mutate(f, _rng, s.creatureMutationStrength, s.skinColour);
-            if (s.creatureBrains) m += "; " + f.brain.Mutate(_rng, s.brainMutationStrength, s.brainNeuronMutationChance, s.brainMaxNeurons);
-            f.UpdateGenome();
-            return m;
-        }
-
-        /// <summary>Gives a new form its id, gait race (walking like its parent meanwhile), attack trial and species.</summary>
+        /// <summary>Gives a new form its id, its trials (moving like its parent meanwhile) and its species.</summary>
         CreatureForm RegisterForm(CreatureForm f, CreatureForm parent, string mutation)
         {
             f.mutation = mutation;
@@ -242,7 +232,6 @@ namespace Evolution.Creatures
             forms.Add(f);
             // Its attacks and the way it moves: its parent's until its own trials have run.
             f.attacks = parent.attacks;
-            if (!f.Exact) f.gait = parent.gait;
             if (_sim.settings.lazyTrials)
             {
                 // Step 207a: a new form is not followed until one of its bodies has young (most die within weeks): until then
@@ -253,17 +242,16 @@ namespace Evolution.Creatures
             else StartTrials(f, parent);
             AssignSpecies(f);
             _sim.Log($"New creature form {f.name} ({SpeciesOf(f)?.name}) from {parent.name}: {mutation}. " +
-                     $"Its gait race is queued; until then it walks like {parent.name}.");
+                     $"Until its own trials have run it moves like {parent.name}.");
             return f;
         }
 
-        /// <summary>Queues a form's own trials (its ability card or gait race, and its attack trial).</summary>
+        /// <summary>Queues a form's own trials (its ability card, which measures its attacks too).</summary>
         void StartTrials(CreatureForm f, CreatureForm parent)
         {
             f.trialsParent = null;
-            if (f.Exact) { var had = f.ability; f.ability = null; QueueAbilityCard(f); f.ability ??= had ?? parent?.ability; }
-            else QueueBodyRace(f, parent ?? f);
-            QueueAttackTrial(f, false);
+            var had = f.ability; f.ability = null; QueueAbilityCard(f); f.ability ??= had ?? parent?.ability;
+            QueueAttacks(f);
         }
 
         /// <summary>
@@ -272,9 +260,9 @@ namespace Evolution.Creatures
         /// </summary>
         public void QueueAbilityCard(CreatureForm f, bool now = false)
         {
-            if (f == null || f.ability != null || (!_sim.settings.abilityCards && !f.Exact)) return;
+            if (f == null || f.ability != null) return;
             Body.BodyGraph g;
-            try { g = f.Exact ? f.graph : Body.BodyConvert.FromCreature(f); } catch (System.Exception) { return; }
+            g = f.graph;
             // Step 250: a body nearly identical to one already measured, or the same shape at another size, takes that card
             // scaled to its mass instead of running the trials again.
             ulong shape = _sim.settings.nearCardSharing && !now ? ShapeKey(g) : 0UL;
@@ -284,14 +272,14 @@ namespace Evolution.Creatures
                     if (abilityTrials.nearCards.TryGetValue(shape, out var near) && near.card is Body.Trials.AbilityCard nc && near.mass > 0f)
                     {
                         f.ability = nc.ScaledTo(mass / near.mass);
-                        if (f.Exact) f.attacks = AttackProfile.FromCard(f.ability, f.stats?.intakeSection ?? -1);
+                        f.attacks = AttackProfile.FromCard(f.ability, f.stats?.intakeSection ?? -1);
                         abilityTrials.NearHits++;
                         return;
                     }
             var trial = new Body.Trials.AbilityTrial(g, (card, cached) =>
             {
                 f.ability = card;
-                if (f.Exact && card != null) f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1);   // Phase 20: its attacks are what its card measured
+                if (card != null) f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1);   // Phase 20: its attacks are what its card measured
                 if (card != null && shape != 0UL && mass > 0f) lock (abilityTrials.nearCards) abilityTrials.nearCards[shape] = (card, mass);
             });
             trial.StartFrom = f.parent?.ability?.bestDrive;   // step 240: a child goes on learning from what its parent learned
@@ -320,19 +308,5 @@ namespace Evolution.Creatures
             return Body.BodyGenome.Of(unit).genes.NearHash();
         }
 
-        /// <summary>Queues a new body's gait race (in the background); until it finishes, it walks with the walk it has.</summary>
-        void QueueBodyRace(CreatureForm f, CreatureForm parent)
-        {
-            var s = _sim.settings;
-            QueueAbilityCard(f);
-            f.gaitPending = true;
-            trials.Enqueue(new GaitTrial(f, GaitLab.Challengers(parent.gait?.genome, f.GaitJoints, _rng), "new body", true, (res, cached) =>
-            {
-                f.gaitPending = false;
-                var rec = Apply(f, res, !cached, cached ? "same body as before" : "new body");
-                _sim.Log($"Creature form {f.name} (from {parent.name}) finished its gait race" + (cached ? " (an identical body had raced before: reused its walk)" : "") +
-                         $": {rec?.Summary()} ({f.SpeedPerDay(s.crawlSecondsPerDay):0.0} m/day).");
-            }));
-        }
     }
 }

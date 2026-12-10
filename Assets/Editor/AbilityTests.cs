@@ -98,12 +98,12 @@ namespace Evolution.EditorTools
                 Check(fc.buoyancy == "floats", $"147 buoyant tissue floats ({fc.buoyancy}; the plain worm {worm.buoyancy})");
 
                 // ---- A legged body with bone ----
-                var rich = CreatureForm.CreateDefault();
+                var rich = OldBodies.Classic();
                 var plan = rich.plan.Clone();
                 plan.limbs = new List<LimbDef> { new LimbDef { position = 0.3f }, new LimbDef { position = 0.7f } };
                 plan.boneThickness = 0.08f;
-                var richForm = CreatureForm.Create(plan, rich.gut, rich.muscle, rich.skin, rich.brain, false);
-                var rc = AbilityTrial.RunNow(BodyConvert.FromCreature(richForm), out var rt);
+                var richForm = OldBodies.Create(plan, rich.gut, rich.muscle, rich.skin, rich.brain, false);
+                var rc = AbilityTrial.RunNow(richForm.graph, out var rt);
                 Note("legged: " + rc.Summary());
                 Note("legged stage steps: " + StageTimes(rc));
                 Note($"rig sizes: worm {wt.Template.Parts} parts / {wt.Template.segs.Count} segments / {wt.Template.Dofs} dofs, legged {rt.Template.Parts} / {rt.Template.segs.Count} / {rt.Template.Dofs}, sections {wt.Template.graph.sections.Count} / {rt.Template.graph.sections.Count}");
