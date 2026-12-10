@@ -14,7 +14,7 @@ namespace Evolution.Creatures
         // ---------------- Life stages (roadmap step 94) ----------------
 
         /// <summary>Days a form takes to grow from birth to full size.</summary>
-        public float MaturityDays(CreatureForm f) => Mathf.Max(1f, f.body.lifespanDays * _sim.settings.maturityFraction);
+        public float MaturityDays(CreatureForm f) => Mathf.Max(1f, f.Lifespan * _sim.settings.maturityFraction);
 
         /// <summary>Grown up: it has reached full size, or is old enough to have (a grazed adult is smaller until it grows back, but
         /// it is still grown up and can still reproduce).</summary>
@@ -24,14 +24,14 @@ namespace Evolution.Creatures
         {
             if (!Grown(c) && c.growth < 0.5f) return CreatureStage.Baby;
             if (!Grown(c)) return CreatureStage.Juvenile;
-            return c.age >= c.form.body.lifespanDays * _sim.settings.elderFraction ? CreatureStage.Elder : CreatureStage.Adult;
+            return c.age >= c.form.Lifespan * _sim.settings.elderFraction ? CreatureStage.Elder : CreatureStage.Adult;
         }
 
         /// <summary>1 until it's an elder, then falling to 0.5 at the end of its lifespan (slower, weaker).</summary>
         public float Decay(Creature c)
         {
             if (!_sim.settings.creatureLifeStages) return 1f;
-            float life = c.form.body.lifespanDays, start = life * _sim.settings.elderFraction;
+            float life = c.form.Lifespan, start = life * _sim.settings.elderFraction;
             if (c.age <= start) return 1f;
             return 1f - 0.5f * Mathf.Clamp01((c.age - start) / Mathf.Max(1f, life - start));
         }
@@ -141,6 +141,7 @@ namespace Evolution.Creatures
             float fill = s.creatureNutrition ? 0.75f : 1f;
             mother.energy -= LitterCost(mf, 1) * body.cost;
             mother.children++;
+            if (mother.form.trialsParent != null) StartTrials(mother.form, mother.form.trialsParent);   // step 207a: it had young, so it is followed now
             births++;
             CreatureHistory.Add(mother, LifeEvent.GaveBirth, _sim.Day, null, 1);
             fx.Add(FxKind.Birth, mother, _sim.Day, 1);
@@ -163,9 +164,9 @@ namespace Evolution.Creatures
             if (creatures.Count < s.maxCreatures) { Enter(b, mother); return; }
             // The world is full (step 190, designer 2026-12-07): the birth waits for room. The list has a fixed size and a new
             // birth takes a random place in it, so every birth has the same chance of getting in, however busy its moment was.
-            if (s.birthWaitingList <= 0) { birthsLost++; return; }
+            if (s.birthWaitingList <= 0) { LoseBirth(b); return; }
             if (waiting.Count < s.birthWaitingList) waiting.Add(b);
-            else { waiting[_rng.Next(waiting.Count)] = b; birthsLost++; }
+            else { int k = _rng.Next(waiting.Count); LoseBirth(waiting[k]); waiting[k] = b; }
         }
 
         /// <summary>A birth that is waiting for room in a full world (not saved: a loaded world starts with an empty list).</summary>
@@ -180,6 +181,9 @@ namespace Evolution.Creatures
         /// <summary>Births waiting for room, and births that never got in (dropped from the list or too old).</summary>
         public readonly List<WaitingBirth> waiting = new List<WaitingBirth>();
         public int birthsLost, birthsWaited;
+        /// <summary>Phase 22: births and starvation of bodies that move (a tile grows when these run short of room or food).</summary>
+        public int moverBirthsLost, moverStarved;
+        void LoseBirth(WaitingBirth b) { birthsLost++; if (!b.parentForm.rooted) moverBirthsLost++; }
 
         /// <summary>Lets waiting births into the room the dead left, chosen at random; those waiting too long are dropped.</summary>
         void ReleaseWaiting()
@@ -187,14 +191,14 @@ namespace Evolution.Creatures
             var s = _sim.settings;
             float day = _sim.Day;
             for (int i = waiting.Count - 1; i >= 0; i--)
-                if (day - waiting[i].day > s.birthWaitDays) { waiting.RemoveAt(i); birthsLost++; }
+                if (day - waiting[i].day > s.birthWaitDays) { LoseBirth(waiting[i]); waiting.RemoveAt(i); }
             while (waiting.Count > 0 && creatures.Count < s.maxCreatures)
             {
                 int k = PickWaiting();   // step 213a: a birth unlike the bodies around its spot gets in first
                 var b = waiting[k];
                 waiting[k] = waiting[waiting.Count - 1]; waiting.RemoveAt(waiting.Count - 1);
                 var w = _sim.world;
-                if (!w.InBounds(b.pos) || !CanLiveAt(b.parentForm, w.CellOf(b.pos))) { birthsLost++; continue; }
+                if (!w.InBounds(b.pos) || !CanLiveAt(b.parentForm, w.CellOf(b.pos))) { LoseBirth(b); continue; }
                 birthsWaited++;
                 Enter(b, Find(b.motherId));
             }
@@ -206,6 +210,8 @@ namespace Evolution.Creatures
             var s = _sim.settings;
             var form = _rng.NextDouble() < s.creatureMutationChance ? NewForm(b.parentForm) : b.parentForm;
             var baby = Spawn(b.pos, b.energy, form, b.fill);
+            if (form != b.parentForm && _sim.settings.crowdSleep)   // step 207e: a new form wakes the sleeping crowd around it
+                foreach (var o in creatures) if ((o.pos - b.pos).sqrMagnitude <= _sim.settings.similarRadius * _sim.settings.similarRadius) o.touchedDay = _sim.Day;
             baby.caveY = b.caveY;
             baby.motherId = b.motherId;
             if (mother != null) InheritMemories(baby, mother);   // it knows the lines its parent knew
@@ -234,24 +240,30 @@ namespace Evolution.Creatures
             f.parent = parent;
             f.bornYear = _sim.Years;
             forms.Add(f);
-            if (f.Exact)
-            {
-                // Its own trials run in the background; until then it moves as its parent did.
-                QueueAbilityCard(f);
-                f.ability ??= parent.ability;
-            }
-            else
-            {
-                f.gait = parent.gait;
-                QueueBodyRace(f, parent);
-            }
-            // Its attacks: the parent's until its own attack trial has run.
+            // Its attacks and the way it moves: its parent's until its own trials have run.
             f.attacks = parent.attacks;
-            QueueAttackTrial(f, false);
+            if (!f.Exact) f.gait = parent.gait;
+            if (_sim.settings.lazyTrials)
+            {
+                // Step 207a: a new form is not followed until one of its bodies has young (most die within weeks): until then
+                // it lives on its parent's measurements and runs no trials of its own.
+                if (f.ability == null && parent.ability != null) f.ability = parent.body.mass > 0f ? parent.ability.ScaledTo(f.body.mass / parent.body.mass) : parent.ability;   // scaled to its size
+                f.trialsParent = parent;
+            }
+            else StartTrials(f, parent);
             AssignSpecies(f);
             _sim.Log($"New creature form {f.name} ({SpeciesOf(f)?.name}) from {parent.name}: {mutation}. " +
                      $"Its gait race is queued; until then it walks like {parent.name}.");
             return f;
+        }
+
+        /// <summary>Queues a form's own trials (its ability card or gait race, and its attack trial).</summary>
+        void StartTrials(CreatureForm f, CreatureForm parent)
+        {
+            f.trialsParent = null;
+            if (f.Exact) { var had = f.ability; f.ability = null; QueueAbilityCard(f); f.ability ??= had ?? parent?.ability; }
+            else QueueBodyRace(f, parent ?? f);
+            QueueAttackTrial(f, false);
         }
 
         /// <summary>

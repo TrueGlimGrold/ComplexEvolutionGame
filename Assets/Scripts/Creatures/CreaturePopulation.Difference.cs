@@ -85,6 +85,7 @@ namespace Evolution.Creatures
                 var o = creatures[i];
                 if (o == c || o.dead) continue;
                 var d = o.pos - c.pos;
+                if (w.wraps) { float wx = w.activeW * w.cellSize, wz = w.activeH * w.cellSize; d.x -= wx * Mathf.Round(d.x / wx); d.y -= wz * Mathf.Round(d.y / wz); }
                 if (d.sqrMagnitude > r2) continue;
                 sum += Similarity(c.form, o.form);
             }

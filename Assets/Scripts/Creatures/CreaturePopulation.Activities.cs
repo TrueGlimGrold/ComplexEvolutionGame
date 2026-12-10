@@ -64,9 +64,13 @@ namespace Evolution.Creatures
             float vigor = 0.4f + 0.6f * c.health;
             float speed = c.form.SpeedPerDay(s.crawlSecondsPerDay) * c.fx.speed * SpeedScale(c) * vigor;
             float bite = vigor * c.fx.bite * BiteScale(c);
+            long tAct = SimProfiler.Start();
             Act(c, days, speed, bite);
+            SimProfiler.Stop(SimProfiler.Section.Act, tAct);
             if (c.dead) return;   // (a fall, thorns or poison)
+            long tDrift = SimProfiler.Start();
             Drift(c, days);
+            SimProfiler.Stop(SimProfiler.Section.Drift, tDrift);
 
             // Malnutrition, starvation, healing, old age.
             long tMeta = SimProfiler.Start();
@@ -95,7 +99,7 @@ namespace Evolution.Creatures
                     : malnutrition > starvation && c.shortage >= 0 ? $"Malnutrition ({CreatureNutrition.Tracked[c.shortage]})" : "Starvation";
                 return;
             }
-            if (c.age >= body.lifespanDays) { c.dead = true; c.deathCause = "OldAge"; }
+            if (c.age >= c.form.Lifespan) { c.dead = true; c.deathCause = "OldAge"; }
         }
 
         /// <summary>
@@ -136,7 +140,7 @@ namespace Evolution.Creatures
         public System.Predicate<Creature> watched;
 
         /// <summary>Thinks on the timer (every brainDecisionDays) rather than on events.</summary>
-        bool OnTimer(Creature c) => !_sim.settings.eventBrains || (Application.isPlaying && (watched == null || watched(c)));
+        bool OnTimer(Creature c) => !_sim.settings.eventBrains || (Evolution.Sim.SimThread.Playing && (watched == null || watched(c)));
 
         /// <summary>
         /// Step 207d: something changed enough since it last decided to think again: it got hungrier, was hurt, got colder or
@@ -151,6 +155,29 @@ namespace Evolution.Creatures
             if (Mathf.Abs(warmth - c.thoughtWarmth) > 0.15f) return true;
             if (s.creatureNutrition && c.thoughtThirst <= 0.6f && Need(c, Nutrient.Water) > 0.6f) return true;
             return ReadyToBreed(c, diet) != c.thoughtReady;
+        }
+
+        /// <summary>Step 207b: every how many days a body is ticked: from its speed (a body that can't move: <see cref="Sim.SimSettings.stillTickDays"/>). Watched bodies tick daily.</summary>
+        int TickEvery(Creature c)
+        {
+            var s = _sim.settings;
+            if (!s.tickBySpeed || OnTimer(c) || c.growth < 1f || creatures.Count < s.tickBySpeedMinBodies) return 1;   // a small world follows every body daily
+            float speed = c.form.SpeedPerDay(s.crawlSecondsPerDay);
+            if (speed <= 1e-4f) return CrowdAsleep(c) ? Mathf.Max(1, s.crowdTickDays) : Mathf.Max(1, s.stillTickDays);
+            return Mathf.Clamp(Mathf.FloorToInt(s.slowTickSpeed / speed), 1, Mathf.Max(1, s.stillTickDays - 1));
+        }
+
+        /// <summary>
+        /// Step 207e, crowds sleep: a grown still body among many of its own settled form (at least <see cref="Sim.SimSettings.crowdMinBodies"/>
+        /// alive, the form <see cref="Sim.SimSettings.crowdSettledYears"/> old) is not followed day by day: it is brought up to date
+        /// every <see cref="Sim.SimSettings.crowdTickDays"/> days in one go, so its births and deaths come at its form's rates. It wakes
+        /// when something acts on it (bitten, struck, a new form born beside it) or the player watches it.
+        /// </summary>
+        bool CrowdAsleep(Creature c)
+        {
+            var s = _sim.settings;
+            return s.crowdSleep && c.form.alive >= s.crowdMinBodies && _sim.Years - c.form.bornYear >= s.crowdSettledYears
+                   && _sim.Day - c.touchedDay > s.crowdTickDays;
         }
 
         public bool CanMove(Creature c) => c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) > 1e-4f;
@@ -369,7 +396,7 @@ namespace Evolution.Creatures
             x[CreatureBrain.Oxygen] = c.stores == null || f.storeCapacity == null || !s.creatureNutrition ? 1f : Mathf.Clamp01(c.stores[oi] / Mathf.Max(1e-9f, f.storeCapacity[oi]));
             x[CreatureBrain.Warmth] = Mathf.Clamp((c.bodyTemperature - s.creatureColdLimit) / Mathf.Max(1f, s.creatureHeatLimit - s.creatureColdLimit), -1f, 2f);
             x[CreatureBrain.Health] = Mathf.Clamp01(c.health);
-            x[CreatureBrain.Age] = Mathf.Clamp01(c.age / Mathf.Max(1f, f.body.lifespanDays));
+            x[CreatureBrain.Age] = Mathf.Clamp01(c.age / Mathf.Max(1f, f.Lifespan));
             x[CreatureBrain.Ready] = ready ? 1f : 0f;
             x[CreatureBrain.Bias] = 1f;
         }
@@ -586,12 +613,12 @@ namespace Evolution.Creatures
                         if (!GoTo(c, days, speed, false)) break;
                         if (!StartEating(c)) break;
                     }
-                    EatAim(c, days, bite);
+                    long tEat = SimProfiler.Start(); EatAim(c, days, bite); SimProfiler.Stop(SimProfiler.Section.Eat, tEat);
                     break;
 
                 case CreatureActivity.Attack:
                     if (c.aim.None) { c.state = CreatureState.Idle; break; }
-                    if (GoTo(c, days, speed, true)) Strike(c, days);
+                    if (GoTo(c, days, speed, true)) { long tStrike = SimProfiler.Start(); Strike(c, days); SimProfiler.Stop(SimProfiler.Section.Strike, tStrike); }
                     break;
 
                 case CreatureActivity.Rest:
@@ -803,6 +830,7 @@ namespace Evolution.Creatures
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
             o.growth = Mathf.Max(buried, o.growth - kg / Mathf.Max(1e-3f, o.form.body.mass));
             if (o.decisionTimer > -1f) o.decisionTimer = -1f;
+            o.touchedDay = _sim.Day;   // step 207e: a sleeping crowd member wakes
             Remember(o, c.form, MemoryPerHurt);   // bitten: it remembers the biter's line (2026-12-07)
             if (buried <= 0f && o.growth < MinGrazedSize && !o.dead)
             {
@@ -932,7 +960,7 @@ namespace Evolution.Creatures
             // The recorded walk advances one cycle per cycleDistance metres, so the feet don't skate (shorter strides when small).
             float perCycle = (c.form.gait != null && c.form.gait.Moves ? c.form.gait.cycleDistance : body.stride * body.gripEfficiency) * LengthScale(c);
             c.gaitPhase += step / Mathf.Max(1e-3f, perCycle);
-            c.pos = next;
+            c.pos = w.Wrap(next);   // Phase 22: on a tile, off one edge and in at the other
             c.surface = SurfaceFor(mode, w, w.CellOf(next), c.surface);
         }
 
@@ -946,7 +974,7 @@ namespace Evolution.Creatures
             if (u.sqrMagnitude < 1e-6f) return;
             float e = w.extent * 0.5f - c.form.body.plan.length;
             Vector2 next = c.pos + u * days;
-            c.pos = new Vector2(Mathf.Clamp(next.x, -e, e), Mathf.Clamp(next.y, -e, e));
+            c.pos = w.wraps ? w.Wrap(next) : new Vector2(Mathf.Clamp(next.x, -e, e), Mathf.Clamp(next.y, -e, e));
             drifted += (u * days).magnitude;
         }
 

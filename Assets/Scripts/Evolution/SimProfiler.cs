@@ -12,14 +12,14 @@ namespace Evolution.Sim
         public enum Section
         {
             CreatureUpdate, Trials, CreatureGrid, SenseJob, CreatureTicks, Decide, Perceive, FindFood, FindMate, Metabolism, Breed,
-            WorldStep, Soil, FoodAge, Count
+            WorldStep, Soil, FoodAge, Act, Eat, Strike, Drift, Count
         }
 
         public static bool enabled;
         static readonly long[] _ticks = new long[(int)Section.Count];
         static readonly int[] _calls = new int[(int)Section.Count];
 
-        public static long Start() => enabled ? Stopwatch.GetTimestamp() : 0L;
+        public static long Start() => enabled && SimThread.IsMain ? Stopwatch.GetTimestamp() : 0L;   // times the main thread only (tiles may run on others)
 
         public static void Stop(Section s, long start)
         {

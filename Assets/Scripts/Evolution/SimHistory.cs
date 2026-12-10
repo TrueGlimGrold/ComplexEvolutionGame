@@ -75,7 +75,7 @@ namespace Evolution.Sim
                 {
                     b.mass, f.plan.length, f.SpeedPerDay(s.crawlSecondsPerDay), sen?.sightRange ?? 0f, sen?.fieldOfView ?? 0f,
                     f.brain?.W(CreatureActivity.Attack, CreatureBrain.Bias) ?? 0f, f.brain?.W(CreatureActivity.Avoid, CreatureBrain.Danger) ?? 0f, f.brain?.Hidden ?? 0, b.limbParts.Length, f.attacks?.attacks.Count ?? 0,
-                    cp.LitterSize(f), f.plan.birthSize * 100f, b.lifespanDays / EvolutionSim.DaysPerYear, ShadeOf(f.OuterColour) * 100f, f.plan.toxin * 100f,
+                    cp.LitterSize(f), f.plan.birthSize * 100f, f.Lifespan / EvolutionSim.DaysPerYear, ShadeOf(f.OuterColour) * 100f, f.plan.toxin * 100f,
                 };
                 for (int k = 0; k < x.Length; k++) sum[k] += x[k] * f.alive;
                 n += f.alive;

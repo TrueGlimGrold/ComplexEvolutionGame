@@ -590,7 +590,7 @@ namespace Evolution.Sim
             GUILayout.BeginHorizontal();
             GUILayout.EndHorizontal();
             string doing = DoingText(c);
-            GUILayout.Label($"Age {c.age / EvolutionSim.DaysPerYear:0.0} of {b.lifespanDays / EvolutionSim.DaysPerYear:0.0} y, {doing}. " +
+            GUILayout.Label($"Age {c.age / EvolutionSim.DaysPerYear:0.0} of {c.form.Lifespan / EvolutionSim.DaysPerYear:0.0} y, {doing}. " +
                             $"Crawled {c.distance:0} m, ate {c.eatenKg:0} kg, {c.children} children.", _label);
             GUILayout.Label(LifeText(c, sim.creatures), _small);
             Bar("Health", c.health, new Color(0.4f, 0.85f, 0.4f));

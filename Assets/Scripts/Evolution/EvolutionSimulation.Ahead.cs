@@ -43,7 +43,7 @@ namespace Evolution.Sim
         {
             if (!SimulatingAhead || Sim == null) return;
             if (!fastForward) { StopSimulatingAhead(); return; }   // the player turned Max off
-            bool over = !Sim.Alive;
+            bool over = !Running;
             if (Sim.Years < _aheadTo && !over) return;
             float took = (float)_aheadClock.Elapsed.TotalSeconds;
             _aheadTo = -1f; fastForward = false; paused = true;

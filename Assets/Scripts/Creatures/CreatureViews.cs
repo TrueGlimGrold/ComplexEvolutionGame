@@ -54,6 +54,14 @@ namespace Evolution.Creatures
         readonly Dictionary<CreatureForm, Color> _formColors = new Dictionary<CreatureForm, Color>();
         static readonly Color Pale = new Color(0.75f, 0.72f, 0.7f);
 
+        /// <summary>Phase 22, biome tiles on screen: where a body of a tile is drawn in the world (null: where it is), and which
+        /// bodies this copy of the tile shows (null: all).</summary>
+        public System.Func<Vector2, Vector3> placeAt;
+        /// <summary>Phase 22: turns a body's heading the way its copy of the tile is turned (or mirrored). Null: as it is.</summary>
+        public System.Func<float, float> turnHeading;
+        float H(float h) => turnHeading != null ? turnHeading(h) : h;
+        public System.Func<Creature, bool> show;
+
         /// <summary>Metres from the camera within which creatures are animated rigs.</summary>
         public float detailDistance = 50f;
         /// <summary>Metres beyond which creatures are not drawn.</summary>
@@ -109,7 +117,8 @@ namespace Evolution.Creatures
             float near2 = detailDistance * detailDistance, far2 = drawDistance * drawDistance;
             foreach (var c in pop.creatures)
             {
-                var center = pop.Pos3(c);   // on its cave floor when underground (step 172)
+                if (show != null && !show(c)) continue;
+                var center = placeAt != null ? placeAt(c.pos) : pop.Pos3(c);   // on its cave floor when underground (step 172)
                 float scale = CreaturePopulation.LengthScale(c);
                 float L = c.form.body.plan.length;
                 if (cam != null)
@@ -119,7 +128,7 @@ namespace Evolution.Creatures
                     if (d2 > near2)
                     {
                         // Impostor: an ellipsoid the size of its body, turned its way, in its form's colour (paler when starving).
-                        var rot = Quaternion.Euler(0f, c.heading, 0f);
+                        var rot = Quaternion.Euler(0f, H(c.heading), 0f);
                         float thick = 2f * c.form.body.plan.radius * scale;
                         if (_dotMaterial == null) _dotMaterial = Instancing.InstancedCopy(TissueLook.For(c.form.body.skin), true);
                         if (!_formColors.TryGetValue(c.form, out var skin)) _formColors[c.form] = skin = FormColor(c.form);
@@ -181,7 +190,7 @@ namespace Evolution.Creatures
                 if (_deaths.TryGetValue(id, out var death))
                 {
                     // It died: it keeps its rig a moment longer, to fall over (roadmap step 123).
-                    _dying.Add(new Dying { rig = rig, form = form, center = pop.World.At(death.pos), heading = death.heading, phase = phase, side = (id & 1) == 0 ? 1f : -1f });
+                    _dying.Add(new Dying { rig = rig, form = form, center = placeAt != null ? placeAt(death.pos) : pop.World.At(death.pos), heading = H(death.heading), phase = phase, side = (id & 1) == 0 ? 1f : -1f });
                     continue;
                 }
                 Return(rig, form);
@@ -246,7 +255,7 @@ namespace Evolution.Creatures
             return null;
         }
 
-        static void PoseNow(CreatureRig rig, Creature c, Vector3 center, float time)
+        void PoseNow(CreatureRig rig, Creature c, Vector3 center, float time)
         {
             var f = c.form;
             if (c.state == CreatureState.Acting)
@@ -256,16 +265,16 @@ namespace Evolution.Creatures
                     case CreatureActivity.Eat:
                     {
                         var bite = Bite(f);
-                        if (bite != null && rig.Fits(bite.animation)) rig.PoseGait(center, c.heading, Mathf.Repeat(time * 0.7f + c.id * 0.21f, 1f), bite.animation);
-                        else rig.PoseEat(center, c.heading, time + c.id, c.eatingLeaves ? 1f : 0.55f);
+                        if (bite != null && rig.Fits(bite.animation)) rig.PoseGait(center, H(c.heading), Mathf.Repeat(time * 0.7f + c.id * 0.21f, 1f), bite.animation);
+                        else rig.PoseEat(center, H(c.heading), time + c.id, c.eatingLeaves ? 1f : 0.55f);
                         return;
                     }
                     case CreatureActivity.Rest:
                     case CreatureActivity.WarmUp:
                     case CreatureActivity.CoolDown:
                     case CreatureActivity.Approach:
-                        if (rig.Fits(f.senses?.lookAnimation)) rig.PoseGait(center, c.heading, Mathf.Repeat(time * 0.4f + c.id * 0.13f, 1f), f.senses.lookAnimation);   // looks around
-                        else rig.PoseCrawl(center, c.heading, 0f);
+                        if (rig.Fits(f.senses?.lookAnimation)) rig.PoseGait(center, H(c.heading), Mathf.Repeat(time * 0.4f + c.id * 0.13f, 1f), f.senses.lookAnimation);   // looks around
+                        else rig.PoseCrawl(center, H(c.heading), 0f);
                         return;
                 }
             }
@@ -276,18 +285,18 @@ namespace Evolution.Creatures
                     // Closing in: the strike from its attack trial.
                     var a = f.attacks?.Best;
                     if (a != null && rig.Fits(a.animation))
-                    { rig.PoseGait(center, c.heading, Mathf.Repeat(time * Mathf.Clamp(a.hitsPerSecond, 0.5f, 3f) + c.id * 0.37f, 1f), a.animation); return; }
+                    { rig.PoseGait(center, H(c.heading), Mathf.Repeat(time * Mathf.Clamp(a.hitsPerSecond, 0.5f, 3f) + c.id * 0.37f, 1f), a.animation); return; }
                 }
                 var clip = ModeClip(rig, f, c.moveMode);
                 if (clip != null)
                 {
                     float lift = c.moveMode == MoveMode.Flying ? Mathf.Max(0.5f, f.body.plan.length) : 0f;
-                    rig.PoseClip(center, c.heading, c.gaitPhase, clip, lift);
+                    rig.PoseClip(center, H(c.heading), c.gaitPhase, clip, lift);
                     return;
                 }
-                if (c.moveMode == MoveMode.Falling || c.moveMode == MoveMode.Drifting) { rig.PoseCrawl(center, c.heading, 0f); return; }
+                if (c.moveMode == MoveMode.Falling || c.moveMode == MoveMode.Drifting) { rig.PoseCrawl(center, H(c.heading), 0f); return; }
             }
-            rig.PoseGait(center, c.heading, c.gaitPhase, f.gait);
+            rig.PoseGait(center, H(c.heading), c.gaitPhase, f.gait);
         }
 
         /// <summary>The form's bite (its mouth attack), if its attack trial recorded one.</summary>

@@ -1,0 +1,141 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Evolution.World;
+using UnityEngine;
+
+namespace Evolution.Sim
+{
+    /// <summary>Step 203: what a save holds of a world run as biome tiles (inside the normal save file, next to the world's ground).</summary>
+    [Serializable]
+    public class TiledSave
+    {
+        /// <summary>The world's own settings (the game's settings when the tiles were made).</summary>
+        public string settings;
+        public float day;
+        public int seed, founderTile, grown, immigrants, visits, slept, woken;
+        public List<TileSave> tiles = new List<TileSave>();
+        public bool Any => tiles != null && tiles.Count > 0;
+    }
+
+    [Serializable]
+    public class TileSave
+    {
+        public string biome;
+        public int lineage, seed, mapSeed, squaresW = 1, squaresH = 1;
+        public bool asleep, moversArrive, playerMade;
+        public float wakePerDay;
+        public int[] squares;
+        /// <summary>The tile's own world and bodies: a population save as JSON (kept as text so a save never holds a save object).</summary>
+        public string sim;
+    }
+
+    public partial class TiledWorld
+    {
+        public TiledSave ToSave(int seed)
+        {
+            var d = new TiledSave
+            {
+                settings = JsonUtility.ToJson(settings), day = Day, seed = seed, founderTile = tiles.IndexOf(founderTile),
+                grown = grown, immigrants = immigrants, visits = visits, slept = slept, woken = woken,
+            };
+            foreach (var t in tiles) d.tiles.Add(SaveTile(t));
+            return d;
+        }
+
+        static TileSave SaveTile(Tile t) => new TileSave
+        {
+            biome = t.biome, lineage = t.lineage, seed = t.seed, mapSeed = t.mapSeed, squaresW = t.squaresW, squaresH = t.squaresH,
+            asleep = t.asleep, wakePerDay = t.wakePerDay, moversArrive = t.Pop.moversArrive, playerMade = t.playerMade, squares = t.squares.ToArray(),
+            sim = JsonUtility.ToJson(t.sim.ToSave()),
+        };
+
+        /// <summary>A tile back from its record (its ground made again from its map seed).</summary>
+        Tile LoadTile(TileSave r)
+        {
+            var ts = TileSettings(r.biome);
+            ts.mapOverride = TileGround(ts, r.biome, r.mapSeed);
+            var sim = EvolutionSim.FromSave(JsonUtility.FromJson<PopulationSave>(r.sim), ts);
+            var t = new Tile { biome = r.biome, lineage = r.lineage, seed = r.seed, mapSeed = r.mapSeed, sim = sim, squaresW = r.squaresW, squaresH = r.squaresH,
+                               asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade };
+            t.squares.AddRange(r.squares ?? new int[0]);
+            t.Pop.moversArrive = r.moversArrive;
+            t.sim.world.KeepGround();
+            t.sim.world.SetTile(t.squaresW * SquareCells, t.squaresH * SquareCells);
+            t.sim.settings.maxCreatures = t.sim.settings.bodiesPerSquare * t.Squares;
+            t.formsSeen = t.Pop.FormsMade;
+            return t;
+        }
+
+        /// <summary>Measured abilities are not saved: every living form measures itself again, now, before anything moves (with
+        /// several tiles sharing one world's trial pace, waiting for them would leave bodies unable to move for weeks).</summary>
+        void MeasureNow()
+        {
+            var owner = tiles[0].Pop;
+            owner.trials.Pump(int.MaxValue, double.MaxValue); owner.abilityTrials.Pump(int.MaxValue, double.MaxValue);
+        }
+
+        /// <summary>The tiles back from a save; <paramref name="worldSettings"/> receives the world's settings and is the tiles' parent.</summary>
+        public static TiledWorld FromSave(TiledSave d, SimSettings worldSettings)
+        {
+            if (!string.IsNullOrEmpty(d.settings)) JsonUtility.FromJsonOverwrite(d.settings, worldSettings);
+            var tw = new TiledWorld(worldSettings, worldSettings.regions, d.seed, true)
+            {
+                Day = d.day, grown = d.grown, immigrants = d.immigrants, visits = d.visits, slept = d.slept, woken = d.woken,
+            };
+            foreach (var r in d.tiles) tw.tiles.Add(tw.LoadTile(r));
+            tw.founderTile = tw.tiles[Mathf.Clamp(d.founderTile, 0, tw.tiles.Count - 1)];
+            for (int i = 1; i < tw.tiles.Count; i++) tw.tiles[i].Pop.ShareTrials(tw.tiles[0].Pop);
+            tw.MeasureNow();
+            return tw;
+        }
+
+        /// <summary>The painted square under a point of the world (index z * size + x), or -1 off the map.</summary>
+        public int SquareAt(Vector2 p, float worldExtent)
+        {
+            int n = map.size;
+            float sq = worldExtent / n;
+            int x = Mathf.FloorToInt((p.x + worldExtent * 0.5f) / sq), z = Mathf.FloorToInt((p.y + worldExtent * 0.5f) / sq);
+            return x < 0 || z < 0 || x >= n || z >= n ? -1 : z * n + x;
+        }
+
+        public Tile TileOf(int square) => square < 0 ? null : tiles.FirstOrDefault(t => t.squares.Contains(square));
+
+        /// <summary>
+        /// Step 207: the player places or edits a body on a painted square, so that square splits off as its own lineage: a copy of
+        /// its tile (same ground and bodies, evolving on its own from now on) shown on that square alone. A tile shown on only that
+        /// square is already its own. Returns the square's tile and where the point falls on it.
+        /// </summary>
+        public Tile SplitSquare(Vector2 worldPoint, float worldExtent, out Vector2 tilePoint)
+        {
+            tilePoint = worldPoint;
+            int q = SquareAt(worldPoint, worldExtent);
+            var t = TileOf(q);
+            if (t == null) return null;
+            if (t.squares.Count > 1)
+            {
+                var r = SaveTile(t);
+                r.squares = new[] { q };
+                r.asleep = false;
+                r.lineage = tiles.Where(o => o.biome == t.biome).Max(o => o.lineage) + 1;
+                var copy = LoadTile(r);
+                copy.Pop.ShareTrials(tiles[0].Pop);
+                t.squares.Remove(q);
+                tiles.Add(copy);
+                MeasureNow();
+                t = copy;
+            }
+            t.asleep = false;
+            t.playerMade = true;
+            // The point's place on the tile: its offset in the square, wrapped onto the tile (the square shows the tile unshifted after a split).
+            float sq = worldExtent / map.size;
+            var w = t.sim.world;
+            float sx = w.activeW * w.cellSize, sz = w.activeH * w.cellSize, x0 = -w.extent * 0.5f;
+            float lx = (worldPoint.x + worldExtent * 0.5f) - (q % map.size) * sq, lz = (worldPoint.y + worldExtent * 0.5f) - (q / map.size) * sq;
+            tilePoint = new Vector2(x0 + Mod(lx, sx), x0 + Mod(lz, sz));
+            return t;
+        }
+
+        static float Mod(float a, float m) { float r = a % m; return r < 0f ? r + m : r; }
+    }
+}

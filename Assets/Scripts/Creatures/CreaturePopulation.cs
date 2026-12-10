@@ -88,6 +88,10 @@ namespace Evolution.Creatures
         public float lightGained, lightShare;
         public float shortageDays;      // how long the current shortage has lasted
         public float decisionTimer;
+        /// <summary>Step 207b: days it has not been ticked for yet (a slow body ticks every few days).</summary>
+        public float tickOwed;
+        /// <summary>Step 207e: the last day something acted on it (bitten, struck, a new form born beside it): a sleeping crowd member wakes.</summary>
+        public float touchedDay = -1e9f;
         /// <summary>Step 213a: its upkeep factor from the bodies around it, and the day it was worked out (-1: not yet).</summary>
         public float crowding = 1f, crowdingDay = -1f;
         /// <summary>Step 207d: how it was when it last decided (energy, health, warmth, thirst inputs; ready to breed). -1: never.</summary>
@@ -195,6 +199,8 @@ namespace Evolution.Creatures
         public SimWorld World => _sim.world;
         readonly System.Random _rng;
         int _nextId, _nextFormId = 1;
+        /// <summary>How many forms have been made here so far (Phase 22: a tile's rate of new forms).</summary>
+        public int FormsMade => _nextFormId - 1;
 
         /// <param name="founderRace">The founder's gait race, if it was already run (e.g. shown on screen before the simulation). Otherwise it is raced now.</param>
         /// <summary>A population with the built-in founders (step 187): the rooted founder is planted now; the moving founder arrives later.</summary>
@@ -232,7 +238,7 @@ namespace Evolution.Creatures
             QueueAbilityCard(founder, true);
             AssignSpecies(founder);
             SetUpRootedFounder();
-            PlantRootedFounders("The first");
+            if (sim.settings.plantFounders) PlantRootedFounders("The first");
         }
 
         /// <summary>Registers the built-in rooted founder as a form of its own family.</summary>
@@ -318,9 +324,18 @@ namespace Evolution.Creatures
         int _attackSeed;
 
         /// <summary>Background physics trials (gait races) for new and re-racing body forms, with a result cache.</summary>
-        public readonly TrialQueue trials = new TrialQueue();
+        public TrialQueue trials { get; private set; } = new TrialQueue();
         /// <summary>Phase 15 ability cards: a queue of its own, so the gait races (and so the run) are never delayed.</summary>
-        public readonly TrialQueue abilityTrials = new TrialQueue();
+        public TrialQueue abilityTrials { get; private set; } = new TrialQueue();
+        /// <summary>Phase 22: false for a tile that shares another tile's trial queues (only the owner runs them, once a day for all tiles).</summary>
+        public bool pumpTrials = true;
+        /// <summary>Phase 22: use another population's trial queues and results, so the tiles of a world run each design's trials once.</summary>
+        public void ShareTrials(CreaturePopulation owner)
+        {
+            if (owner == this) return;
+            trials.TransferTo(owner.trials); abilityTrials.TransferTo(owner.abilityTrials);   // what it had queued (a loaded tile) runs there
+            trials = owner.trials; abilityTrials = owner.abilityTrials; pumpTrials = false;
+        }
         /// <summary>Body forms walking with their parent's gait while their own race waits in the queue.</summary>
         public int GaitsPending { get { int n = 0; foreach (var f in forms) if (f.gaitPending && f.alive > 0) n++; return n; } }
 
@@ -414,16 +429,18 @@ namespace Evolution.Creatures
                      $"(gut {b.gutStats.mass:0}, muscle {b.muscleStats.mass:0}, skin {b.skinStats.mass:0}) and walks the way that won its gait race: " +
                      $"{founder.gait?.raceDistance:0.00} m in 10 s = {founder.SpeedPerDay(s.crawlSecondsPerDay):0.0} m/day.");
         }
-
-        public void Update(float days)
+        /// <summary>
+        /// Background trials: a few physics steps per simulated day. In play mode never more than a few milliseconds per frame (so it
+        /// never stutters); headless runs only use the step budget, so their results are repeatable. Physics runs on the main thread
+        /// only: tiles running in parallel (step 207f) pump their shared queue after the day instead.
+        /// </summary>
+        public void PumpTrials(float days)
         {
             var s = _sim.settings;
-            // Background trials: a few physics steps per simulated day. In play mode never more than a few milliseconds
-            // per frame (so it never stutters); headless runs only use the step budget, so their results are repeatable.
             if (trials.Pending > 0)
             {
                 long tTrials = SimProfiler.Start();
-                double ms = Application.isPlaying ? System.Math.Max(0.0, s.trialMsPerFrame - trials.MsThisFrame) : double.MaxValue;
+                double ms = SimThread.Playing ? System.Math.Max(0.0, s.trialMsPerFrame - trials.MsThisFrame) : double.MaxValue;
                 if (ms > 0.0) trials.Pump(Mathf.Max(1, Mathf.RoundToInt(s.trialStepsPerDay * days)), ms);
                 SimProfiler.Stop(SimProfiler.Section.Trials, tTrials);
             }
@@ -431,10 +448,16 @@ namespace Evolution.Creatures
             if (s.abilityCards && abilityTrials.Pending > 0)
             {
                 long tCards = SimProfiler.Start();
-                double ms = Application.isPlaying ? System.Math.Max(0.0, s.trialMsPerFrame - trials.MsThisFrame - abilityTrials.MsThisFrame) : double.MaxValue;
+                double ms = SimThread.Playing ? System.Math.Max(0.0, s.trialMsPerFrame - trials.MsThisFrame - abilityTrials.MsThisFrame) : double.MaxValue;
                 if (ms > 0.0) abilityTrials.Pump(Mathf.Max(1, Mathf.RoundToInt(s.trialStepsPerDay * days)), ms);
                 SimProfiler.Stop(SimProfiler.Section.Trials, tCards);
             }
+        }
+
+        public void Update(float days)
+        {
+            var s = _sim.settings;
+            if (pumpTrials) PumpTrials(days);
             if (!arrived)
             {
                 if (moversArrive && _sim.Years >= s.creatureArrivalYear && creatures.Count >= s.creatureArrivalMinBodies)
@@ -471,7 +494,15 @@ namespace Evolution.Creatures
             {
                 BuildGrid(days);
                 long tTick = SimProfiler.Start();
-                for (int i = 0; i < creatures.Count; i++) Tick(creatures[i], days);
+                for (int i = 0; i < creatures.Count; i++)
+                {
+                    // Step 207b: slower bodies tick less often, catching up in one go (a body that can't move least often).
+                    var c = creatures[i];
+                    int every = TickEvery(c);
+                    if (every <= 1 && c.tickOwed <= 0f) { Tick(c, days); continue; }
+                    c.tickOwed += days;
+                    if (c.tickOwed >= every - 1e-3f || c.dead) { float owed = c.tickOwed; c.tickOwed = 0f; Tick(c, owed); }
+                }
                 SimProfiler.Stop(SimProfiler.Section.CreatureTicks, tTick);
             }
             finally { EndGrid(); }   // removing the dead below shifts the indices
@@ -494,6 +525,7 @@ namespace Evolution.Creatures
                 c.form.alive--;
                 var csp = SpeciesOf(c.form);
                 if (csp != null) csp.alive--;
+                if (c.deathCause == LeftCause) continue;   // Phase 22: it went to another tile (no carcass, no death)
                 c.deathCause ??= "Unknown";
                 CreatureHistory.Add(c, LifeEvent.Died, _sim.Day, c.killedBy, 0f, c.deathCause);
                 fx.Add(FxKind.Death, c, _sim.Day, 0f, c.deathCause);
@@ -517,7 +549,7 @@ namespace Evolution.Creatures
                     malnourished++;
                     if (c.shortage >= 0) malnutritionDeaths[c.shortage]++;
                 }
-                else starved++;
+                else { starved++; if (!c.form.rooted) moverStarved++; }
                 if (c.form.alive == 0 && creatures.Count > 0) _sim.Log($"Creature form {c.form.name} died out.");
                 if (creatures.Count == 0) _sim.Log($"The creatures died out (last one: {c.deathCause}).");
             }
@@ -534,7 +566,7 @@ namespace Evolution.Creatures
         /// <param name="storeFill">How full the nutrient stores start (founders arrive well fed; babies get part from the parent).</param>
         Creature Spawn(Vector2 pos, float energy, CreatureForm form, float storeFill = 1f)
         {
-            var c = new Creature { id = _nextId++, form = form, pos = pos, heading = Rand(0f, 360f), energy = energy, state = CreatureState.Idle, bornDay = _sim.Day };
+            var c = new Creature { id = _nextId++, form = form, pos = _sim.world.Wrap(pos), heading = Rand(0f, 360f), energy = energy, state = CreatureState.Idle, bornDay = _sim.Day };
             EnsureReserves(form);
             c.stores = new float[CreatureNutrition.Count];
             for (int i = 0; i < c.stores.Length; i++) c.stores[i] = form.storeCapacity[i] * storeFill;
@@ -718,6 +750,7 @@ namespace Evolution.Creatures
         {
             var r = new EncounterResult();
             if (a.dead || b.dead || a == b) return r;
+            a.touchedDay = b.touchedDay = _sim.Day;   // step 207e: a sleeping crowd member wakes
             bool gate = decide == null && _sim.settings.eventBrains;
             decide ??= EncounterChoice;
             bool wasQuiet = Combat.quiet;
@@ -787,8 +820,8 @@ namespace Evolution.Creatures
             Vector2 dir = b.pos - a.pos; dir = dir.sqrMagnitude > 1e-8f ? dir.normalized : Dir(a.heading);
             float apart = gap + 0.5f * (Length(a) + Length(b));
             var w0 = _sim.world;
-            if (r.bFled && CanMove(b)) { var p = a.pos + dir * apart; if (w0.InBounds(p) && CanLiveAt(b.form, w0.CellOf(p))) b.pos = p; }
-            else if (r.aFled && CanMove(a)) { var p = b.pos - dir * apart; if (w0.InBounds(p) && CanLiveAt(a.form, w0.CellOf(p))) a.pos = p; }
+            if (r.bFled && CanMove(b)) { var p = a.pos + dir * apart; if (w0.InBounds(p) && CanLiveAt(b.form, w0.CellOf(p))) b.pos = w0.Wrap(p); }
+            else if (r.aFled && CanMove(a)) { var p = b.pos - dir * apart; if (w0.InBounds(p) && CanLiveAt(a.form, w0.CellOf(p))) a.pos = w0.Wrap(p); }
             if (r.hitsA + r.hitsB > 0)
             {
                 fights++;

@@ -61,7 +61,8 @@ namespace Evolution.Sim
             float ox = (float)rng.NextDouble() * 1000f, oy = (float)rng.NextDouble() * 1000f;
             float tx = (float)rng.NextDouble() * 1000f, ty = (float)rng.NextDouble() * 1000f;
 
-            if (s.useGeneratedWorld)
+            if (s.mapOverride != null) map = s.mapOverride;   // Phase 22: a biome tile cut from its biome's world
+            else if (s.useGeneratedWorld)
             {
                 if (s.regions != null && s.regions.Painted)
                     map = RegionWorld.Compose(s.regions, b => WorldSettingsFor(s, b), CellsFor(s), s.cellSize, seed);
@@ -457,12 +458,53 @@ namespace Evolution.Sim
 
         // ---------------- Geometry ----------------
 
-        public bool InBounds(Vector2 p) => Mathf.Abs(p.x) < extent * 0.5f && Mathf.Abs(p.y) < extent * 0.5f;
+        /// <summary>Phase 22: a biome tile. Only the cells from the corner up to (<see cref="activeW"/>, <see cref="activeH"/>) are in use,
+        /// and its edges wrap around: a body walking off one side comes in on the other.</summary>
+        public bool wraps;
+        public int activeW, activeH;
+
+        /// <summary>Makes this world a tile using the first <paramref name="w"/> × <paramref name="h"/> cells; the rest hold nothing.</summary>
+        public void SetTile(int w, int h)
+        {
+            wraps = true;
+            activeW = Mathf.Clamp(w, 1, size); activeH = Mathf.Clamp(h, 1, size);
+            for (int z = 0; z < size; z++)
+            for (int x = 0; x < size; x++)
+            {
+                int i = z * size + x;
+                bool use = x < activeW && z < activeH;
+                if (!use) { blocked[i] = true; openWater[i] = false; wadeable[i] = false; }
+                else if (_restore != null) { blocked[i] = _restore[i].blocked; openWater[i] = _restore[i].open; wadeable[i] = _restore[i].wade; }
+            }
+        }
+
+        (bool blocked, bool open, bool wade)[] _restore;
+
+        /// <summary>Remembers each cell's ground before <see cref="SetTile"/> hides the unused ones, so a tile can grow into them later.</summary>
+        public void KeepGround()
+        {
+            _restore = new (bool, bool, bool)[CellCount];
+            for (int i = 0; i < CellCount; i++) _restore[i] = (blocked[i], openWater[i], wadeable[i]);
+        }
+
+        static float Mod(float a, float m) { float r = a % m; return r < 0f ? r + m : r; }
+
+        /// <summary>A position brought back onto a wrapping tile (unchanged on an ordinary world).</summary>
+        public Vector2 Wrap(Vector2 p)
+        {
+            if (!wraps) return p;
+            float x0 = -extent * 0.5f;
+            return new Vector2(x0 + Mod(p.x - x0, activeW * cellSize), x0 + Mod(p.y - x0, activeH * cellSize));
+        }
+
+        public bool InBounds(Vector2 p) => wraps || (Mathf.Abs(p.x) < extent * 0.5f && Mathf.Abs(p.y) < extent * 0.5f);
 
         public int CellOf(Vector2 p)
         {
+            if (wraps) p = Wrap(p);
             int x = Mathf.FloorToInt((p.x + extent * 0.5f) / cellSize);
             int z = Mathf.FloorToInt((p.y + extent * 0.5f) / cellSize);
+            if (wraps) { x = Mathf.Clamp(x, 0, activeW - 1); z = Mathf.Clamp(z, 0, activeH - 1); }
             if (x < 0 || z < 0 || x >= size || z >= size) return -1;
             return z * size + x;
         }
@@ -479,6 +521,19 @@ namespace Evolution.Sim
             int x1 = Mathf.FloorToInt((center.x + radius + extent * 0.5f) / cellSize);
             int z0 = Mathf.FloorToInt((center.y - radius + extent * 0.5f) / cellSize);
             int z1 = Mathf.FloorToInt((center.y + radius + extent * 0.5f) / cellSize);
+            if (wraps)
+            {
+                // On a tile the disk wraps around its edges (each cell at most once).
+                for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    var off = new Vector2((x + 0.5f) * cellSize - extent * 0.5f, (z + 0.5f) * cellSize - extent * 0.5f);
+                    if ((off - center).sqrMagnitude > r2) continue;
+                    int wx = ((x % activeW) + activeW) % activeW, wz = ((z % activeH) + activeH) % activeH, c = wz * size + wx;
+                    if (!cells.Contains(c)) cells.Add(c);
+                }
+            }
+            else
             for (int z = Mathf.Max(0, z0); z <= Mathf.Min(size - 1, z1); z++)
             for (int x = Mathf.Max(0, x0); x <= Mathf.Min(size - 1, x1); x++)
             {

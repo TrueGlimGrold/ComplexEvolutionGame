@@ -59,13 +59,25 @@ namespace Evolution.Creatures.Trials
             }
         }
 
-        public void Enqueue(ITrial trial, bool lowPriority = false) { if (lowPriority) _low.Enqueue(trial); else _queue.Enqueue(trial); }
+        public void Enqueue(ITrial trial, bool lowPriority = false) { lock (_lock) { if (lowPriority) _low.Enqueue(trial); else _queue.Enqueue(trial); } }
+        /// <summary>Step 207f: tiles running on other threads add trials and read results while the main thread runs them.</summary>
+        readonly object _lock = new object();
 
-        public bool TryGetCached(string kind, ulong key, out object result) => _cache.TryGetValue((kind, key), out result);
+        /// <summary>Phase 22: hands every waiting trial (and the one not yet finished) to another queue, which runs them from then on.</summary>
+        public void TransferTo(TrialQueue other)
+        {
+            if (other == null || other == this) return;
+            if (_current != null) { while (!_current.Done) _current.Step(); FinishCurrent(); }   // one already running finishes here
+            while (_queue.Count > 0) other._queue.Enqueue(_queue.Dequeue());
+            while (_low.Count > 0) other._low.Enqueue(_low.Dequeue());
+            foreach (var kv in _cache) other._cache[kv.Key] = kv.Value;
+        }
+
+        public bool TryGetCached(string kind, ulong key, out object result) { lock (_lock) return _cache.TryGetValue((kind, key), out result); }
 
         public void Store(string kind, ulong key, object result)
         {
-            if (result != null) _cache[(kind, key)] = result;
+            if (result != null) lock (_lock) _cache[(kind, key)] = result;
         }
 
         /// <summary>
@@ -102,6 +114,7 @@ namespace Evolution.Creatures.Trials
         /// <summary>Runs one trial to the end right now (e.g. the founders' first race, which must finish before they can walk).</summary>
         public void RunNow(ITrial trial)
         {
+            if (!Evolution.Sim.SimThread.IsMain) { Enqueue(trial); return; }   // physics only runs on the main thread: off it, the trial waits its turn
             var sw = Stopwatch.StartNew();
             if (trial.UseCache && _cache.TryGetValue((trial.Kind, trial.Key), out var hit))
             {

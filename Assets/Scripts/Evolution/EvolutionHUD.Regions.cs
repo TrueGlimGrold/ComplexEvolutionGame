@@ -41,6 +41,7 @@ namespace Evolution.Sim
             if (paint && !Painting(s)) { s.regions = new RegionMap(8, s.biome ?? ""); _brush = s.biome ?? ""; }
             else if (!paint && Painting(s)) s.regions = null;
             if (!Painting(s)) return;
+            s.biomeTiles = ToggleRow("Run as biome tiles (faster: one small piece of each biome, shown on all its squares)", s.biomeTiles);
             var r = s.regions;
             GUILayout.Label("Choose a biome above, then click or drag over the map. Each region gets the same kinds of land as its biome, laid out anew; borders blend.", _small);
             float side = 216f;

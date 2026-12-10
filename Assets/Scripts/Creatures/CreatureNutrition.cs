@@ -103,7 +103,9 @@ namespace Evolution.Creatures
         static readonly Dictionary<CreatureForm, float[]> MeatCache = new Dictionary<CreatureForm, float[]>();
 
         /// <summary>kg of each tracked nutrient in 1 kg of a creature's body (all three layers by mass): what eating its carcass gives.</summary>
-        public static float[] MeatFood(CreatureForm form)
+        public static float[] MeatFood(CreatureForm form) { lock (MeatCache) return MeatFoodLocked(form); }   // tiles on several threads (step 207f)
+
+        static float[] MeatFoodLocked(CreatureForm form)
         {
             if (MeatCache.TryGetValue(form, out var m)) return m;
             if (MeatCache.Count > 4000) MeatCache.Clear();
@@ -191,7 +193,9 @@ namespace Evolution.Creatures
         static readonly Dictionary<Tissue, float[]> FoodCache = new Dictionary<Tissue, float[]>();
 
         /// <summary>kg of each tracked nutrient in 1 kg of this tissue (its composition; cached, tree tissues don't change once built).</summary>
-        public static float[] Food(Tissue t)
+        public static float[] Food(Tissue t) { lock (FoodCache) return FoodLocked(t); }
+
+        static float[] FoodLocked(Tissue t)
         {
             if (t == null) return null;
             if (FoodCache.TryGetValue(t, out var f)) return f;

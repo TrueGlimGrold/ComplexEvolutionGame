@@ -64,6 +64,14 @@ namespace Evolution.Sim
         public RaceResult TrialResult { get; private set; }
 
         CreatureViews _creatureViews;
+        /// <summary>Phase 22: the biome tiles when the painted world runs as tiles (<see cref="SimSettings.biomeTiles"/>); null otherwise.
+        /// <see cref="Sim"/> is then the world's ground, water and calendar, with no bodies of its own.</summary>
+        public TiledWorld Tiles { get; private set; }
+        TileViews _tileViews;
+        /// <summary>Something is alive to simulate.</summary>
+        bool Running => Tiles != null || Sim.Alive;
+        /// <summary>One step of the world (and its tiles).</summary>
+        void StepWorld(float days) { Sim.Advance(days); Tiles?.Advance(days); }
         FoodViews _foodViews;
         LineRenderer _canopyRing, _rootRing;
         float _dayDebt;
@@ -181,6 +189,7 @@ namespace Evolution.Sim
         void TearDown()
         {
             Sim?.creatures?.trials.Clear();
+            _tileViews?.Clear(); _tileViews = null; Tiles = null;
             Log?.Dispose();
             Log = null;
             _creatureViews?.Clear();
@@ -270,13 +279,29 @@ namespace Evolution.Sim
             UsedSeed = seed != 0 ? seed : System.Environment.TickCount & 0x7fffffff;
             _lastAutosaveYear = -1f;
             CancelClick();
-            Sim = new EvolutionSim(settings, UsedSeed);
+            _tileViews?.Clear(); _tileViews = null; Tiles = null;
+            bool tiled = settings.biomeTiles && settings.regions != null && settings.regions.Valid;
+            var simSettings = settings;
+            if (tiled)
+            {
+                // The painted world is only the ground on screen: its own bodies are the tiles'.
+                simSettings = JsonUtility.FromJson<SimSettings>(JsonUtility.ToJson(settings));
+                simSettings.regions = settings.regions; simSettings.embeddedBiomes = settings.embeddedBiomes;
+                simSettings.plantFounders = false; simSettings.creatureReturnYears = 0f;
+            }
+            Sim = new EvolutionSim(simSettings, UsedSeed);
             if (writeLogs && Application.isPlaying) Log = new EvolutionLog(Sim);
             // Step 187: the rooted founders are planted now; the moving founder (built-in, or the player's) arrives later.
             var founder = customFounder != null ? customFounder.CloneDNA() : CreatureForm.FromGraph(Body.Founders.Mover());
             if (customFounder != null) { founder.name = null; founder.mutation = customFounder.mutation; }
             StartCreatures(founder, null);
-            Sim.creatures.moversArrive = creaturesEnabled;
+            Sim.creatures.moversArrive = creaturesEnabled && !tiled;
+            if (tiled)
+            {
+                Tiles = new TiledWorld(settings, settings.regions, UsedSeed);
+                Tiles.founderTile.Pop.moversArrive = creaturesEnabled;
+                _tileViews = new TileViews(transform, Tiles, Sim.world, UsedSeed);
+            }
             BuildLook();
             SelectedCreature = null;
             _dayDebt = 0f;
@@ -300,6 +325,7 @@ namespace Evolution.Sim
             PopulationFile.Save(Sim, path, d =>
             {
                 d.yearsPerSecond = yearsPerSecond;
+                if (Tiles != null) d.tiles = Tiles.ToSave(UsedSeed);
                 if (orbit == null) return;
                 d.hasView = true;
                 d.viewTarget = orbit.target; d.viewDistance = orbit.distance; d.viewYaw = orbit.yaw; d.viewPitch = orbit.pitch;
@@ -325,7 +351,15 @@ namespace Evolution.Sim
 
             RegisterLooks();
             var data = PopulationFile.Read(path);
-            Sim = EvolutionSim.FromSave(data, settings);
+            _tileViews?.Clear(); _tileViews = null; Tiles = null;
+            if (data.tiles != null && data.tiles.Any)
+            {
+                // Phase 22: the world is its ground (with settings of its own, so it plants nothing) and the bodies live on its tiles.
+                Sim = EvolutionSim.FromSave(data, new SimSettings());
+                Tiles = TiledWorld.FromSave(data.tiles, settings);
+                _tileViews = new TileViews(transform, Tiles, Sim.world, Sim.WorldSeed);
+            }
+            else Sim = EvolutionSim.FromSave(data, settings);
             UsedSeed = Sim.WorldSeed;
             _lastAutosaveYear = -1f;
             if (data.yearsPerSecond > 0f) yearsPerSecond = data.yearsPerSecond;
@@ -373,12 +407,12 @@ namespace Evolution.Sim
                 Trials.Advance(Time.deltaTime * gaitTrialSpeed);
                 if (Trials.race.Done) EndTrials(true);
             }
-            if (Trials == null && !paused && fastForward && Sim.Alive)
+            if (Trials == null && !paused && fastForward && Running)
             {
                 // Fast-forward (roadmap step 107): whole days, as many as fit in the budget; nothing of the world is drawn.
                 var sw = Stopwatch.StartNew();
                 int n = 0;
-                while (sw.Elapsed.TotalMilliseconds < fastForwardBudgetMs && Sim.Alive && (!SimulatingAhead || Sim.Years < _aheadTo)) { Sim.Advance(1f); n++; }
+                while (sw.Elapsed.TotalMilliseconds < fastForwardBudgetMs && Running && (!SimulatingAhead || Sim.Years < _aheadTo)) { StepWorld(1f); n++; }
                 _dayDebt = 0f;
                 float dps = n / Mathf.Max(1e-4f, Time.deltaTime);
                 DaysPerSecond = Mathf.Lerp(DaysPerSecond, dps, 0.3f);
@@ -388,7 +422,7 @@ namespace Evolution.Sim
                 return;
             }
             SetWorldVisible(true);
-            if (Trials == null && !paused && Sim.Alive)
+            if (Trials == null && !paused && Running)
             {
                 _dayDebt += yearsPerSecond * EvolutionSim.DaysPerYear * Time.deltaTime;
                 var sw = Stopwatch.StartNew();
@@ -396,7 +430,7 @@ namespace Evolution.Sim
                 while (_dayDebt > 1e-6f && sw.Elapsed.TotalMilliseconds < frameBudgetMs)
                 {
                     float slice = Mathf.Min(_dayDebt, MaxSliceDays);
-                    Sim.Advance(slice);
+                    StepWorld(slice);
                     _dayDebt -= slice;
                     done += slice;
                 }
@@ -469,7 +503,7 @@ namespace Evolution.Sim
         public void SimulateYears(float years)
         {
             int days = Mathf.RoundToInt(years * EvolutionSim.DaysPerYear);
-            for (int i = 0; i < days && Sim.Alive; i++) Sim.Advance(1f);
+            for (int i = 0; i < days && Running; i++) StepWorld(1f);
         }
 
         /// <summary>Shows the founder creature's gait race (10 variants, 10 seconds) on a track beside the forest.</summary>
@@ -506,6 +540,19 @@ namespace Evolution.Sim
             _pendingFounder = null;
         }
 
+        /// <summary>Phase 22: places bodies the player made on a world run as tiles; the square clicked splits off as its own lineage
+        /// (step 207). Null when the world is not run as tiles.</summary>
+        public System.Collections.Generic.List<Creature> PlaceOnTiles(CreatureForm form, Vector2 point, int count, bool trialsDone)
+        {
+            if (Tiles == null) return null;
+            var t = Tiles.SplitSquare(point, Sim.world.extent, out var at);
+            if (t == null) return new System.Collections.Generic.List<Creature>();
+            var placed = t.Pop.Place(form, at, count, trialsDone);
+            _tileViews?.Clear();
+            _tileViews = new TileViews(transform, Tiles, Sim.world, UsedSeed);
+            return placed;
+        }
+
         /// <summary>A world started without creatures gets a population now, founded by <paramref name="founder"/> (the designer's or an imported one).</summary>
         public CreaturePopulation EnsureCreatures(CreatureForm founder, RaceResult race)
         {
@@ -539,6 +586,7 @@ namespace Evolution.Sim
             if (_foodViews == null) _foodViews = new FoodViews(transform);
             _foodViews.Sync(Sim);
             if (_creatureViews != null && Sim.creatures != null) _creatureViews.Sync(Sim.creatures);
+            _tileViews?.Sync(Camera.main, creatureDetailDistance, drawDistance);
         }
 
         void ApplyDrawDistances()
@@ -552,11 +600,12 @@ namespace Evolution.Sim
             if (Sim == null) return;
             ApplyDrawDistances();
             if (_creatureViews != null && Sim.creatures != null) { _creatureViews.Build(Sim.creatures, cam); _creatureViews.Draw(cam); }
+            _tileViews?.Sync(cam, creatureDetailDistance, drawDistance);
         }
 
         /// <summary>Numbers for the HUD: bodies animated / unanimated (GPU instancing).</summary>
         public string ViewStats() =>
-            $"bodies: {_creatureViews?.RigCount ?? 0} animated, {_creatureViews?.ImpostorCount ?? 0} unanimated";
+            $"bodies: {(_creatureViews?.RigCount ?? 0) + (_tileViews?.RigCount ?? 0)} animated, {(_creatureViews?.ImpostorCount ?? 0) + (_tileViews?.ImpostorCount ?? 0)} unanimated" + (Tiles != null ? $"; biome tiles: {Tiles.tiles.Count}, {System.Linq.Enumerable.Count(Tiles.AllBodies)} bodies" : "");
 
         bool _worldHidden;
 

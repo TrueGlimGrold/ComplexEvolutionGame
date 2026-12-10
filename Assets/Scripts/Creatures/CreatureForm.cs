@@ -41,6 +41,15 @@ namespace Evolution.Creatures
         public CreatureGenome genome;
         /// <summary>True while its own gait race is still queued: it walks with its parent's gait until then.</summary>
         public bool gaitPending;
+        /// <summary>
+        /// Step 207c (designer, 2026-12-09): how long it lives grows in proportion to its mass: its tissues' lifespan times its mass
+        /// over <see cref="LifespanReferenceKg"/> (a body of that mass lives as long as its tissues; twice as heavy, twice as long).
+        /// </summary>
+        public float Lifespan => LifespanByMass ? body.lifespanDays * Mathf.Max(1e-3f, body.mass) / LifespanReferenceKg : body.lifespanDays;
+        public static bool LifespanByMass = true;
+        public static float LifespanReferenceKg = 8f;   // about the founders' mass (still 8.7 kg, mover 7.8 kg): they live as long as their tissues, as before
+        /// <summary>Step 207a: its parent, while its own trials wait until one of its bodies has young (null: followed).</summary>
+        [System.NonSerialized] public CreatureForm trialsParent;
         public int alive, totalBorn;
         /// <summary>kg eaten by all creatures of this form, by <see cref="FoodKind"/> (leaves, bark, fruit, meat).</summary>
         public readonly float[] dietKg = new float[FoodKinds.Count];

@@ -112,13 +112,15 @@ namespace Evolution.Creatures
             var half = F(_bHalfLen); var size = F(_bSize); var camo = F(_bCamo);
             _senseCount = new NativeArray<int>(n, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             _senseList = new NativeArray<int>(n * SenseCap, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-            new SenseFilterJob
+            var job = new SenseFilterJob
             {
                 pos = pos, starts = starts, items = items, dim = _grid.Dim, cell = _grid.CellSize, halfExtent = _grid.Half,
                 sight = sight, reach = reach, halfLen = half, size = size, camo = camo,
                 maxHalfLen = maxHalf, maxSize = maxSize, slack = 2f * _gridPad + 1e-3f, cap = SenseCap,
                 count = _senseCount, list = _senseList,
-            }.Schedule(n, 32).Complete();
+            };
+            if (SimThread.IsMain) job.Schedule(n, 32).Complete();
+            else for (int i = 0; i < n; i++) job.Execute(i);   // step 207f: jobs are scheduled only from the main thread; a tile on another runs it itself
             pos.Dispose(); starts.Dispose(); items.Dispose();
             sight.Dispose(); reach.Dispose(); half.Dispose(); size.Dispose(); camo.Dispose();
             _senseLive = true;

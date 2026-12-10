@@ -28,6 +28,24 @@ namespace Evolution.Sim
         [System.NonSerialized] public System.Collections.Generic.Dictionary<string, Evolution.World.WorldSettings> embeddedBiomes;
         [Tooltip("Designer tool 3: a world painted from biomes, region by region (borders blended). Empty or one biome: the biome above.")]
         public Evolution.World.RegionMap regions;
+        [Tooltip("Phase 22: run a painted world as biome tiles (one small piece of each biome is simulated and shown on all its squares).")]
+        public bool biomeTiles;
+        /// <summary>Phase 22: the ground of a biome tile, cut from its biome's world (set by <see cref="TiledWorld"/>; not saved).</summary>
+        [System.NonSerialized] public Evolution.World.WorldMap mapOverride;
+        [Tooltip("Plant the rooted founders when the world starts (off for biome tiles that start empty and wait for immigrants).")]
+        public bool plantFounders = true;
+        [Tooltip("Biome tiles (Phase 22): bodies a tile holds per painted square of 8 x 8 cells. Worked out when tiles are made, from maxCreatures over worldCells (the whole world's density).")]
+        [Range(2, 200)] public int bodiesPerSquare = 33;
+        [Tooltip("Step 207g: a tile steady for tileStableYears sleeps (its calendar skips ahead) until a body arrives or a new form would come up.")]
+        public bool tileFastForward = true;
+        [Range(2, 50)] public int tileStableYears = 5;
+        [Tooltip("Step 207f: awake tiles run their day at once, one per processor core.")]
+        public bool tilesParallel = true;
+        [Tooltip("Biome tiles: each body's daily chance of sending a young copy to another biome's tile (a quarter of it is used, as the designer set; lineages of the same biome trade a tenth as often).")]
+        [Range(0f, 0.05f)] public float tileImmigrationPerBodyPerDay = 0.002f;
+        [Tooltip("Biome tiles: a moving body's daily chance of visiting another biome's tile, and how many days it stays.")]
+        [Range(0f, 0.05f)] public float tileVisitPerDay = 0.0005f;
+        public float tileVisitDays = 10f;
         [Tooltip("The kinds of cave this world draws from (taken from the cave-kind library when a new world begins, and kept in its save). Empty = the built-in kinds.")]
         public System.Collections.Generic.List<Evolution.World.CaveKind> caveKinds = new System.Collections.Generic.List<Evolution.World.CaveKind>();
         [Tooltip("Latitude in degrees: sets how high the sun climbs and how much day length and sunlight change with the seasons.")]
@@ -206,6 +224,19 @@ namespace Evolution.Sim
         [Range(0.1f, 10f)] public float brainDecisionDays = 1f;
         [Tooltip("Step 207d: a body decides again only when something changes for it (energy, health, warmth, thirst, ready to breed, its plan done), or after brainEventMaxDays. Bodies the player watches keep the timer.")]
         public bool eventBrains = true;
+        [Tooltip("Step 207a: a new form runs its own trials only once one of its bodies has young; until then it uses its parent's.")]
+        public bool lazyTrials = true;
+        [Tooltip("Step 207b: slower bodies tick less often. A body that can't move ticks every stillTickDays; a moving one slower than slowTickSpeed (m/day) every slowTickSpeed / speed days.")]
+        public bool tickBySpeed = true;
+        [Range(1, 10)] public int stillTickDays = 4;
+        [Tooltip("Step 207b: with fewer bodies than this every body is ticked daily (slow ticking only pays in a big world).")]
+        [Range(0, 1000)] public int tickBySpeedMinBodies = 50;
+        [Range(0f, 100f)] public float slowTickSpeed = 20f;
+        [Tooltip("Step 207e: grown still bodies among many of their own settled form are brought up to date every crowdTickDays in one go; they wake when acted on, beside a new form, or watched.")]
+        public bool crowdSleep = true;
+        [Range(2, 500)] public int crowdMinBodies = 20;
+        [Range(0f, 50f)] public float crowdSettledYears = 5f;
+        [Range(2, 60)] public int crowdTickDays = 12;
         [Range(1f, 60f)] public float brainEventMaxDays = 10f;
         [Tooltip("Energy per day for each neuron (hidden and output) of the brain.")]
         [Range(0f, 1f)] public float brainEnergyPerNeuron = 0.04f;

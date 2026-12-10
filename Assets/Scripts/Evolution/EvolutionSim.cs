@@ -157,6 +157,9 @@ namespace Evolution.Sim
             }
         }
 
+        /// <summary>Phase 22 (step 207g): the calendar moves on without anything happening (a sleeping tile skipping ahead).</summary>
+        public void SkipDays(float days) { if (days > 0f) day += days; }
+
         public void Step()
         {
             float dt = settings.dt;

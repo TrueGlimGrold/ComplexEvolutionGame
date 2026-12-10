@@ -71,6 +71,23 @@ namespace Evolution.Body.Trials
         public int stepsRun;
         public List<string> skipped = new List<string>();
 
+        /// <summary>
+        /// Step 207a: a parent's card scaled to a new form that has not run its own trials. Its lengths (reach, eye height, jump,
+        /// a safe fall) scale with its size (the cube root of the mass ratio), what it can crush and carry with its mass, and its
+        /// cost a metre with its mass; speeds and the rest are its parent's. The lists (attacks, senses, clips) are shared, not copied.
+        /// </summary>
+        public AbilityCard ScaledTo(float massRatio)
+        {
+            var c = (AbilityCard)MemberwiseClone();
+            float m = Mathf.Clamp(massRatio, 0.01f, 100f), l = Mathf.Pow(m, 1f / 3f);
+            c.reachHeight *= l; c.reachForward *= l; c.eyeHeight *= l;
+            c.jumpHeight *= l; c.jumpDistance *= l;
+            if (!float.IsInfinity(c.safeFall)) c.safeFall *= l;
+            c.crushMass *= m; c.carryMass *= m;
+            c.runCostPerMetre *= m; c.walkCostPerMetre *= m; c.climbCostPerMetre *= m; c.swimCostPerMetre *= m; c.flyCostPerMetre *= m;
+            c.key = 0;   // not a measured card: never stored or shared as one
+            return c;
+        }
         public AttackAbility Best => bestAttack >= 0 ? attacks[bestAttack] : null;
         public SenseAbility GetSense(Sense s) => senses.Find(x => x.sense == s);
 

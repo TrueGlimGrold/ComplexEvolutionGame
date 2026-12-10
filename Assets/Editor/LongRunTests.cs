@@ -62,6 +62,8 @@ namespace Evolution.EditorTools
                 sb.AppendLine("  painted world: " + string.Join(", ", settings.regions.biomes));
             }
             // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
+            if (Environment.GetCommandLineArgs().Contains("-nolifemass")) CreatureForm.LifespanByMass = false;   // step 207c off (for comparisons)
+            { var fr = Evolution.Body.Founders.RootedForm(); var fm = CreatureForm.FromGraph(Evolution.Body.Founders.Mover()); sb.AppendLine($"  founders: still {fr.body.mass:0.###} kg, tissues live {fr.body.lifespanDays:0} days, lives {fr.Lifespan:0}; mover {fm.body.mass:0.###} kg, tissues live {fm.body.lifespanDays:0} days, lives {fm.Lifespan:0}"); }
             if (Arg("-set") is string sets)
                 foreach (var kv in sets.Split(','))
                 {
@@ -78,6 +80,10 @@ namespace Evolution.EditorTools
             if (Arg("-soil") == "off") { settings.soilNutrients = false; settings.decomposition = false; }
             if (Arg("-caves") == "on") settings.creatureCaves = true; else if (Arg("-caves") == "off") settings.creatureCaves = false;
             EvolutionSim sim = null;
+            TiledWorld tw = null;   // Phase 22: -tiles runs the world as biome tiles
+            bool tiled = Environment.GetCommandLineArgs().Contains("-tiles");
+            bool profile = Environment.GetCommandLineArgs().Contains("-profile");   // where the time goes (SimProfiler sections)
+            if (profile) { SimProfiler.Reset(); SimProfiler.enabled = true; }
             var sw = System.Diagnostics.Stopwatch.StartNew();
             var blockMs = new List<double>();
             var memory = new List<float>();
@@ -85,16 +91,17 @@ namespace Evolution.EditorTools
             bool hadCreatures = false, without = false;
             try
             {
-                sim = EvolutionSim.NewWorld(settings, seed);
+                if (tiled) { tw = new TiledWorld(settings, settings.regions, seed); sim = tw.founderTile.sim; sb.AppendLine($"  tiles: {string.Join(", ", tw.tiles.Select(t => t.Name + " (" + t.squares.Count + " squares)"))}; founders in {tw.founderTile.Name}"); }
+                else sim = EvolutionSim.NewWorld(settings, seed);
                 var block = System.Diagnostics.Stopwatch.StartNew();
                 sb.AppendLine($"[LongRun] {tag}: {sim.creatures.creatures.Count} rooted founders on cells at " + string.Join(" ", sim.creatures.creatures.Select(t => sim.world.temperature[sim.world.CellOf(t.pos)].ToString("0", inv)).Distinct()) + " C (yearly mean)");
                 for (int year = 1; year <= years; year++)
                 {
-                    for (int k = 0; k < (int)EvolutionSim.DaysPerYear; k++) sim.Advance(1f);
+                    for (int k = 0; k < (int)EvolutionSim.DaysPerYear; k++) { if (tw != null) tw.Advance(1f); else sim.Advance(1f); }
                     r.years = year;
                     if (sw.Elapsed.TotalMinutes > minutes) { r.timedOut = true; sb.AppendLine($"[LongRun] {tag}: TIMED OUT after {minutes:0} minutes in year {year} (the limit for this check)"); break; }
                     var pop = sim.creatures;
-                    var bodies = pop.creatures;
+                    var bodies = tw != null ? tw.AllBodies.ToList() : pop.creatures;
                     int trees = bodies.Count(c => c.form.lightCapture > 0f), cr = bodies.Count(c => c.form.body.biteRate > 0f);   // "trees": bodies that catch light; "creatures": bodies that eat
                     treeSum += trees; creatureSum += cr;
                     if (year > 20) { r.minTrees = Math.Min(r.minTrees, trees); r.maxTrees = Math.Max(r.maxTrees, trees); }
@@ -114,6 +121,8 @@ namespace Evolution.EditorTools
                         break;
                     }
                     if (year % 10 == 0) Debug.Log($"[LongRun] {tag} progress y{year}: catch light {trees}, eat {cr}, {sw.Elapsed.TotalMinutes:0.0} min");   // shows in the log while it runs
+                    if (tw != null && Environment.GetCommandLineArgs().Contains("-tilelog")) { var ft = tw.founderTile; var fp = ft.Pop; Debug.Log($"[LongRun] {tag} tilelog y{year}: still {fp.creatures.Count(c => !c.dead && c.form.rooted)}, movers {fp.creatures.Count(c => !c.dead && !c.form.rooted)}, cap {ft.sim.settings.maxCreatures} ({ft.squaresW}x{ft.squaresH}), waiting {fp.waiting.Count}, mover births lost {fp.moverBirthsLost}, movers starved {fp.moverStarved}, born {fp.born}, arrived {fp.arrived}, asleep {ft.asleep}"); }
+                    if (tw != null && Environment.GetCommandLineArgs().Contains("-tilelog")) { var mv = tw.founderTile.Pop.creatures.Where(c => !c.dead && !c.form.rooted).ToList(); if (mv.Count > 0) Debug.Log($"[LongRun] {tag} tilemovers y{year}: " + string.Join("; ", mv.Take(6).Select(c => $"{c.activity}/{c.state} e {c.energy / Mathf.Max(1e-3f, c.form.body.cost):0.00} eaten {c.eatenKg:0.00} dist {c.distance:0} pos {c.pos.x:0},{c.pos.y:0} mode {c.moveMode}"))); }
                     if (year % 25 == 0)
                     {
                         double ms = block.Elapsed.TotalMilliseconds; block.Restart();
@@ -121,6 +130,7 @@ namespace Evolution.EditorTools
                         float mb = GC.GetTotalMemory(false) / (1024f * 1024f);
                         memory.Add(mb);
                         int formsAlive = pop.forms.Count(f => f.alive > 0), speciesAlive = pop.species.Count(x => x.alive > 0); int mostSections = pop.creatures.Count > 0 ? pop.creatures.Max(c => c.form.graph?.sections.Count ?? 0) : 0;
+                        if (tw != null) sb.AppendLine($"[LongRun] {tag} y{year} tiles: " + string.Join(", ", tw.tiles.Select(t => $"{t.Name} {t.Pop.creatures.Count(c => !c.dead)}/{t.sim.settings.maxCreatures} ({t.squaresW}x{t.squaresH} of {t.squares.Count}, movers {t.Pop.creatures.Count(c => !c.dead && !c.form.rooted)}, starved {t.Pop.moverStarved}, lost {t.Pop.moverBirthsLost}{(t.asleep ? ", asleep" : "")}{(t == tw.founderTile ? ", founders" : "")})")) + $"; grown {tw.grown}, immigrants {tw.immigrants}, visits {tw.visits}, asleep {tw.Asleep} (slept {tw.slept}, woken {tw.woken})");
                         sb.AppendLine($"[LongRun] {tag} y{year}: catch light {trees}, eat {cr} ({formsAlive} forms, {speciesAlive} species alive, most sections {mostSections}; " +
                                       $"{pop.forms.Count} forms and {pop.species.Count} species kept), trial cache {pop.trials.CacheSize}, pending {pop.trials.Pending}, " +
                                       $"fx {pop.fx.Count}, history {sim.history.species.Count} species lines, managed {mb.ToString("0", inv)} MB, {(ms / 1000.0).ToString("0.0", inv)} s per 25 years");
@@ -134,6 +144,7 @@ namespace Evolution.EditorTools
                 sb.AppendLine($"[LongRun] {tag}: CRASH in year {r.years + 1}: {e}");
             }
 
+            if (profile) { SimProfiler.enabled = false; sb.AppendLine($"[LongRun] {tag}: where the time went over {r.years} years ({sw.Elapsed.TotalMinutes:0.0} min):"); sb.Append(SimProfiler.Report(r.years * EvolutionSim.DaysPerYear)); }
             r.meanTrees = r.years > 0 ? treeSum / (float)r.years : 0f;
             r.meanCreatures = r.years > 0 ? creatureSum / (float)r.years : 0f;
             int afterArrival = r.arrivalYear >= 0 ? r.years - r.arrivalYear + 1 : 0;
@@ -156,7 +167,7 @@ namespace Evolution.EditorTools
             }
 
             // The old world still saves and loads.
-            if (!r.crashed && sim != null && sim.creatures.creatures.Count > 0)
+            if (!r.crashed && tw == null && sim != null && sim.creatures.creatures.Count > 0)
             {
                 try
                 {
@@ -172,6 +183,44 @@ namespace Evolution.EditorTools
                     r.saveFailed = !same;
                 }
                 catch (Exception e) { r.saveFailed = true; sb.AppendLine($"[LongRun] {tag}: SAVE/LOAD FAILED: {e.Message}"); }
+            }
+            // Step 203: the tiles save and load too.
+            if (!r.crashed && tw != null)
+            {
+                try
+                {
+                    string json = JsonUtility.ToJson(tw.ToSave(seed));
+                    int before = tw.AllBodies.Count();
+                    var back = TiledWorld.FromSave(JsonUtility.FromJson<TiledSave>(json), new SimSettings());
+                    int after = back.AllBodies.Count();
+                    for (int d = 0; d < 30; d++) { back.Advance(1f); tw.Advance(1f); }
+                    r.saveFailed = after != before || (before > 0 && !back.AllBodies.Any());
+                    sb.AppendLine($"[LongRun] {tag}: the tiles saved ({json.Length / 1024} KB, {back.tiles.Count} tiles, {before} bodies) and loaded ({after} bodies), and run on ({back.AllBodies.Count()} bodies 30 days later; {tw.AllBodies.Count()} in the world that was not saved)");
+                }
+                catch (Exception e) { r.saveFailed = true; sb.AppendLine($"[LongRun] {tag}: TILES SAVE/LOAD FAILED: {e}"); }
+                // Step 207: placing a body splits its square off as its own lineage.
+                try
+                {
+                    var big = tw.tiles.FirstOrDefault(t => t.squares.Count > 1 && t.Pop.creatures.Count > 0);
+                    if (big != null)
+                    {
+                        float extent = tw.map.size * 10f;
+                        int q = big.squares[big.squares.Count - 1], n = tw.map.size;
+                        var pt = new Vector2(-extent * 0.5f + (q % n + 0.5f) * 10f, -extent * 0.5f + (q / n + 0.5f) * 10f);
+                        int count = tw.tiles.Count;
+                        var t2 = tw.SplitSquare(pt, extent, out var at);
+                        foreach (var c in t2.Pop.creatures.Where(c => !c.dead).Take(3).ToList()) c.dead = true;   // room for them (placing keeps to the body limit, as in a whole world)
+                        t2.Pop.RemoveDead();
+                        var placed = new List<Creature>();
+                        foreach (var form in t2.Pop.creatures.Where(c => !c.dead).Select(c => c.form).Distinct().ToList())   // the first form that can live there
+                            if ((placed = t2.Pop.Place(form, at, 3, true)).Count > 0) break;
+                        for (int d = 0; d < 10; d++) tw.Advance(1f);
+                        bool ok = t2 != big && tw.tiles.Count == count + 1 && t2.squares.Count == 1 && !big.squares.Contains(q) && placed.Count > 0 && t2.Pop.creatures.Count > 0;
+                        sb.AppendLine($"[LongRun] {tag}: placing on square {q} split {big.Name} into {t2.Name} ({placed.Count} placed, {t2.Pop.creatures.Count} alive 10 days later){(ok ? "" : " SPLIT FAILED")}");
+                        if (!ok) r.saveFailed = true;
+                    }
+                }
+                catch (Exception e) { r.saveFailed = true; sb.AppendLine($"[LongRun] {tag}: SPLIT FAILED: {e}"); }
             }
 
             if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");

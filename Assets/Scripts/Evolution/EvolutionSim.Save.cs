@@ -63,6 +63,8 @@ namespace Evolution.Sim
         public bool hasView;
         public Vector3 viewTarget;
         public float viewDistance, viewYaw, viewPitch, yearsPerSecond = 1f;
+        /// <summary>Phase 22: a world run as biome tiles keeps its tiles here (empty otherwise; the world above is then only its ground).</summary>
+        public TiledSave tiles;
     }
 
     /// <summary>What the load list shows about a save, written next to it as &lt;name&gt;.info.</summary>

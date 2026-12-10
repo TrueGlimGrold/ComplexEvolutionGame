@@ -177,7 +177,7 @@ namespace Evolution.Sim
             GUILayout.Space(4);
             if (f == null) { GUILayout.Label($"<color=#ff8070>This body can't be built: {_dError}</color>", _small); return; }
             var b = f.body;
-            GUILayout.Label($"<b>{b.mass:0.#} kg</b>, body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day, lives {b.lifespanDays / EvolutionSim.DaysPerYear:0.0} years, " +
+            GUILayout.Label($"<b>{b.mass:0.#} kg</b>, body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day, lives {f.Lifespan / EvolutionSim.DaysPerYear:0.0} years, " +
                             $"eats {b.biteRate:0.#} kg/day, reaches {b.reach:0.00} m high. {f.Joints} joint(s), {b.limbParts.Length} limb parts.", _small);
             GUILayout.Label(PartsText(b), _small);
 
@@ -224,8 +224,8 @@ namespace Evolution.Sim
                 bool done = _dGaitDone && _dAttackDone;
                 _run.AskForClick($"place {count} of your creature", pt =>
                 {
-                    var pop = sim.creatures ?? _run.EnsureCreatures(form, done ? _dRace : null);
-                    var placed = pop.Place(form, pt, count, done);
+                    var placed = _run.PlaceOnTiles(form, pt, count, done);   // on tiles the square splits off as its own lineage
+                    if (placed == null) { var pop = sim.creatures ?? _run.EnsureCreatures(form, done ? _dRace : null); placed = pop.Place(form, pt, count, done); }
                     _designNote = $"Placed {placed.Count} creatures of form {form.name}" + (done ? "." : "; its trials run in the background.");
                     _dDirty = true;   // further edits make a new form
                 });

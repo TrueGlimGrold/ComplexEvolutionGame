@@ -28,13 +28,13 @@ namespace Evolution.Creatures
             if (_needPerM2 != null) return;
             var f = Founders.RootedForm();
             float area = Mathf.PI * f.rootSpread * f.rootSpread;
-            _needPerM2 = new float[Count];
+            var need2 = new float[Count];   // filled first, then shared (tiles on other threads read it the moment it is set)
             _uptakePerArea = new float[Count];
             for (int k = 0; k < Count; k++)
             {
                 int i = CreatureNutrition.IndexOf(Nutrients[k]);
                 float need = i >= 0 ? f.dailyNeeds[i] : 0f;
-                _needPerM2[k] = Mathf.Max(1e-12f, need / Mathf.Max(0.1f, area));
+                need2[k] = Mathf.Max(1e-12f, need / Mathf.Max(0.1f, area));
                 // The reference body takes in up to three times its need a day from rich soil (so it can fill its stores).
                 _uptakePerArea[k] = 3f * need / Mathf.Max(1e-9f, f.soilUptake);
             }
@@ -42,6 +42,7 @@ namespace Evolution.Creatures
             float ground = Mathf.Max(0.25f, Mathf.PI * f.spread * f.spread);
             float absorbed = Mathf.Clamp(1f - Mathf.Exp(-f.lightCapture / ground), 0.02f, 0.95f) * ground;
             _energyPerM2 = FounderLightMargin * f.body.energyUpkeep / Mathf.Max(1e-6f, absorbed);
+            _needPerM2 = need2;
         }
 
         /// <summary>Soil kg (in a cell's pool) per real kg of ground nutrient k.</summary>
