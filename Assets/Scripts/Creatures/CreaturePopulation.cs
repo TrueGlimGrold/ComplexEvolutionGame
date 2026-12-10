@@ -86,6 +86,8 @@ namespace Evolution.Creatures
         public float suffocation;
         /// <summary>Phase 19: energy a day its light-catching tissue made today, and the share of full light that reached it (shade).</summary>
         public float lightGained, lightShare;
+        /// <summary>2026-12-10: the day its sunlight was last worked out, and that day's light on its sun-facing tissue (m² of square-on sun, a day) in the open and under the shadows of the bodies round it.</summary>
+        [System.NonSerialized] public float sunDay = -1f, sunOpen, sunGot;
         public float shortageDays;      // how long the current shortage has lasted
         public float decisionTimer;
         /// <summary>Step 207b: days it has not been ticked for yet (a slow body ticks every few days).</summary>

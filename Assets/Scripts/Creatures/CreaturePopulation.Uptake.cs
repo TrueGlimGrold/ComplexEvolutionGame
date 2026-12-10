@@ -39,8 +39,8 @@ namespace Evolution.Creatures
                 _uptakePerArea[k] = 3f * need / Mathf.Max(1e-9f, f.soilUptake);
             }
             _waterUptakePerArea = 3f * f.dailyNeeds[CreatureNutrition.WaterIndex] / Mathf.Max(1e-9f, f.soilUptake);
-            float ground = Mathf.Max(0.25f, Mathf.PI * f.spread * f.spread);
-            float absorbed = Mathf.Clamp(1f - Mathf.Exp(-f.lightCapture / ground), 0.02f, 0.95f) * ground;
+            // 2026-12-10: the light on its sun-facing tissue over an equinox day, alone in the open (at the usual latitude).
+            float absorbed = CreaturePopulation.AloneSunDaily(f, 40f);
             _energyPerM2 = FounderLightMargin * f.body.energyUpkeep / Mathf.Max(1e-6f, absorbed);
             _needPerM2 = need2;
         }
@@ -62,7 +62,7 @@ namespace Evolution.Creatures
 
     /// <summary>
     /// Phase 19 (steps 184–185): every body takes in what its own tissues can, where it is. Light-catching tissue makes energy
-    /// from the light that reaches it (taller bodies shade the ones below them, cell by cell), and soil-taking tissue in the
+    /// from the sun on the part of it that faces the sun, hour by hour, less the shadows of the bodies round it, and soil-taking tissue in the
     /// ground takes water and minerals from the cells it reaches (bodies whose roots share a cell share what is there).
     /// There is no kind of body that does this: a body with both tissues does both, a body with neither does neither.
     /// </summary>
@@ -75,7 +75,7 @@ namespace Evolution.Creatures
         int[] _cellStart = new int[0], _cellCount = new int[0], _cellFill = new int[0];
         int[] _entries = new int[0];
         float[] _claim = new float[0];
-        float[] _absorb = new float[0], _gotLight = new float[0], _aArea = new float[0];
+        float[] _absorb = new float[0], _crownGot = new float[0], _crownOpen = new float[0];
         /// <summary>Phase 21 (step 199): heights (m) of the shade layers kept per cell.</summary>
         public static readonly float[] ShadeLayers = { 0f, 0.5f, 2f, 8f };
         // Per cell and layer: the share of the open sunlight that gets down to that height (1 where nothing stands above it).
@@ -127,9 +127,9 @@ namespace Evolution.Creatures
             System.Array.Fill(_shade, 1f);
             System.Array.Clear(_cellCount, 0, n);
             int m = _catchers.Count;
-            if (_absorb.Length < m) { _absorb = new float[m * 2]; _gotLight = new float[m * 2]; _aArea = new float[m * 2]; }
-            // Each body's crown: the cells within its spread; how much of the light falling there it takes (its light-catching
-            // surface over the ground it covers).
+            if (_absorb.Length < m) { _absorb = new float[m * 2]; _crownGot = new float[m * 2]; _crownOpen = new float[m * 2]; }
+            // The shade layers each cell keeps (what a body senses of the light where it stands): each body's crown is the cells within
+            // its spread, taking as much of the light falling there as its light-catching surface over the ground it covers.
             int total = 0;
             for (int b = 0; b < m; b++)
             {
@@ -141,7 +141,7 @@ namespace Evolution.Creatures
                 float capture = c.form.lightCapture * Toughness(c);
                 float ground = Mathf.Max(w.CellArea * 0.25f, Mathf.PI * r * r);
                 _absorb[b] = Mathf.Clamp(1f - Mathf.Exp(-capture / ground), 0.02f, 0.95f);
-                _gotLight[b] = 0f; _aArea[b] = 0f;
+                _crownGot[b] = 0f; _crownOpen[b] = 0f;
             }
             int sum = 0;
             for (int cell = 0; cell < n; cell++) { _cellStart[cell] = sum; _cellFill[cell] = sum; sum += _cellCount[cell]; }
@@ -152,7 +152,7 @@ namespace Evolution.Creatures
                 w.Disk(c.pos, c.form.spread * LengthScale(c), _cells);
                 foreach (int cell in _cells) _entries[_cellFill[cell]++] = b;
             }
-            float area = w.CellArea, day = _sim.Day;
+            float day = _sim.Day;
             for (int cell = 0; cell < n; cell++)
             {
                 int s = _cellStart[cell], cnt = _cellCount[cell];
@@ -166,7 +166,6 @@ namespace Evolution.Creatures
                     while (j >= s && HeightNow(_catchers[_entries[j]]) < h) { _entries[j + 1] = _entries[j]; j--; }
                     _entries[j + 1] = key;
                 }
-                float light = w.DailyLight(cell, day);
                 float through = 1f;
                 int layer = L - 1;
                 for (int a = s; a < s + cnt; a++)
@@ -175,30 +174,249 @@ namespace Evolution.Creatures
                     // Shade layers: every layer above this body's height gets the light that was left before it.
                     float hb = HeightNow(_catchers[b]);
                     while (layer >= 0 && ShadeLayers[layer] >= hb) { _shade[cell * L + layer] = through; layer--; }
+                    _crownGot[b] += through * _absorb[b]; _crownOpen[b] += _absorb[b];   // where crowns overlap, the higher leaves take the light first
                     through *= 1f - _absorb[b];
-                    _gotLight[b] += light * _absorb[b] * area;
-                    _aArea[b] += _absorb[b] * area;
-                    light *= 1f - _absorb[b];
                 }
                 while (layer >= 0) { _shade[cell * L + layer] = through; layer--; }   // below every body here
             }
+            // 2026-12-10: energy from the sun through the day: how much of its light-catching tissue faces the sun at each hour, less
+            // the shadows the bodies round it cast on it (worked out once a day; a body new today gets its own the first time).
+            SunToday(day);
+            bool newDay = _shadowDay != Mathf.Floor(day);
+            if (newDay) BuildCasters(day);
             var st = _sim.settings;
             for (int b = 0; b < m; b++)
             {
                 var c = _catchers[b];
-                // Energy from the light it absorbs (m² of average daylight; seasons and slopes move it up and down), less if it is
-                // short of water, more or less with the carbon dioxide in the air.
-                float got = _aArea[b] > 0f ? _gotLight[b] / _aArea[b] : 0f;
+                if (newDay || c.sunDay != Mathf.Floor(day)) SunOf(c);
                 int cell = w.CellOf(c.pos);
                 float wet = Mathf.Clamp01(c.stores != null && c.form.storeCapacity != null
                     ? c.stores[CreatureNutrition.WaterIndex] / Mathf.Max(1e-9f, c.form.storeCapacity[CreatureNutrition.WaterIndex]) / 0.25f : 1f);
-                float income = Soil.EnergyPerAbsorbedM2 * _gotLight[b] * wet * (cell >= 0 ? w.CarbonFactor(cell) : 1f) * st.lightEnergy;
-                float full = w.SeasonLight(day);
-                c.lightShare = full > 0f ? Mathf.Clamp01(got / full) : 0f;
+                float sun = w.SunFactor * (cell >= 0 ? w.CloudLight(cell, day) : 1f);
+                // Where its crown overlaps others, it gets what the higher leaves leave it; beyond that, the cast shadows of the bodies round it.
+                float crown = _crownOpen[b] > 0f ? _crownGot[b] / _crownOpen[b] : 1f;
+                float income = Soil.EnergyPerAbsorbedM2 * c.sunGot * crown * sun * wet * (cell >= 0 ? w.CarbonFactor(cell) : 1f) * st.lightEnergy;
+                c.lightShare = c.sunOpen > 0f ? Mathf.Clamp01(crown * c.sunGot / c.sunOpen) : 0f;
                 c.lightGained = income;
                 c.energy += income * days;
                 w.oxygenReleased += income * days * SimWorld.OxygenPerEnergy;   // step 171: light-catching tissue releases oxygen
             }
+        }
+
+        // ---------------- 2026-12-10: the sun through the day, and shadows ----------------
+
+        /// <summary>Times of day the sun is looked at (every hour).</summary>
+        public const int SunSamples = 24;
+        /// <summary>A sun lower than this (degrees) is left out (it gives almost no light).</summary>
+        public const float MinSunDeg = 3f;
+        /// <summary>Shadows are no longer than a sun 12 degrees up makes them (a lower sun would throw them across the world).</summary>
+        static readonly float MinSunCot = 1f / Mathf.Tan(12f * Mathf.Deg2Rad);
+
+        float _sunDay = float.NaN, _sunNorm, _shadowDay = float.NaN;
+        int _sunN;
+        readonly Vector3[] _sunDir = new Vector3[SunSamples];
+
+        /// <summary>Where the sun stands at each sampled time today; and the scale that gives flat ground facing up 1 a day at the equinox (as <see cref="SimWorld.DailyLight"/>).</summary>
+        void SunToday(float day)
+        {
+            float d = Mathf.Floor(day);
+            if (d == _sunDay) return;
+            _sunDay = d;
+            _sunN = SunPositions(_sim.settings.latitude, SimWorld.Season(d), _sunDir);
+            _sunNorm = SunNorm(_sim.settings.latitude);
+        }
+
+        /// <summary>The sun's directions over a day above <see cref="MinSunDeg"/>, into <paramref name="into"/>; returns how many.</summary>
+        public static int SunPositions(float latitude, float season, Vector3[] into)
+        {
+            int n = 0;
+            float minY = Mathf.Sin(MinSunDeg * Mathf.Deg2Rad);
+            for (int k = 0; k < SunSamples; k++)
+            {
+                var s = SimWorld.SunDirectionAt(latitude, (k + 0.5f) / SunSamples, season);
+                if (s.y >= minY) into[n++] = s;
+            }
+            return n;
+        }
+
+        /// <summary>1 over the light flat ground facing up gets on an average day of the year (the sum over the sampled times).</summary>
+        public static float SunNorm(float latitude)
+        {
+            // (over the year: summer days give more, winter days less, and the year averages 1, as SimWorld.SeasonLight)
+            var dirs = new Vector3[SunSamples];
+            float flat = 0f;
+            for (int d = 0; d < 36; d++)
+            {
+                int n = SunPositions(latitude, SimWorld.Season(d * 10f + 5f), dirs);
+                for (int k = 0; k < n; k++) flat += dirs[k].y / 36f;
+            }
+            return flat > 0f ? 1f / flat : 0f;
+        }
+
+        /// <summary>How much of the light square-on to it a body's sun-facing tissue takes, given the ground it spreads over (its own leaves shade each other).</summary>
+        static float Absorbed(float facing, float ground) => facing > 0f ? ground * Mathf.Clamp(1f - Mathf.Exp(-facing / ground), 0.02f, 0.95f) : 0f;
+
+        /// <summary>The sun's bearing (degrees clockwise from +z) and height (degrees).</summary>
+        static void SunAngles(Vector3 s, out float bearing, out float elevation)
+        {
+            bearing = Mathf.Atan2(s.x, s.z) * Mathf.Rad2Deg;
+            elevation = Mathf.Asin(Mathf.Clamp(s.y, -1f, 1f)) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>A day's light (m² of square-on sun) on a body alone in the open, at a latitude, averaged over the year and the ways it can face.</summary>
+        public static float AloneSunDaily(CreatureForm f, float latitude)
+        {
+            if (f.stats == null || f.lightCapture <= 0f) return 0f;
+            var dirs = new Vector3[SunSamples];
+            float ground = Mathf.Max(0.25f, Mathf.PI * f.spread * f.spread), total = 0f;
+            for (int d = 0; d < 36; d++)
+            {
+                int n = SunPositions(latitude, SimWorld.Season(d * 10f + 5f), dirs);
+                for (int h = 0; h < 4; h++)
+                    for (int k = 0; k < n; k++)
+                    {
+                        SunAngles(dirs[k], out float bearing, out float elev);
+                        total += Absorbed(f.stats.SunFacing(elev, bearing - h * 90f), ground) / (4f * 36f);
+                    }
+            }
+            return total * SunNorm(latitude);
+        }
+
+        // Every body that can cast a shadow (worked out once a day): where it stands, how wide, from what height to what height, how dark.
+        int _casterCount;
+        Vector2[] _cPos = new Vector2[0];
+        float[] _cR = new float[0], _cLo = new float[0], _cHi = new float[0], _cOp = new float[0], _cRef = new float[0];
+        Creature[] _cBody = new Creature[0];
+        float _cMaxHi, _cMaxR;
+        const float ShadowBucket = 4f;
+        readonly Dictionary<long, List<int>> _cBuckets = new Dictionary<long, List<int>>();
+        readonly Stack<List<int>> _bucketPool = new Stack<List<int>>();
+
+        static long BucketKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+
+        /// <summary>
+        /// Every body above the ground casts a shadow: a body with light-catching tissue through its crown (as dark as its leaves are thick),
+        /// any other body through its whole height (nearly black), as wide as it spreads.
+        /// </summary>
+        void BuildCasters(float day)
+        {
+            _shadowDay = Mathf.Floor(day);
+            foreach (var l in _cBuckets.Values) { l.Clear(); _bucketPool.Push(l); }
+            _cBuckets.Clear();
+            int n = creatures.Count;
+            if (_cPos.Length < n) { int cap = n * 2; _cPos = new Vector2[cap]; _cR = new float[cap]; _cLo = new float[cap]; _cHi = new float[cap]; _cOp = new float[cap]; _cRef = new float[cap]; _cBody = new Creature[cap]; }
+            _casterCount = 0; _cMaxHi = 0f; _cMaxR = 0f;
+            float minGround = _sim.world.CellArea * 0.25f;
+            foreach (var c in creatures)
+            {
+                if (c.dead || InCave(c)) continue;
+                float scale = LengthScale(c), hi = HeightNow(c);
+                if (hi < 0.05f) continue;
+                int i = _casterCount++;
+                _cBody[i] = c; _cPos[i] = c.pos; _cHi[i] = hi;
+                if (c.form.lightCapture > 0f && c.form.stats != null)
+                {
+                    float r = Mathf.Max(0.1f, c.form.spread * scale);
+                    float ground = Mathf.Max(minGround, Mathf.PI * r * r);
+                    _cR[i] = r;
+                    _cLo[i] = Mathf.Min(hi, c.form.stats.lightLow * scale);
+                    _cOp[i] = Mathf.Clamp(1f - Mathf.Exp(-c.form.lightCapture * Toughness(c) / ground), 0.02f, 0.95f);
+                    _cRef[i] = c.form.stats.lightHeight * scale;
+                }
+                else
+                {
+                    // A body without leaves: as wide as a disc of its footprint, dark all the way down.
+                    _cR[i] = Mathf.Max(0.05f, Mathf.Sqrt(c.form.Length * 2f * c.form.Radius / Mathf.PI) * scale);
+                    _cLo[i] = 0f;
+                    _cOp[i] = 0.9f;
+                    _cRef[i] = 0.5f * hi;
+                }
+                _cMaxHi = Mathf.Max(_cMaxHi, hi); _cMaxR = Mathf.Max(_cMaxR, _cR[i]);
+                long key = BucketKey(Mathf.FloorToInt(c.pos.x / ShadowBucket), Mathf.FloorToInt(c.pos.y / ShadowBucket));
+                if (!_cBuckets.TryGetValue(key, out var list)) { list = _bucketPool.Count > 0 ? _bucketPool.Pop() : new List<int>(); _cBuckets[key] = list; }
+                list.Add(i);
+            }
+        }
+
+        /// <summary>
+        /// A body's light today: at each sampled hour, its tissue facing the sun (from its own shape, turned the way it faces) times
+        /// what gets through the shadows of the bodies round it that stand higher than its leaves. A shadow on the height of its
+        /// leaves is the caster's crown slid away from the sun by its height above them over the sun's slope: a strip, short at noon,
+        /// long when the sun is low, as wide as the caster.
+        /// </summary>
+        void SunOf(Creature c)
+        {
+            c.sunDay = Mathf.Floor(_sim.Day);
+            float scale = LengthScale(c), tough = Toughness(c);
+            float hb = c.form.stats != null ? c.form.stats.lightHeight * scale : HeightNow(c) * 0.5f;
+            float rb = Mathf.Max(0.1f, c.form.spread * scale);
+            float ground = Mathf.Max(_sim.world.CellArea * 0.25f, Mathf.PI * rb * rb);
+            // The shadows that can reach it: casters standing higher than its leaves, near enough for a low sun.
+            _near.Clear();
+            float reach = Mathf.Max(0f, _cMaxHi - hb) * MinSunCot + _cMaxR + rb;
+            int x0 = Mathf.FloorToInt((c.pos.x - reach) / ShadowBucket), x1 = Mathf.FloorToInt((c.pos.x + reach) / ShadowBucket);
+            int z0 = Mathf.FloorToInt((c.pos.y - reach) / ShadowBucket), z1 = Mathf.FloorToInt((c.pos.y + reach) / ShadowBucket);
+            for (int bx = x0; bx <= x1; bx++)
+            for (int bz = z0; bz <= z1; bz++)
+            {
+                if (!_cBuckets.TryGetValue(BucketKey(bx, bz), out var list)) continue;
+                foreach (int i in list)
+                {
+                    if (_cBody[i] == c || _cBody[i].dead) continue;
+                    // A crown that overlaps its own shares the light with it cell by cell (above); its cast shadow counts only beyond that.
+                    if (_cBody[i].form.lightCapture > 0f && (_cPos[i] - c.pos).sqrMagnitude < Sq(_cR[i] + rb)) continue;
+                    // Higher leaves go first (as light falls): a body shades only leaves lower than its own (ties: the older body first).
+                    float dh = _cHi[i] - hb;
+                    if (dh <= 0.01f) continue;
+                    if (_cRef[i] < hb - 1e-4f || (Mathf.Abs(_cRef[i] - hb) <= 1e-4f && _cBody[i].id > c.id)) continue;
+                    if ((_cPos[i] - c.pos).sqrMagnitude > Sq(dh * MinSunCot + _cR[i] + rb)) continue;
+                    _near.Add(i);
+                }
+            }
+            float open = 0f, got = 0f;
+            for (int k = 0; k < _sunN; k++)
+            {
+                var s = _sunDir[k];
+                SunAngles(s, out float bearing, out float elev);
+                float facing = c.form.stats != null ? c.form.stats.SunFacing(elev, bearing - c.heading) * tough : c.form.lightCapture * 0.25f * tough;
+                float a = Absorbed(facing, ground);
+                if (a <= 0f) continue;
+                float through = 1f;
+                if (_near.Count > 0)
+                {
+                    float cot = Mathf.Min(MinSunCot, Mathf.Sqrt(Mathf.Max(0f, 1f - s.y * s.y)) / Mathf.Max(1e-3f, s.y));
+                    var away = new Vector2(-s.x, -s.z);
+                    away = away.sqrMagnitude > 1e-8f ? away.normalized : Vector2.zero;
+                    foreach (int i in _near)
+                    {
+                        // The caster's shadow on the height of these leaves: from its lowest dark part above them to its top.
+                        float from = (Mathf.Max(_cLo[i], hb) - hb) * cot, to = (_cHi[i] - hb) * cot;
+                        Vector2 p0 = _cPos[i] + away * from, p1 = _cPos[i] + away * to;
+                        float d = DistanceToSegment(c.pos, p0, p1);
+                        float rc = _cR[i];
+                        if (d >= rc + rb) continue;
+                        float cover = Mathf.Clamp01((rc + rb - d) / (2f * Mathf.Min(rc, rb))) * Mathf.Min(1f, rc * rc / (rb * rb));
+                        // Only the part of its dark height that stands above these leaves shades them: a crown half above them is half as thick.
+                        float span = _cHi[i] - _cLo[i], above = span > 1e-4f ? Mathf.Clamp01((_cHi[i] - Mathf.Max(_cLo[i], hb)) / span) : 1f;
+                        float op = 1f - Mathf.Pow(1f - _cOp[i], above);
+                        through *= 1f - op * cover;
+                    }
+                }
+                open += a;
+                got += a * through;
+            }
+            c.sunOpen = open * _sunNorm;
+            c.sunGot = got * _sunNorm;
+        }
+
+        readonly List<int> _near = new List<int>();
+        static float Sq(float x) => x * x;
+
+        static float DistanceToSegment(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float t = ab.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / ab.sqrMagnitude) : 0f;
+            return Vector2.Distance(p, a + ab * t);
         }
 
         void SoilUptake(float days)

@@ -28,6 +28,26 @@ namespace Evolution.Body
         public float storeShare, storeHeight, storeCover;
         /// <summary>m² × light absorption of every outer surface above the ground that absorbs sunlight (not inside a gut).</summary>
         public float lightCapture;
+        /// <summary>2026-12-10: the light-catching surface that faces the sun (m² × absorption, as seen from the sun) for sun heights
+        /// 0, 15 ... 90 degrees (rows) and directions round the body every 30 degrees from its front (columns): its own shape and how its
+        /// light-catching sections lie decide how much of them the sun shines on. See <see cref="SunFacing"/>.</summary>
+        public float[] sunFacing;
+        /// <summary>2026-12-10: how high its light-catching tissue sits (capture-weighted, m above its base), and the lowest of it.</summary>
+        public float lightHeight, lightLow;
+        public const int SunRows = 7, SunCols = 12;
+
+        /// <summary>Light-catching surface facing a sun at <paramref name="elevationDeg"/> above the horizon and <paramref name="bearingDeg"/>
+        /// clockwise from the body's front (m² × absorption, at full size).</summary>
+        public float SunFacing(float elevationDeg, float bearingDeg)
+        {
+            if (sunFacing == null || sunFacing.Length != SunRows * SunCols) return lightCapture * 0.25f;
+            float r = Mathf.Clamp(elevationDeg, 0f, 90f) / 15f, cpos = Mathf.Repeat(bearingDeg, 360f) / 30f;
+            int r0 = Mathf.Min(SunRows - 2, (int)r), c0 = (int)cpos % SunCols, c1 = (c0 + 1) % SunCols;
+            float fr = r - r0, fc = cpos - Mathf.Floor(cpos);
+            float lo = Mathf.Lerp(sunFacing[r0 * SunCols + c0], sunFacing[r0 * SunCols + c1], fc);
+            float hi = Mathf.Lerp(sunFacing[(r0 + 1) * SunCols + c0], sunFacing[(r0 + 1) * SunCols + c1], fc);
+            return Mathf.Lerp(lo, hi, fr);
+        }
         /// <summary>m² × water absorption of every outer surface below the ground with tissue that takes things in (intake: roots).</summary>
         public float soilUptake;
         /// <summary>m² × water absorption of outer surfaces above ground (skin drinking dew, leaves taking rain).</summary>
@@ -142,6 +162,52 @@ namespace Evolution.Body
 
         /// <summary>Measures a body. Tissues must have their derived values (<see cref="Tissue.RecalculateDerived"/>).</summary>
         [System.ThreadStatic] static float _bestTake, _bestSee;
+        /// <summary>The direction towards a sun at row r (0, 15 ... 90 degrees up) and column c (every 30 degrees clockwise from the front), in the body's frame (+z its front, +y up).</summary>
+        public static Vector3 SunDir(int r, int c)
+        {
+            float e = r * 15f * Mathf.Deg2Rad, b = c * 30f * Mathf.Deg2Rad;
+            return new Vector3(Mathf.Sin(b) * Mathf.Cos(e), Mathf.Sin(e), Mathf.Cos(b) * Mathf.Cos(e));
+        }
+
+        /// <summary>
+        /// 2026-12-10: adds one section's light-catching surface (<paramref name="capture"/>, m² × absorption) to the sun table: for each
+        /// sun direction, the share of the section's surface the sun shines on square-on (its shadow area over its whole surface). A ball
+        /// shows a quarter of itself from anywhere; a tube shows its side across the sun and nothing along it; a flattened tube shows its
+        /// broad face to a sun square to it and its edge to one beside it.
+        /// </summary>
+        static void AddSunFacing(BodyStats st, Section s, float L, float capture, float buried)
+        {
+            st.sunFacing ??= new float[BodyStats.SunRows * BodyStats.SunCols];
+            Vector3 mid = s.shape == SectionShape.Blob ? s.b : 0.5f * (s.a + s.b);
+            if (st.lightCapture <= capture) st.lightLow = float.MaxValue;   // (the first light-catching section)
+            st.lightHeight += capture * mid.y;
+            st.lightLow = Mathf.Min(st.lightLow, s.shape == SectionShape.Blob ? s.b.y - s.r0 : Mathf.Min(s.a.y, s.b.y));
+            for (int r = 0; r < BodyStats.SunRows; r++)
+            for (int c = 0; c < BodyStats.SunCols; c++)
+                st.sunFacing[r * BodyStats.SunCols + c] += capture * SunShare(s, L, SunDir(r, c));
+        }
+
+        /// <summary>The share of a section's surface the sun (direction <paramref name="sun"/>) shines on square-on: its shadow area over its surface area.</summary>
+        public static float SunShare(Section s, float L, Vector3 sun)
+        {
+            if (s.shape == SectionShape.Blob || L < 1e-5f) return 0.25f;
+            Vector3 axis = s.Direction;
+            float rm = s.shape == SectionShape.Cone ? 0.5f * s.r0 : 0.5f * (s.r0 + s.r1);
+            float k = s.shape == SectionShape.Cone ? 1f : Mathf.Max(0.01f, s.aspect);
+            float cos = Vector3.Dot(sun, axis), sin = Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos));
+            if (sin < 1e-4f || rm < 1e-6f) return 0f;
+            Vector3 d = (sun - cos * axis) / sin;                       // the sun's direction across the tube
+            Vector3 n = s.flatNormal - Vector3.Dot(s.flatNormal, axis) * axis;   // the broad face's normal, across the tube
+            if (n.sqrMagnitude < 1e-8f) n = Vector3.Cross(axis, Mathf.Abs(axis.y) < 0.9f ? Vector3.up : Vector3.right);
+            n.Normalize();
+            Vector3 u = Vector3.Cross(axis, n);
+            float A = rm * Mathf.Sqrt(k), B = rm / Mathf.Sqrt(k);     // the cross-section's half widths (broad, thin)
+            float dn = Vector3.Dot(d, n), du = Vector3.Dot(d, u);
+            float width = 2f * Mathf.Sqrt(A * A * dn * dn + B * B * du * du);
+            float side = 2f * Mathf.PI * rm * L * 0.5f * (k + 1f / k);
+            return Mathf.Clamp01(L * sin * width / side);
+        }
+
 
         public static BodyStats Measure(BodyGraph g)
         {
@@ -178,7 +244,9 @@ namespace Evolution.Body
                         float ea = a * t.surfaceAreaMultiplier;
                         if (t.type != TissueType.Gut)
                         {
-                            st.lightCapture += ea * (1f - buried) * t.GetAbsorption(Nutrient.Sunlight);
+                            float lc = ea * (1f - buried) * t.GetAbsorption(Nutrient.Sunlight);
+                            st.lightCapture += lc;
+                            if (lc > 0f) AddSunFacing(st, s, L, lc, buried);
                             if (TakesSoil(t)) st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);   // only tissue that takes things in (roots), not skin that soaks up rain
                             st.surfaceWater += ea * (1f - buried) * t.GetAbsorption(Nutrient.Water);
                         }
@@ -210,6 +278,8 @@ namespace Evolution.Body
                 if (s.shape == SectionShape.Blob && s.b.y > 0f) crown.Add((new Vector2(s.b.x, s.b.z), s.r0, s.r0 * s.r0));
             }
             if (ns == 0) st.lowest = 0f;
+            if (st.lightCapture > 0f) st.lightHeight /= st.lightCapture; else st.lightLow = 0f;
+            st.lightHeight = Mathf.Max(0f, st.lightHeight); st.lightLow = Mathf.Clamp(st.lightLow, 0f, st.lightHeight);   // (heights above the ground, as its height)
 
             // Crown: blobs above ground, weighted by size (as a tree's leaf clumps).
             if (crown.Count > 0)
