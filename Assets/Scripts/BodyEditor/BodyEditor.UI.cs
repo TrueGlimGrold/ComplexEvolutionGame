@@ -546,6 +546,15 @@ namespace Evolution.BodyEditing
 
             _cardScroll = GUILayout.BeginScrollView(_cardScroll);
             GUILayout.Label(CardText(_card, _s.Stats), _rich);
+            // Phase 25 (step 223): its temperature trial, on the card (run again when the card changes).
+            if (_tempFor != _card || _tempCard == null)
+            {
+                _tempFor = _card;
+                try { _tempCard = Creatures.TemperatureTrial.Run(Creatures.CreatureForm.FromGraph(_s.body), new Sim.SimSettings()); } catch { _tempCard = null; }
+            }
+            if (_tempCard != null) GUILayout.Label("<b>Temperature</b>: " + _tempCard.Describe(), _rich);
+            bool heatView = GUILayout.Toggle(_showHeat, "Colour by heat (red holds its heat, blue loses it fastest)");
+            if (heatView != _showHeat) { _showHeat = heatView; _viewDirty = true; }
             GUILayout.EndScrollView();
         }
 

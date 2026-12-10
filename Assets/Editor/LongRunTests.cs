@@ -230,6 +230,16 @@ namespace Evolution.EditorTools
                 sb.AppendLine($"[LongRun] {tag}: biome levels: " + string.Join("; ", tw.levels.Values.Select(lv => $"{lv.Name} ({Evolution.World.EvolvingBiomes.Describe(lv)}) {tw.tiles.Where(t => t.biome == lv.biome).Sum(t => t.Pop.creatures.Count(c => !c.dead))} bodies, unique {tw.Uniqueness(lv.biome):0.0}")) + $"; hardened {tw.hardenings} times, Shifting kept {tw.shiftsKept} changes and undid {tw.shiftsUndone}");
                 foreach (var line in tw.biomeLog.Take(40)) sb.AppendLine($"[LongRun] {tag}:   {line}");
             }
+            if (sim?.creatures != null)
+            {
+                // Phase 25 (step 224): where the living bodies are comfortable, against the air they live in.
+                var wd = sim.world; double airSum = 0; int airN = 0;
+                for (int i = 0; i < wd.CellCount; i++) if (!wd.openWater[i] && !wd.blocked[i]) { airSum += wd.temperature[i]; airN++; }
+                var live = sim.creatures.creatures.Where(c => !c.dead).ToList();
+                float Comfort(Evolution.Creatures.CreatureForm f) => f.TemperatureOf(sim.settings).comfort;
+                string Mean(IEnumerable<Evolution.Creatures.Creature> cs) { var l = cs.ToList(); return l.Count == 0 ? "-" : l.Average(c => Comfort(c.form)).ToString("0.0"); }
+                sb.AppendLine($"[LongRun] {tag}: comfort temperature: living bodies {Mean(live)} °C (movers {Mean(live.Where(c => !c.form.rooted))}, still {Mean(live.Where(c => c.form.rooted))}); founders {Comfort(sim.creatures.founder):0.0} (mover) / {(sim.creatures.rootedFounder != null ? Comfort(sim.creatures.rootedFounder).ToString("0.0") : "-")} (still); mean land air {(airN > 0 ? airSum / airN : 0):0.0} °C");
+            }
             if (sim?.creatures != null) sb.AppendLine($"[LongRun] {tag}: rests {sim.creatures.rests}, dormancies {sim.creatures.dormancies}, flights {sim.creatures.flights}, falls {sim.creatures.falls}");
             if (sim?.creatures != null) { var p = sim.creatures; sb.AppendLine($"[LongRun] {tag}: body deaths: starved {p.starved}, malnourished {p.malnourished}, cold {p.froze}, heat {p.overheated}, old age {p.oldAge}, killed {p.killed}, poisoned {p.poisoned}, thorns {p.thorned}, suffocated {p.suffocated}; born {p.born}; malnutrition by nutrient: " +
                 string.Join(", ", Enumerable.Range(0, p.malnutritionDeaths.Length).Where(k => p.malnutritionDeaths[k] > 0).Select(k => $"{CreatureNutrition.Tracked[k]} {p.malnutritionDeaths[k]}"))); }

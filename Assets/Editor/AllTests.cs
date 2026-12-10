@@ -11,8 +11,8 @@ namespace Evolution.EditorTools
         {
             "AbilityTests", "ActivityTests", "BehaviourTests", "BodyEditorTests", "BodyModelTests", "BodyPlanTests", "BranchTests",
             "CaveLifeTests", "ChunkTests", "CombatTests", "CreatureNutritionTests", "DesignerToolsSmoke", "EnvironmentTests",
-            "EvolvabilityTests", "EvolvingBiomeTests", "ExactBodyTests", "FoodTests", "GaitTests", "GenomeTests", "InteractionTests", "LifeRulesTests",
-            "PerfTests", "PlayerTests", "RegionWorldTests", "ReleaseTests", "ReproductionTests", "SkeletonTests", "TissueNutritionTests", "TissueTests",
+            "EvolvabilityTests", "EvolvingBiomeTests", "ExactBodyTests", "ExactOnlyTests", "FoodTests", "GaitTests", "GenomeTests", "InteractionTests", "LifeRulesTests",
+            "PerfTests", "PlayerTests", "RegionWorldTests", "ReleaseTests", "ReproductionTests", "SkeletonTests", "TemperatureTrialTests", "TissueNutritionTests", "TissueTests",
             "TrialTests", "VisualsTests", "World3DTests", "WorldEditorTests", "WorldTests",
         };
 

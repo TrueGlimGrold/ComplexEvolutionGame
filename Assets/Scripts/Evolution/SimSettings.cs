@@ -107,6 +107,10 @@ namespace Evolution.Sim
         public float creatureHeatLimit = 42f;
         [Tooltip("Too hot or too cold (2026-12-07): every this many degrees outside the comfortable range costs its upkeep again, growing with the square (x + x²), so the loss climbs quickly. 12 matches the old cost of shivering just outside the range (a default body runs 12 °C above the air).")]
         public float creatureTemperatureCostDegrees = 12f;
+        [Tooltip("Phase 25: each body pays its own temperature curve from its temperature trial (off: every body pays the default body's curve).")]
+        public bool temperatureTrials = true;
+        [Tooltip("Phase 25: a body's temperature losses stay within this many times the default body's, either way (a body burns or sheds heat only so fast).")]
+        [Range(1f, 100f)] public float temperatureLossRange = 4f;
 
         [Header("Founders")]
         [Tooltip("Groups of the rooted founder planted at the start (step 187).")]

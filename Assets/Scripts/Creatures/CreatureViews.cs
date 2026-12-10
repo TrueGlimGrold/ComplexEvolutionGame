@@ -120,7 +120,7 @@ namespace Evolution.Creatures
                 if (show != null && !show(c)) continue;
                 var center = placeAt != null ? placeAt(c.pos) : pop.Pos3(c);   // on its cave floor when underground (step 172)
                 float scale = CreaturePopulation.LengthScale(c);
-                float L = c.form.body.plan.length;
+                float L = c.form.Length;
                 if (cam != null)
                 {
                     float d2 = (center - camPos).sqrMagnitude;
@@ -129,7 +129,7 @@ namespace Evolution.Creatures
                     {
                         // Impostor: an ellipsoid the size of its body, turned its way, in its form's colour (paler when starving).
                         var rot = Quaternion.Euler(0f, H(c.heading), 0f);
-                        float thick = 2f * c.form.body.plan.radius * scale;
+                        float thick = 2f * c.form.Radius * scale;
                         if (_dotMaterial == null) _dotMaterial = Instancing.InstancedCopy(TissueLook.For(c.form.body.skin), true);
                         if (!_formColors.TryGetValue(c.form, out var skin)) _formColors[c.form] = skin = FormColor(c.form);
                         var color = Color.Lerp(Pale, skin, c.health) * CaveShade(pop, c, center); color.a = 1f;
@@ -290,7 +290,7 @@ namespace Evolution.Creatures
                 var clip = ModeClip(rig, f, c.moveMode);
                 if (clip != null)
                 {
-                    float lift = c.moveMode == MoveMode.Flying ? Mathf.Max(0.5f, f.body.plan.length) : 0f;
+                    float lift = c.moveMode == MoveMode.Flying ? Mathf.Max(0.5f, f.Length) : 0f;
                     rig.PoseClip(center, H(c.heading), c.gaitPhase, clip, lift);
                     return;
                 }
@@ -348,10 +348,10 @@ namespace Evolution.Creatures
                 d.rig.PoseGait(d.center, d.heading, Mathf.Repeat(d.phase + twitch, 1f), d.form.gait);
                 var fwd = Quaternion.Euler(0f, d.heading, 0f) * Vector3.forward;
                 float roll = 85f * Mathf.SmoothStep(0f, 1f, d.t / 0.7f) * d.side;
-                var axis = d.center + Vector3.up * d.form.body.plan.radius;
+                var axis = d.center + Vector3.up * d.form.Radius;
                 d.rig.root.transform.RotateAround(axis, fwd, roll);
                 float sink = Mathf.Clamp01((d.t - 1.2f) / (DeathSeconds - 1.2f));
-                if (sink > 0f) d.rig.root.transform.position += Vector3.down * sink * (d.form.body.plan.radius * 2.5f + 0.1f);
+                if (sink > 0f) d.rig.root.transform.position += Vector3.down * sink * (d.form.Radius * 2.5f + 0.1f);
             }
         }
 

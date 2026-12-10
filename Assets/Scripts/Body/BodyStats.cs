@@ -397,10 +397,19 @@ namespace Evolution.Body
         }
         /// <summary>Heat made in the core leaves through the layers outside the outermost pulling layer (as a creature: fat,
         /// chitin, skin outside the muscle), or outside the innermost layer if nothing pulls, then into still air.</summary>
-        static void Heat(BodyGraph g, BodyStats st)
+        /// <summary>Phase 25 (step 223): heat each section loses per m² of its surface per degree (for colouring a body by its heat).</summary>
+        public static float[] SectionHeatLoss(BodyGraph g)
         {
-            foreach (var s in g.sections)
+            var per = new float[g.sections.Count];
+            Heat(g, new BodyStats(), per);
+            return per;
+        }
+
+        static void Heat(BodyGraph g, BodyStats st, float[] perSection = null)
+        {
+            for (int si = 0; si < g.sections.Count; si++)
             {
+                var s = g.sections[si];
                 if (s.layers.Count == 0) continue;
                 Shell(s, s.Length, 0f, 1f, out _, out float area);
                 int core = 0;
@@ -419,6 +428,7 @@ namespace Evolution.Body
                 // A porous layer (fill below 1) is thin sheets with air between: heat crosses only its sheets' thickness (above), from
                 // the whole surface.
                 st.heatConductance += area * outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier / resistance;
+                if (perSection != null) perSection[si] = outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier / resistance;
             }
         }
     }

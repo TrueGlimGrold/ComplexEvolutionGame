@@ -23,6 +23,8 @@ namespace Evolution.BodyEditing
         public int selected = -1, hoverSection = -1;
         /// <summary>Colours for each tissue (by index in the body's tissue list).</summary>
         public Color[] tissueColors = new Color[0];
+        /// <summary>Phase 25: heat lost per m² by each section (null: drawn in its tissues' colours).</summary>
+        public float[] heat;
         public RigTemplate Template => _template;
 
         public BodyEditorView(Transform root, Material material) { _root = root; _material = material; }
@@ -78,6 +80,16 @@ namespace Evolution.BodyEditing
                 {
                     var mpb = new MaterialPropertyBlock();
                     mpb.SetColor("_Color", i == selected ? new Color(1.25f, 1.2f, 0.85f) : new Color(1.1f, 1.1f, 1.1f));
+                    r.SetPropertyBlock(mpb);
+                }
+                else if (heat != null && i < heat.Length)
+                {
+                    // Phase 25 (step 223): coloured by its heat: red where a section holds its heat, blue where it loses it fastest.
+                    float lo = float.MaxValue, hi = 0f;
+                    foreach (float h in heat) if (h > 0f) { lo = Mathf.Min(lo, h); hi = Mathf.Max(hi, h); }
+                    float t = hi > lo ? Mathf.InverseLerp(lo, hi, heat[i]) : 0.5f;
+                    var mpb = new MaterialPropertyBlock();
+                    mpb.SetColor("_Color", Color.Lerp(new Color(1.6f, 0.5f, 0.3f), new Color(0.4f, 0.7f, 1.6f), t));
                     r.SetPropertyBlock(mpb);
                 }
                 _objects.Add(go);

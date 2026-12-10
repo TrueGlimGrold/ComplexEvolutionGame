@@ -33,7 +33,7 @@ namespace Evolution.EditorTools
 
             int makeSeed = 100;
             // Step 216: an exact body's size is its sections': grow the body itself (the old copy's plan no longer sets it).
-            void Grow(CreatureForm f, float length) { if (f.graph != null && f.Length > 0f) Evolution.Body.BodyMutator.ScaleSubtree(f.graph, 0, length / f.Length); }
+            void Grow(CreatureForm f, float length) { if (f.graph != null && f.Length > 0f) f.graph.ScaleAll(length / f.Length); }
             CreatureForm Make(System.Action<CreatureForm> change) { var f = preyForm.CloneDNA(); change(f); f.Rebuild(); Measure(f, makeSeed++); return f; }   // fixed seeds: repeatable attack trials
             var predatorForm = Make(f =>
             {
@@ -145,7 +145,7 @@ namespace Evolution.EditorTools
                 int chased = pop.chasedOff;
                 for (int k = 0; k < 20 && bully.state == CreatureState.Moving; k++) { bully.decisionTimer = 10f; weakEater.decisionTimer = 10f; sim.Advance(0.02f); }
                 Check(pop.chasedOff > chased && weakEater.activity == CreatureActivity.Avoid && bully.state == CreatureState.Acting,
-                      $"a much stronger body chases a weaker one off its food (weak: {weakEater.activity} {weakEater.state}, strong: {bully.activity} {bully.state})");
+                      $"a much stronger body chases a weaker one off its food (weak: {weakEater.activity} {weakEater.state}, strong: {bully.activity} {bully.state}; odds {pop.Odds(bully, weakEater):0.00}, health {strongForm.damage.totalHp:0} vs {weakForm.damage.totalHp:0}, mass {strongForm.body.mass:0.0} vs {weakForm.body.mass:0.0} kg, hits {strongForm.attacks?.Best?.damagePerHit:0.0} vs {weakForm.attacks?.Best?.damagePerHit:0.0} J)");
                 var latecomer = pop.Introduce(weakForm, food.pos + new Vector2(0f, CreaturePopulation.Reach(food) * 0.5f + weakForm.Length * 0.5f + 0.06f));
                 pop.Order(latecomer, CreatureActivity.Eat, Target.Of(food)); latecomer.decisionTimer = 10f;
                 int gave = pop.gaveWay;

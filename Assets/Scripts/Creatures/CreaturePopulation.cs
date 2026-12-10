@@ -1138,6 +1138,7 @@ namespace Evolution.Creatures
             // faster than the gap, so the day is costed at four points of its cycle: the hottest, the coldest and twice the mean.
             // That is the same however long the step is.
             float swing = InCave(c) || inWater ? 0f : s.dailyTemperatureSwing;
+            var tcard = s.temperatureTrials ? f.TemperatureOf(s) : null;
             float coldCost = 0f, heatCost = 0f;
             foreach (float phase in DayPhases)
             {
@@ -1145,7 +1146,10 @@ namespace Evolution.Creatures
                 float below = s.creatureColdLimit - t, above = t - s.creatureHeatLimit;
                 float x = Mathf.Max(below, above) / Mathf.Max(0.1f, s.creatureTemperatureCostDegrees);
                 if (x <= 0f) continue;
-                float cost = 0.25f * f.body.energyUpkeep * c.growth * (x + x * x) * days;
+                // Phase 25 (step 222): its own curve from its temperature trial (the old rule is the default body's curve).
+                float cost = s.temperatureTrials
+                    ? 0.25f * c.growth * days * (below > 0f ? tcard.ColdLoss(below) : tcard.HotLoss(above))
+                    : 0.25f * f.body.energyUpkeep * c.growth * (x + x * x) * days;
                 if (below > 0f) coldCost += cost; else heatCost += cost;
             }
             if (coldCost + heatCost > 0f)

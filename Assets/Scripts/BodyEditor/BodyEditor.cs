@@ -44,6 +44,7 @@ namespace Evolution.BodyEditing
         // Trials and clips.
         AbilityTrial _trial;
         AbilityCard _card;
+        Creatures.TemperatureCard _tempCard; AbilityCard _tempFor; bool _showHeat;   // Phase 25
         BodyGraph _trialBody;
         string _clipName;
         float _clipTime, _clipSpeed = 1f;
@@ -153,6 +154,7 @@ namespace Evolution.BodyEditing
             if (_viewDirty)
             {
                 _view.selected = _selected; _view.hoverSection = _hover;
+                _view.heat = _showHeat ? BodyMeasure.SectionHeatLoss(_s.body) : null;   // Phase 25: coloured by its heat
                 _view.Rebuild(_s.body, _s.Problem == null);
                 _viewDirty = false;
                 Handles();

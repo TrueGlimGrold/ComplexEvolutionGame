@@ -47,7 +47,8 @@ namespace Evolution.Sim
             var f = c.form;
             var b = f.body;
             GUILayout.Label($"<b>Body</b>: {b.boneZ.Length} segments, {f.Joints} joint{(f.Joints == 1 ? "" : "s")}, {b.layers.Length} layers" + (b.limbParts.Length > 0 ? $", {b.limbParts.Length} limb parts" : ""), _label);
-            GUILayout.Label($"{b.plan.length:0.00} m long, {b.plan.radius * 2f:0.00} m thick, {b.mass:0.#} kg as an adult ({b.mass * c.growth:0.#} kg now). Body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day.", _small);
+            GUILayout.Label($"{f.Length:0.00} m long, {f.Radius * 2f:0.00} m thick, {b.mass:0.#} kg as an adult ({b.mass * c.growth:0.#} kg now). Body cost {b.cost:0}, upkeep {b.energyUpkeep:0.0}/day.", _small);
+            GUILayout.Label("<b>Temperature</b> (its trial): " + f.TemperatureOf(sim.settings).Describe(), _small);   // Phase 25
             GUILayout.Label("<b>Layers</b> (inside out)", _label);
             foreach (var l in b.layers)
                 GUILayout.Label($"• {l.kind}: {l.stats.mass:0.##} kg ({l.tissue?.name})", _small);

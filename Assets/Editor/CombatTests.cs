@@ -161,11 +161,11 @@ namespace Evolution.EditorTools
                 var fp = c1.form.damage;
                 int head = fp.segments - 1, eyesP = fp.Find(HitPartKind.Organ, (int)OrganKind.Eyes);
                 c1.wounds = new float[fp.parts.Length];
-                c1.wounds[head] = fp.parts[head].hp * 0.6f; c1.wounds[eyesP] = fp.parts[eyesP].hp;
+                c1.wounds[head] = fp.parts[head].hp * 0.6f; if (eyesP >= 0) c1.wounds[eyesP] = fp.parts[eyesP].hp;   // step 215: an exact body has one number of health, no eyes to blind
                 c1.fx = Wounds.Of(c1.form.body, fp, c1.wounds);
                 float before = c1.wounds.Sum(), e0 = c1.energy;
                 float healedBefore = pop.hpHealed;
-                Check(c1.fx.sight < 0.5f && c1.fx.bite < 1f, $"a wounded creature sees less (×{c1.fx.sight:0.00}) and bites less (×{c1.fx.bite:0.00})");
+                Check((eyesP < 0 || c1.fx.sight < 0.5f) && c1.fx.bite < 1f, $"a wounded creature bites less (×{c1.fx.bite:0.00}){(eyesP >= 0 ? $" and sees less (×{c1.fx.sight:0.00})" : " (one number of health: nothing targeted)")}");
                 for (int d = 0; d < 10 && !c1.dead; d++) sim.Advance(1f);
                 Check(c1.dead || (c1.wounds == null || c1.wounds.Sum() < before) && pop.hpHealed > healedBefore,
                       $"its wounds heal day by day ({before:0} -> {(c1.wounds?.Sum() ?? 0f):0} hit points of damage in 10 days), costing energy and protein ({pop.hpHealed - healedBefore:0} hp healed)");

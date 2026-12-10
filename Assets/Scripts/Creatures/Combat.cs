@@ -104,6 +104,10 @@ namespace Evolution.Creatures
         /// <summary>What a kill of each type goes through ("heart", "brain", "wounds").</summary>
         public readonly string[] killedBy = new string[Types];
         public int segments;
+        /// <summary>Step 215: a body with one number of health (<see cref="Whole"/>).</summary>
+        public bool whole;
+        /// <summary>What wounds do to a body with one number of health before it dies: 0 nothing, 1 slower only, 2 slower and bites less (as a wounded head did).</summary>
+        public static int WholeEffects = 2;
 
         public int Find(HitPartKind kind, int index)
         {
@@ -122,17 +126,17 @@ namespace Evolution.Creatures
 
         /// <summary>
         /// Step 215 (designer, 2026-12-09): a body's health as one number. No part of it is targeted: every blow takes from that
-        /// number, and too much damage in all kills.
+        /// number (after its outer tissue has soaked up what it can, as before), and too much damage in all kills.
         /// </summary>
-        public static DamageProfile Whole(float hp)
+        public static DamageProfile Whole(float hp, LayerHit[] outer = null)
         {
             hp = Mathf.Max(0.01f, hp);
             var prof = new DamageProfile
             {
-                parts = new[] { new HitPart { name = "body", kind = HitPartKind.Segment, index = 0, coverage = 1f, hp = hp, layers = new LayerHit[0] } },
-                totalHp = hp, segments = 1,
+                parts = new[] { new HitPart { name = "body", kind = HitPartKind.Segment, index = 0, coverage = 1f, hp = hp, layers = outer ?? new LayerHit[0] } },
+                totalHp = hp, segments = 1, whole = true,
             };
-            for (int t = 0; t < Types; t++) { prof.killDamage[t] = hp; prof.killedBy[t] = "wounds"; }
+            for (int t = 0; t < Types; t++) { prof.killDamage[t] = Durability.Needed(hp, prof.parts[0].layers, (DamageType)t); prof.killedBy[t] = "wounds"; }
             return prof;
         }
 
@@ -319,6 +323,8 @@ namespace Evolution.Creatures
             }
             e.speed = (1f - 0.5f * segLost / Mathf.Max(1e-4f, segHp)) * (limbHp > 0f ? 1f - 0.7f * limbLost / limbHp : 1f);
             e.bite = Mathf.Lerp(0.3f, 1f, Health(p, dmg, p.segments - 1));
+            if (p.whole && DamageProfile.WholeEffects < 2) e.bite = 1f;
+            if (p.whole && DamageProfile.WholeEffects < 1) e.speed = 1f;
             return e;
         }
 

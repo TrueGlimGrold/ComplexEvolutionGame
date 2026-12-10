@@ -219,6 +219,12 @@ namespace Evolution.Body
         }
 
         /// <summary>The outermost tissue of a section (what touches the world: bark, skin, fur, leaves).</summary>
+        /// <summary>The whole body made larger or smaller by a factor (every point and radius; a test and designer helper).</summary>
+        public void ScaleAll(float k)
+        {
+            foreach (var s in sections) { s.a *= k; s.b *= k; s.r0 *= k; s.r1 *= k; }
+        }
+
         public Tissue Outer(Section s) => s.layers.Count == 0 ? null : tissues[s.layers[s.layers.Count - 1].tissue];
 
         /// <summary>The whole body at a life stage (growth by section, step 139): sections that appear later are left out

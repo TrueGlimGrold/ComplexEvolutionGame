@@ -128,8 +128,9 @@ namespace Evolution.Creatures
         /// like the old hit points (mass to the 2/3). Fitted once so the default body has the hit points its old many-part profile
         /// gave it in effect. The tolerance trials (steps 228-229) will measure it instead.
         /// </summary>
-        public static bool ExactHealth = false;
-        static float _kHp = -1f;
+        public static bool ExactHealth = true;
+        public static bool ExactHealthRooted = true;
+
 
         public static float HitPointsOf(Body.BodyGraph g, Body.BodyStats m)
         {
@@ -142,18 +143,62 @@ namespace Evolution.Creatures
             return Durability.HpPerKg * Mathf.Pow(Mathf.Max(1e-4f, held), 2f / 3f);
         }
 
-        float ExactHitPoints()
+        /// <summary>
+        /// The outer tissue of its main section, which soaks up part of every blow before it reaches the health (as skin did),
+        /// its thickness times <paramref name="k"/>.
+        /// </summary>
+        public static LayerHit[] OuterLayer(Body.BodyGraph g, float k = 1f)
         {
-            if (_kHp < 0f)
+            if (g == null || g.sections.Count == 0) return new LayerHit[0];
+            var s = g.sections[0];
+            int n = s.layers.Count;
+            if (n == 0) return new LayerHit[0];
+            var l = s.layers[n - 1];
+            float inner = n > 1 ? s.layers[n - 2].outer : 0f;
+            return new[] { new LayerHit { kind = LayerKind.Skin, tissue = g.tissues[l.tissue], thickness = k * Mathf.Max(0f, l.outer - inner) * s.MaxRadius * l.fill } };
+        }
+
+        /// <summary>
+        /// The two fitted factors of one kind of body (moving, or in the ground): its outer layer's thickness, so it stops what the
+        /// fitting body's old outermost segment stopped (the mean of blunt and sharp), and its health, so that behind that layer it
+        /// stands the blows its old many-part profile stood. Fitted once. The tolerance trials (steps 228-229) will measure both.
+        /// </summary>
+        struct HealthFit { public float layer, hp; }
+        static HealthFit _fitMoving, _fitRooted;
+        static bool _fitting;
+
+        static HealthFit Fit(Body.BodyGraph g, DamageProfile old)
+        {
+            var fit = new HealthFit { layer = 1f, hp = 1f };
+            var oldLayers = old.parts[0].layers;
+            var newLayers = OuterLayer(g);
+            float ratio = 1f; int n = 0;
+            for (int t = 0; t < DamageProfile.Types; t++)
             {
-                _kHp = 1f;   // (guards against re-entry while the default is built)
-                var d = CreateDefault();
-                var dg = Body.BodyConvert.FromCreature(d);
-                float raw = HitPointsOf(dg, Body.BodyMeasure.Measure(dg));
-                float had = d.damage.EffectiveHp();
-                _kHp = raw > 1e-6f ? had / raw : 1f;
+                float o = Durability.Needed(0f, oldLayers, (DamageType)t), w = Durability.Needed(0f, newLayers, (DamageType)t);
+                if (o > 1e-6f && w > 1e-6f) { ratio *= o / w; n++; }
             }
-            return _kHp * HitPointsOf(graph, stats ?? Body.BodyMeasure.Measure(graph));
+            fit.layer = n > 0 ? Mathf.Pow(ratio, 1f / n) : 1f;
+            float raw = HitPointsOf(g, Body.BodyMeasure.Measure(g));
+            float had = old.EffectiveHp();
+            float eff = DamageProfile.Whole(raw, OuterLayer(g, fit.layer)).EffectiveHp();
+            fit.hp = eff > 1e-6f ? had / eff : 1f;
+            return fit;
+        }
+
+        DamageProfile ExactDamage()
+        {
+            if (_fitMoving.hp <= 0f && !_fitting)
+            {
+                _fitting = true;   // (the fitting bodies are built with the factors at 1)
+                var d = CreateDefault();
+                _fitMoving = Fit(Body.BodyConvert.FromCreature(d), d.damage);
+                var rf = FromGraph(Body.Founders.Rooted());
+                _fitRooted = Fit(rf.graph, DamageProfile.Compute(rf.body));
+                _fitting = false;
+            }
+            var fit = _fitting ? new HealthFit { layer = 1f, hp = 1f } : (stats ?? Body.BodyMeasure.Measure(graph)).rooted ? _fitRooted : _fitMoving;
+            return DamageProfile.Whole(fit.hp * HitPointsOf(graph, stats ?? Body.BodyMeasure.Measure(graph)), OuterLayer(graph, fit.layer));
         }
 
         /// <summary>Walking speed (m/s in its trials) to this engine's gait-race speed, and walking cost to race work per metre (fixed by the default creature).</summary>
@@ -224,14 +269,19 @@ namespace Evolution.Creatures
         /// <summary>Degrees its body runs above the air.</summary>
         public float Warmth(Sim.SimSettings s) => s.creatureWarmth * body.warmthRaw / DefaultWarmthRaw;
 
+        /// <summary>Phase 25: what its temperature trial found (run on first use).</summary>
+        [System.NonSerialized] public TemperatureCard temperature;
+        public TemperatureCard TemperatureOf(Sim.SimSettings s) => temperature ??= TemperatureTrial.Run(this, s);
+
         public void Rebuild()
         {
             plan.EnsureSegments();
             body = CreatureBody.Build(plan, gut, muscle, skin, bone, cartilage, fat, chitin);
             if (graph != null) ApplyExact();
-            damage = graph != null && ExactHealth ? DamageProfile.Whole(ExactHitPoints()) : DamageProfile.Compute(body);   // step 215
+            damage = graph != null && ExactHealth && (!rooted || ExactHealthRooted) ? ExactDamage() : DamageProfile.Compute(body);   // step 215
             attacks = null;
             senses = null;
+            temperature = null;
             dailyNeeds = CreatureNutrition.DailyNeeds(body);
             absorption = CreatureNutrition.Efficiencies(gut);
             absorption[CreatureNutrition.OxygenIndex] = 0f;   // nothing breathes through food
