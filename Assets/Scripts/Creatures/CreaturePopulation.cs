@@ -690,6 +690,7 @@ namespace Evolution.Creatures
             if (parent.Exact)
             {
                 // An exact body mutates as a body graph (one of the body model's mutations), and its brain as always.
+                Body.BodyMutator.AddSectionWeight = _sim.settings.addSectionWeight;   // step 245: the live slider
                 var g = Body.BodyMutator.Mutate(parent.graph, _rng, out string what) ?? parent.graph;
                 var brain = parent.brain.Clone();
                 var s = _sim.settings;

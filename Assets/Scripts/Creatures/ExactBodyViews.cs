@@ -34,6 +34,7 @@ namespace Evolution.Creatures
 
         readonly Dictionary<CreatureForm, Look> _looks = new Dictionary<CreatureForm, Look>();
         readonly List<Item> _items = new List<Item>();
+        readonly HashSet<CreatureForm> _unbuildable = new HashSet<CreatureForm>();
         readonly Dictionary<int, (AbilityClip clip, AbilityClip previous, float at)> _switches = new Dictionary<int, (AbilityClip, AbilityClip, float)>();
         readonly MaterialPropertyBlock _mpb = new MaterialPropertyBlock();
         Material _material;
@@ -44,12 +45,17 @@ namespace Evolution.Creatures
         Look LookOf(CreatureForm f)
         {
             if (_looks.TryGetValue(f, out var l)) return l;
+            if (_unbuildable.Contains(f)) return null;
             RigTemplate t = null;
-            try { t = RigTemplate.From(f.graph); } catch { t = null; }
-            l = new Look { parts = BodyEditorView.PartMeshes(f.graph, t, out var pivots), pivots = pivots, template = t };
+            // Step 244: every body is drawn from its sections, an old-model body too (converted once, as its trials convert it).
+            BodyGraph graph = f.graph;
+            if (graph == null) { try { graph = BodyConvert.FromCreature(f); } catch { graph = null; } }
+            if (graph == null) { _unbuildable.Add(f); return null; }
+            try { t = RigTemplate.From(graph); } catch { t = null; }
+            l = new Look { parts = BodyEditorView.PartMeshes(graph, t, out var pivots), pivots = pivots, template = t };
             l.pos = new Vector3[l.parts.Length]; l.rot = new Quaternion[l.parts.Length];
             float lowest = float.MaxValue;
-            foreach (var s in f.graph.sections) lowest = Mathf.Min(lowest, Mathf.Min(s.a.y, s.b.y) - s.MaxRadius);
+            foreach (var s in graph.sections) lowest = Mathf.Min(lowest, Mathf.Min(s.a.y, s.b.y) - s.MaxRadius);
             l.lift = lowest == float.MaxValue ? 0f : -lowest;
             _looks[f] = l;
             return l;
@@ -80,9 +86,10 @@ namespace Evolution.Creatures
         public void Begin() => _items.Clear();
 
         /// <summary>Queues a creature for drawing this frame.</summary>
-        public void Add(Creature c, Vector3 ground, float scale, Color tint, float time)
+        public bool Add(Creature c, Vector3 ground, float scale, Color tint, float time)
         {
             var look = LookOf(c.form);
+            if (look == null) return false;   // (a body that can't be built from sections: the old rig draws it)
             var clip = ClipFor(c);
             var root = Matrix4x4.TRS(ground, Quaternion.Euler(0f, c.heading, 0f), Vector3.one * scale);
             // Step 241: remember when its animation last changed, and what it was before.
@@ -90,6 +97,7 @@ namespace Evolution.Creatures
             if (!_switches.TryGetValue(c.id, out var sw) || sw.clip != clip) { sw = (clip, sw.clip, now); _switches[c.id] = sw; }
             AbilityClip idleClip = null; c.form.ability?.clips?.TryGetValue("idle", out idleClip);
             _items.Add(new Item { form = c.form, look = look, root = root, clip = clip, previous = sw.previous, idle = idleClip, since = now - sw.at, seconds = time + (c.id % 97) * 0.13f, tint = tint });
+            return true;
         }
 
         /// <summary>One pose of a clip (or the designed pose, for no clip), in the creature's own frame, standing on the ground.</summary>
@@ -117,6 +125,16 @@ namespace Evolution.Creatures
         /// <summary>Step 241: seconds to go back to the idle pose, and from it into the next clip.</summary>
         public const float ToIdle = 0.15f, FromIdle = 0.15f;
         Vector3[] _pa = new Vector3[0], _pb = new Vector3[0]; Quaternion[] _ra = new Quaternion[0], _rb = new Quaternion[0];
+
+        /// <summary>Queues a body in its rest pose (its idle clip's first frame, or its designed pose) under any root: used for one that has died and falls over.</summary>
+        public bool AddRest(CreatureForm form, Matrix4x4 root, Color tint)
+        {
+            var look = LookOf(form);
+            if (look == null) return false;
+            AbilityClip idle = null; form.ability?.clips?.TryGetValue("idle", out idle);
+            _items.Add(new Item { form = form, look = look, root = root, clip = idle, idle = idle, since = 1f, seconds = 0f, tint = tint });
+            return true;
+        }
 
         public void Draw(Camera camera)
         {

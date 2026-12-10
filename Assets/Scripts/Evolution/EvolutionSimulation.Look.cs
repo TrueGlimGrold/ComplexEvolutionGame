@@ -11,7 +11,7 @@ namespace Evolution.Sim
     public partial class EvolutionSimulation
     {
         /// <summary>What the ground shows. Natural: soil, grass, sand, snow as they would look; the rest are data views.</summary>
-        public enum GroundView { Natural, Soil, Temperature, Nitrogen, Phosphorus, Potassium, Calcium, LightNow }
+        public enum GroundView { Natural, Soil, Temperature, Nitrogen, Phosphorus, Potassium, Calcium, LightNow, Iron, Sodium, Sulfur, Rain, Species }   // (step 246: the last five)
 
         [Header("Ground and sun")]
         [Tooltip("What the ground colours show: the natural look (soil type, grass, dry ground, snow), the soil's water (wet/dry/poisoned), today's temperature, a soil nutrient, or the light right now.")]

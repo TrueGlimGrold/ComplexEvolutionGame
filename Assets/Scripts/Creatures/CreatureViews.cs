@@ -37,6 +37,9 @@ namespace Evolution.Creatures
         readonly Dictionary<int, float> _lastPhase = new Dictionary<int, float>();
         readonly Dictionary<int, FxEvent> _deaths = new Dictionary<int, FxEvent>();
         readonly List<Dying> _dying = new List<Dying>();
+        /// <summary>Step 244: bodies drawn from their sections that have just died (they fall over and sink, as the old rigs did).</summary>
+        readonly List<(CreatureForm form, Vector3 center, float heading, float scale, Color tint, float side, float t)> _exactDying = new List<(CreatureForm, Vector3, float, float, Color, float, float)>();
+        Dictionary<int, (CreatureForm form, float scale, Color tint)> _exactLast = new Dictionary<int, (CreatureForm, float, Color)>(), _exactNow = new Dictionary<int, (CreatureForm, float, Color)>();
         int _fxSeen;
         readonly HashSet<int> _seen = new HashSet<int>();
         readonly List<int> _stale = new List<int>();
@@ -138,14 +141,12 @@ namespace Evolution.Creatures
                         continue;
                     }
                 }
-                if (c.form.Exact)
                 {
-                    // An exact body: drawn as it is, posed by its trial clips.
+                    // Every body (step 244: old-model bodies too, from their sections): drawn as it is, posed by its trial clips
+                    // through its idle pose. Only a body that can't be built from sections falls back to the old rig.
                     if (!_formColors.TryGetValue(c.form, out var ecol)) _formColors[c.form] = ecol = FormColor(c.form);
                     var tint = Color.Lerp(Pale, ecol, c.health); tint.a = CaveShade(pop, c, center);   // (alpha: how much light reaches it)
-                    _exact.Add(c, center, scale, tint, time);
-                    _exactForms.Add(c.form);
-                    continue;
+                    if (_exact.Add(c, center, scale, tint, time)) { _exactForms.Add(c.form); _exactNow[c.id] = (c.form, scale, tint); continue; }
                 }
                 if (!_rigs.TryGetValue(c.id, out var rig))
                 {
@@ -195,8 +196,15 @@ namespace Evolution.Creatures
                 }
                 Return(rig, form);
             }
+            // Step 244: bodies drawn from sections last frame that died: they fall over too.
+            foreach (var kv in _deaths)
+                if (_exactLast.TryGetValue(kv.Key, out var was))
+                    _exactDying.Add((was.form, placeAt != null ? placeAt(kv.Value.pos) : pop.World.At(kv.Value.pos), H(kv.Value.heading), was.scale, was.tint, (kv.Key & 1) == 0 ? 1f : -1f, 0f));
+            (_exactLast, _exactNow) = (_exactNow, _exactLast);
+            _exactNow.Clear();
             _deaths.Clear();
             AnimateDying();
+            AnimateExactDying();
 
             // Forms that died out: free their mesh, material and rigs.
             _staleForms.Clear();
@@ -317,7 +325,7 @@ namespace Evolution.Creatures
 
         /// <summary>Seconds a dead creature takes to fall over and sink away.</summary>
         public const float DeathSeconds = 2f;
-        public int DyingCount => _dying.Count;
+        public int DyingCount => _dying.Count + _exactDying.Count;
 
         /// <summary>
         /// The dead: the walk from its gait race runs down like a last twitch, the body rolls onto its side, then sinks into the
@@ -355,6 +363,26 @@ namespace Evolution.Creatures
             }
         }
 
+        void AnimateExactDying()
+        {
+            float dt = Application.isPlaying ? Time.deltaTime : 1f / 30f;
+            for (int i = _exactDying.Count - 1; i >= 0; i--)
+            {
+                var d = _exactDying[i];
+                d.t += dt;
+                if (d.t >= DeathSeconds) { _exactDying.RemoveAt(i); continue; }
+                _exactDying[i] = d;
+                var turn = Quaternion.Euler(0f, d.heading, 0f);
+                var fwd = turn * Vector3.forward;
+                float roll = 85f * Mathf.SmoothStep(0f, 1f, d.t / 0.7f) * d.side;
+                float sink = Mathf.Clamp01((d.t - 1.2f) / (DeathSeconds - 1.2f)) * (d.form.Radius * 2.5f + 0.1f) * d.scale;
+                var axis = d.center + Vector3.up * d.form.Radius * d.scale;
+                var rot = Quaternion.AngleAxis(roll, fwd);
+                var pos = axis + rot * (d.center - axis) + Vector3.down * sink;
+                _exact.AddRest(d.form, Matrix4x4.TRS(pos, rot * turn, Vector3.one * d.scale), d.tint);
+            }
+        }
+
         void Return(CreatureRig rig, CreatureForm form)
         {
             rig.root.SetActive(false);
@@ -381,7 +409,7 @@ namespace Evolution.Creatures
 
         public void Clear()
         {
-            _exact.Clear();
+            _exact.Clear(); _exactDying.Clear(); _exactLast.Clear(); _exactNow.Clear();
             foreach (var d in _dying) d.rig.Destroy();
             _dying.Clear();
             foreach (var r in _rigs.Values) r.Destroy();

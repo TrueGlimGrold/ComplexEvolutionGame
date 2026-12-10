@@ -859,8 +859,8 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
 ## Phase 29 — The World Editor's look, and sliders
 
 243. [ ] **One world look.** The game draws the world the way the World Editor does, with every colour from properties (step 195). Old world drawing that the World Editor doesn't use is removed.
-244. [ ] **All life drawn as bodies:** from its sections and tissue colours, posed by its clips through its idle pose, rooted bodies included.
-245. [ ] **Simulation sliders.** One panel, live while the world runs:
+244. [x] **All life drawn as bodies:** from its sections and tissue colours, posed by its clips through its idle pose, rooted bodies included.
+245. [x] **Simulation sliders.** One panel, live while the world runs:
    - temperature shift;
    - rainfall;
    - sunlight;
@@ -871,8 +871,17 @@ Damage comes from what the body can do just by moving its parts. Nothing is work
    - world speed.
 
    Each slider says what it changes.
-246. [ ] **Overlays:** temperature, today's rain, light at the ground, each nutrient, and species.
+246. [x] **Overlays:** temperature, today's rain, light at the ground, each nutrient, and species.
 247. [ ] **Readable at a glance.** A set of test screenshots for each biome. Someone looking at them should see life, rain, light and shade, and where each species lives.
+
+
+**Phase 29 notes (2026-12-10).**
+- **243 (partly):** the game's ground was already coloured from each cell's own material, the same colours as the World Editor's Materials view (step 195), with hill shading, salt and snow laid over them. Open water drawn on the ground now takes its colour from its own material, paler where shallow, exactly as the World Editor draws it (the fixed blues stay only for a world without materials). Not done: the game still draws the ground as a smooth relief rather than the World Editor's blocks, and the water surface keeps its depth shader; no old drawing was removed.
+- **244:** every body is drawn from its sections and tissue colours, posed by its clips through its idle pose (step 241). The founders and everything they evolve into, rooted or moving, were already drawn that way; now a body from an old save or tile, made the old way, is turned into sections once (as its trials do) and drawn the same. Only a body that can't be built from sections falls back to the old drawing. Far bodies are still drawn as plain shapes of their size and colour.
+- **245:** "World sliders" in the Panels menu: temperature shift, rainfall, sunlight, soil nutrients (how fast the soil's nutrients come back), mutation rate, how often a change adds sections, the cost of moving, and world speed. Each says what it changes, works while the world runs (from the next tick; rain moves the ground's water at once) and is saved with the world. "Reset these to the defaults" puts them back.
+- **246:** the Ground menu has views for temperature, today's rain (new), light at the ground, each of the seven ground nutrients (iron, sodium and sulfur are new), and species (new: each cell in the colour of the species with most bodies there, grey where none lives). Rain and species are redrawn every day.
+- **247 not done:** the tool audit (2026-12-07) removed everything to do with screenshots, including the screenshot parts of the tests, and removed things stay removed. This step needs the designer's word before anything comes back.
+- **Balance:** at their defaults the sliders are the old values, so the world runs exactly as before: quick checks on seeds 1, 2, 3 and 5 gave the same numbers as Phase 28, number for number (so Phase 28's phase check stands: seeds 1, 3 and 5 pass, seed 2 fails). On its own branch, like Phases 27 and 28.
 
 ## Phase 30 — Diversity, quickly and at scale
 

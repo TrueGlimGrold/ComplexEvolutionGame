@@ -8,7 +8,7 @@ namespace Evolution.Sim
     /// <summary>Panels in the middle of the screen: graphs (step 114), the designer (step 115), the species tree.</summary>
     public partial class EvolutionHUD
     {
-        public enum Panel { None, Graphs, Designer, Phylo, Settings, Help }
+        public enum Panel { None, Graphs, Designer, Phylo, Settings, Help, World }
         public Panel panel = Panel.None;
 
         void PanelButton(string label, Panel p)
@@ -42,12 +42,13 @@ namespace Evolution.Sim
             _center = CenterRect(panel == Panel.Graphs ? 640f : 560f, panel == Panel.Graphs ? 470f : 800f);
             GUILayout.BeginArea(_center, _box);
             GUILayout.BeginHorizontal();
-            GUILayout.Label(panel == Panel.Graphs ? "Graphs" :  panel == Panel.Settings ? "Settings" : panel == Panel.Help ? "Help" : "Designer", _title);
+            GUILayout.Label(panel == Panel.Graphs ? "Graphs" : panel == Panel.World ? "World sliders" : panel == Panel.Settings ? "Settings" : panel == Panel.Help ? "Help" : "Designer", _title);
             if (GUILayout.Button("×", _button, GUILayout.Width(24))) panel = Panel.None;
             GUILayout.EndHorizontal();
             _centerScroll = GUILayout.BeginScrollView(_centerScroll);
             if (panel == Panel.Graphs) GraphsPanel(sim);
             else if (panel == Panel.Designer) DesignerPanel(sim);
+            else if (panel == Panel.World) WorldSliders(sim);
             else if (panel == Panel.Settings) SettingsGUI();
             else if (panel == Panel.Help) HelpGUI();
             GUILayout.EndScrollView();

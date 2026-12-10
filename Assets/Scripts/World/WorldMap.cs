@@ -125,15 +125,15 @@ namespace Evolution.World
         }
 
         /// <summary>Lets time pass: weathering refills the pools and rain washes them toward their equilibrium (exact for any step length).</summary>
-        public void Step(float days)
+        public void Step(float days, float releaseFactor = 1f)
         {
             float years = days / DaysPerYear;
             int total = available.Length;
             for (int i = 0; i < total; i++)
             {
                 float l = lossRate[i];
-                if (l <= 0f) { available[i] += release[i] * years; continue; }
-                float eq = release[i] / l;
+                if (l <= 0f) { available[i] += release[i] * releaseFactor * years; continue; }
+                float eq = release[i] * releaseFactor / l;
                 available[i] = eq + (available[i] - eq) * Mathf.Exp(-l * years);
             }
         }

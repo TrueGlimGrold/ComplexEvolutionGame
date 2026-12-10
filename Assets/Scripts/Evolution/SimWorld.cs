@@ -316,7 +316,7 @@ namespace Evolution.Sim
         public float Take(int cell, Nutrient n, float kgPerM2) { if (map == null) return 0f; CatchUp(cell); return map.Take(cell, n, kgPerM2); }
         public void Add(int cell, Nutrient n, float kgPerM2) { if (map != null && cell >= 0) { CatchUp(cell); map.Add(cell, n, kgPerM2); } }
         /// <summary>Weathering refills the pools, rain washes them out (every chunk, every time: the old way).</summary>
-        public void StepSoil(float days) { CatchUpAll(); map?.Step(days); }
+        public void StepSoil(float days) { CatchUpAll(); map?.Step(days, _s.soilNutrientFactor); }
 
         // ---------------- Soil chunks (roadmap step 106) ----------------
         // The soil is cut into square chunks. A chunk with roots or a crown in it steps every tree tick. An idle chunk (nothing
@@ -416,7 +416,7 @@ namespace Evolution.Sim
             for (int x = x0; x < x1; x++)
             {
                 int i = s * n + z * size + x;
-                map.available[i] = SoilKernel(map.available[i], map.release[i], map.lossRate[i], years);
+                map.available[i] = SoilKernel(map.available[i], map.release[i] * _s.soilNutrientFactor, map.lossRate[i], years);
             }
         }
 

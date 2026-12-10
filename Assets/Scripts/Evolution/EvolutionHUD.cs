@@ -364,7 +364,7 @@ namespace Evolution.Sim
             GUILayout.EndHorizontal();
             var items = new List<UiKit.Item>();
             if (_leftMenu == "Panels")
-                foreach (var (label, p) in new[] { ("Graphs", Panel.Graphs), ("Designer", Panel.Designer), ("Species tree", Panel.Phylo), ("Settings", Panel.Settings), ("Help", Panel.Help) })
+                foreach (var (label, p) in new[] { ("Graphs", Panel.Graphs), ("Designer", Panel.Designer), ("Species tree", Panel.Phylo), ("World sliders", Panel.World), ("Settings", Panel.Settings), ("Help", Panel.Help) })
                     items.Add(new UiKit.Item(label, () => panel = panel == p ? Panel.None : p, true, panel == p));
             else if (_leftMenu == "Ground" && _run.Sim != null)
                 foreach (EvolutionSimulation.GroundView gv in System.Enum.GetValues(typeof(EvolutionSimulation.GroundView)))

@@ -1013,7 +1013,7 @@ namespace Evolution.Creatures
             }
             c.moveMode = mode;
             c.distance += step;
-            c.energy -= step * c.form.MoveCostPerMetre(_sim.settings) * cf * c.growth;
+            c.energy -= step * c.form.MoveCostPerMetre(_sim.settings) * _sim.settings.moveCostFactor * cf * c.growth;   // (step 245: the slider)
             // The recorded walk advances one cycle per cycleDistance metres, so the feet don't skate (shorter strides when small).
             float perCycle = (c.form.gait != null && c.form.gait.Moves ? c.form.gait.cycleDistance : body.stride * body.gripEfficiency) * LengthScale(c);
             c.gaitPhase += step / Mathf.Max(1e-3f, perCycle);

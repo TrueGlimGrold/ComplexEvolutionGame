@@ -80,6 +80,8 @@ namespace Evolution.Sim
         [Range(0f, 1f)] public float rainSeasonSwing = 0.3f;
         [Tooltip("Multiplies the sunlight everywhere (cloudier or clearer skies).")]
         [Range(0.3f, 2f)] public float sunlightFactor = 1f;
+        /// <summary>Step 245: how fast the soil's nutrients come back (weathering), × the world's own rate. A live slider.</summary>
+        [Range(0f, 3f)] public float soilNutrientFactor = 1f;
 
         [Header("Tree nutrients and decomposition")]
         [Tooltip("Trees take nitrogen, phosphorus, potassium and calcium from the ground under their roots; short supply slows their growth.")]
@@ -167,6 +169,10 @@ namespace Evolution.Sim
         [Tooltip("Chance that a baby creature's body mutates (a new form, which runs its own gait race).")]
         [Range(0, 1)] public float creatureMutationChance = 0.1f;
         [Range(0.01f, 1f)] public float creatureMutationStrength = 0.25f;
+        /// <summary>Step 245: how often a mutation adds sections, against the other kinds of change (each of them counts 1). A live slider.</summary>
+        [Range(0f, 2f)] public float addSectionWeight = 0.2f;
+        /// <summary>Step 245: × the energy every body spends moving a metre. A live slider.</summary>
+        [Range(0.1f, 5f)] public float moveCostFactor = 1f;
         [Tooltip("The outer colour is an evolvable trait (roadmap step 122; Phase 20: the outer tissue's colour, the only colour that evolves), and a body blends in when that colour matches the ground it stands on (snow, sand, grass, soil). Off: nothing blends in.")]
         public bool skinColour = true;
         [Tooltip("Chance per year that each living creature form races again, to see if a better walk exists for the same body.")]

@@ -164,10 +164,55 @@ namespace Evolution.Sim
             bool stale = force || view != PaintedView
                          || (view == EvolutionSimulation.GroundView.LightNow && Mathf.Abs(day - PaintedDay) > 0.01f)
                          || (view == EvolutionSimulation.GroundView.Natural && Mathf.Abs(day - PaintedDay) >= 1f && now - _paintedAt > 0.5f)
-                         || (view != EvolutionSimulation.GroundView.Soil && view != EvolutionSimulation.GroundView.Natural && Mathf.Abs(day - PaintedDay) >= 10f);
+                         || (view != EvolutionSimulation.GroundView.Soil && view != EvolutionSimulation.GroundView.Natural && Mathf.Abs(day - PaintedDay) >= 10f)
+                         || ((view == EvolutionSimulation.GroundView.Rain || view == EvolutionSimulation.GroundView.Species) && Mathf.Abs(day - PaintedDay) >= 1f);   // step 246: daily
             if (!stale) return;
             Paint(view, s);
             _paintedAt = now;
+        }
+
+        /// <summary>
+        /// Step 243: open water in the colour of its own material, paler where it is shallow, exactly as the World Editor draws
+        /// it (the fixed blues only where a world has no materials).
+        /// </summary>
+        static Color WaterColour(SimWorld w, int i, Color shallow, Color sea)
+        {
+            var m = w.map;
+            var mat = m != null && i < m.CellCount ? m.Water(i) : null;
+            if (mat == null) return w.wadeable[i] ? shallow : sea;
+            var c = Color.Lerp(mat.color, Color.white, Mathf.Clamp01(0.4f - m.waterDepth[i] * 0.05f));
+            c.a = 1f;
+            return c;
+        }
+
+        /// <summary>Step 246: the species with most bodies in each cell (-1: none), from where the bodies are now.</summary>
+        int[] SpeciesByCell()
+        {
+            var w = _sim.world;
+            var best = new int[w.CellCount];
+            for (int i = 0; i < best.Length; i++) best[i] = -1;
+            var pop = _sim.creatures;
+            if (pop == null) return best;
+            var counts = new Dictionary<long, int>();
+            var top = new int[best.Length];
+            foreach (var c in pop.creatures)
+            {
+                if (c.dead) continue;
+                int cell = w.CellOf(c.pos);
+                if (cell < 0 || cell >= best.Length) continue;
+                int sp = pop.SpeciesOf(c.form)?.id ?? 0;
+                long key = (long)cell << 32 | (uint)sp;
+                counts.TryGetValue(key, out int n); counts[key] = ++n;
+                if (n > top[cell]) { top[cell] = n; best[cell] = sp; }
+            }
+            return best;
+        }
+
+        /// <summary>A steady, bright colour for a species (the same species, the same colour, every time).</summary>
+        public static Color SpeciesColor(int id)
+        {
+            float h = Mathf.Repeat(id * 0.6180339f, 1f);
+            return Color.HSVToRGB(h, 0.75f, 0.9f);
         }
 
         /// <summary>Recolours the ground for a view (and freezes or thaws the water).</summary>
@@ -177,7 +222,9 @@ namespace Evolution.Sim
             float day = _sim.Day;
             Color dry = new Color(0.66f, 0.62f, 0.38f), wet = new Color(0.30f, 0.46f, 0.20f), toxic = new Color(0.62f, 0.60f, 0.58f);
             Color sea = new Color(0.16f, 0.32f, 0.55f), shallow = new Color(0.30f, 0.50f, 0.66f), ice = new Color(0.90f, 0.93f, 0.97f);
-            int nut = view >= EvolutionSimulation.GroundView.Nitrogen && view <= EvolutionSimulation.GroundView.Calcium ? view - EvolutionSimulation.GroundView.Nitrogen : -1;
+            // Step 246: every ground nutrient has its view (found by name).
+            int nut = System.Array.FindIndex(Creatures.Soil.Nutrients, n => n.ToString() == view.ToString());
+            int[] speciesAt = view == EvolutionSimulation.GroundView.Species ? SpeciesByCell() : null;
             var soil = view == EvolutionSimulation.GroundView.Natural ? w.SoilColours : null;
             bool water = _waterMesh != null;
             for (int i = 0; i < _px.Length; i++)
@@ -186,7 +233,7 @@ namespace Evolution.Sim
                 if (view == EvolutionSimulation.GroundView.Natural)
                 {
                     c = GroundLook.Natural(w, s, soil[i], i, day, out float snow);
-                    if (!water && w.openWater[i]) c = w.wadeable[i] ? shallow : sea;
+                    if (!water && w.openWater[i]) c = WaterColour(w, i, shallow, sea);   // step 243: as the World Editor draws it
                     c.a = snow;
                     _px[i] = c;
                     continue;
@@ -197,6 +244,14 @@ namespace Evolution.Sim
                 {
                     case EvolutionSimulation.GroundView.Temperature:
                         c = EvolutionSimulation.TemperatureColor(w.Temperature(i, day));
+                        break;
+                    case EvolutionSimulation.GroundView.Rain:
+                        // Step 246: today's rain: dry ground pale, up to 20 mm a day deep blue.
+                        c = Color.Lerp(new Color(0.85f, 0.82f, 0.72f), new Color(0.10f, 0.25f, 0.75f), Mathf.Clamp01(w.RainToday(i, day) / 20f));
+                        break;
+                    case EvolutionSimulation.GroundView.Species:
+                        // Step 246: the species with most bodies in each cell, each its own colour; grey where none lives.
+                        c = speciesAt[i] < 0 ? new Color(0.35f, 0.35f, 0.35f) : SpeciesColor(speciesAt[i]);
                         break;
                     case EvolutionSimulation.GroundView.LightNow:
                         float l = Mathf.Clamp01(w.LightNow(i, day) / 3f);
