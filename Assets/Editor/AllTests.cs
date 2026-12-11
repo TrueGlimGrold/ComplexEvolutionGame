@@ -12,7 +12,7 @@ namespace Evolution.EditorTools
             "AbilityTests", "ActivityTests", "BehaviourTests", "BodyEditorTests", "BodyModelTests", "BranchTests",
             "CaveLifeTests", "ChunkTests", "CombatTests", "CreatureNutritionTests", "DesignerToolsSmoke", "EnvironmentTests",
             "EvolvabilityTests", "EvolvingBiomeTests", "ExactBodyTests", "ExactOnlyTests", "FoodTests", "GenomeTests", "InteractionTests", "LifeRulesTests",
-            "PerfTests", "PlayerTests", "RegionWorldTests", "ReleaseTests", "ReproductionTests", "SkeletonTests", "TemperatureTrialTests", "AttackTrialTests", "ToleranceTests", "GripWindTests", "FlingTests", "StorageTests", "TrainTests", "CacheTests", "TissueNutritionTests", "TissueTests", "SunTests",
+            "PerfTests", "PlayerTests", "RegionWorldTests", "ReleaseTests", "ReproductionTests", "SkeletonTests", "TemperatureTrialTests", "AttackTrialTests", "ToleranceTests", "GripWindTests", "FlingTests", "StorageTests", "TrainTests", "CacheTests", "TissueNutritionTests", "TissueTests", "LadderTests", "SunTests",
             "TrialTests", "VisualsTests", "World3DTests", "WorldEditorTests", "WorldTests",
         };
 

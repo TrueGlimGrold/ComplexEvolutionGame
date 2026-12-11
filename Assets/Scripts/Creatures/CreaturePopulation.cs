@@ -88,6 +88,19 @@ namespace Evolution.Creatures
         public float lightGained, lightShare;
         /// <summary>2026-12-10: the day its sunlight was last worked out, and that day's light on its sun-facing tissue (m² of square-on sun, a day) in the open and under the shadows of the bodies round it.</summary>
         [System.NonSerialized] public float sunDay = -1f, sunOpen, sunGot;
+        /// <summary>Phase 31: where it has been since the start of the year, on a trail that does not wrap round a tile's edges (m).</summary>
+        [System.NonSerialized] public Vector2 trail, rangeMin, rangeMax;
+        /// <summary>Phase 31: a copy of a lower chunk's body (not simulated), the size its chunk has it at, and how fast it grows back (of full size a day).</summary>
+        [System.NonSerialized] public bool copy;
+        /// <summary>Phase 32: a decision waiting to be started, and how many decisions it has made (its own random numbers).</summary>
+        [System.NonSerialized] public bool pending;
+        [System.NonSerialized] public CreatureActivity pendAct;
+        [System.NonSerialized] public Target pendAim;
+        [System.NonSerialized] public float pendScore;
+        [System.NonSerialized] public int decisions;
+        [System.NonSerialized] public float tickDiet = 1f;
+        [System.NonSerialized] public float copyGrowth, copyRegrow;
+        public void Travel(Vector2 d) { trail += d; rangeMin = Vector2.Min(rangeMin, trail); rangeMax = Vector2.Max(rangeMax, trail); }
         public float shortageDays;      // how long the current shortage has lasted
         public float decisionTimer;
         /// <summary>Step 207b: days it has not been ticked for yet (a slow body ticks every few days).</summary>
@@ -229,7 +242,7 @@ namespace Evolution.Creatures
             {
                 float rr = w.extent * 0.32f;
                 var centre = _sim.FounderSpot(new Vector2(Rand(-rr, rr), Rand(-rr, rr)), rr, _attackSeed, gi + 31 * arrivals);
-                for (int k = 0; k < s.foundersPerGroup && creatures.Count < s.maxCreatures; k++)
+                for (int k = 0; k < s.foundersPerGroup && !Full; k++)
                 {
                     // The best of a dozen spots around the group's centre (warm, with soil enough: FounderCellScore).
                     Vector2 best = default; float bestScore = -1f;
@@ -315,6 +328,7 @@ namespace Evolution.Creatures
         {
             popHistory.Add(creatures.Count);
             RecordSpeciesYear();
+            MeasureRooms();   // Phase 31 (step 255): the room each species needs, and the ladder
             PruneKillTimes();
             speciesHistory.Add(SpeciesAlive);
         }
@@ -414,10 +428,13 @@ namespace Evolution.Creatures
             {
                 BuildGrid(days);
                 long tTick = SimProfiler.Start();
+                if (_sim.settings.decideOnAllCores && creatures.Count >= DecideParallelMin) TickAll(days);
+                else
                 for (int i = 0; i < creatures.Count; i++)
                 {
                     // Step 207b: slower bodies tick less often, catching up in one go (a body that can't move least often).
                     var c = creatures[i];
+                    if (c.copy) { if (!c.dead) RegrowCopy(c, days); continue; }   // Phase 31: a copy is not simulated
                     int every = TickEvery(c);
                     if (every <= 1 && c.tickOwed <= 0f) { Tick(c, days); continue; }
                     c.tickOwed += days;
@@ -445,6 +462,16 @@ namespace Evolution.Creatures
                 c.form.alive--;
                 var csp = SpeciesOf(c.form);
                 if (csp != null) csp.alive--;
+                if (c.copy)
+                {
+                    copyCount--;
+                    if (c.deathCause == LeftCause) continue;
+                    AddTo(copyKilled, c.form, 1f);   // Phase 31: handed down to its chunk; no death is counted here
+                    var cc = Rot(c);
+                    if (cc != null && c.killedBy != null && !c.killedBy.dead)
+                    { var kb = c.killedBy; kb.aim = Target.Of(cc); kb.activity = CreatureActivity.Eat; kb.state = CreatureState.Acting; kb.eatTimer = 0f; kb.decisionTimer = _sim.settings.brainDecisionDays; }
+                    continue;
+                }
                 if (c.deathCause == LeftCause) continue;   // Phase 22: it went to another tile (no carcass, no death)
                 c.deathCause ??= "Unknown";
                 CreatureHistory.Add(c, LifeEvent.Died, _sim.Day, c.killedBy, 0f, c.deathCause);
@@ -893,7 +920,7 @@ namespace Evolution.Creatures
             var placed = new List<Creature>();
             var w = _sim.world;
             float step = 0.8f * Mathf.Max(0.5f, form.Length);
-            for (int k = 0; placed.Count < count && creatures.Count < _sim.settings.maxCreatures && k < count * 40; k++)
+            for (int k = 0; placed.Count < count && !Full && k < count * 40; k++)
             {
                 // A sunflower spiral out from the spot, skipping water, ice and the world's edge.
                 float a = k * 2.39996f, d = step * Mathf.Sqrt(k);
@@ -929,7 +956,8 @@ namespace Evolution.Creatures
         {
             if (a == b) return true;
             long key = a.id < b.id ? ((long)a.id << 32) | (uint)b.id : ((long)b.id << 32) | (uint)a.id;
-            if (_related.TryGetValue(key, out bool r)) return r;
+            bool r;
+            lock (_related) if (_related.TryGetValue(key, out r)) return r;   // (Phase 32: asked from every core)
             var depth = new Dictionary<CreatureForm, int>();
             int d = 0;
             for (var x = a; x != null && d <= KinGenerations; x = x.parent, d++) depth[x] = d;
@@ -937,7 +965,7 @@ namespace Evolution.Creatures
             d = 0;
             for (var y = b; y != null && d <= KinGenerations; y = y.parent, d++)
                 if (depth.TryGetValue(y, out int da) && da + d <= KinGenerations) { r = true; break; }
-            _related[key] = r;
+            lock (_related) _related[key] = r;
             return r;
         }
 

@@ -65,9 +65,10 @@ namespace Evolution.Creatures
         {
             if (attacker.id <= 0 || defender.id <= 0 || attacker.attacks == null) return CombatOdds.TimeToKill(attacker, defender);
             long key = ((long)attacker.id << 32) | (uint)defender.id;
-            if (_killTimes.TryGetValue(key, out var k) && k.attacks == attacker.attacks && k.damage == defender.damage) return k.seconds;
+            KillTime k;
+            lock (_killTimes) if (_killTimes.TryGetValue(key, out k) && k.attacks == attacker.attacks && k.damage == defender.damage) return k.seconds;   // (Phase 32: asked from every core)
             k = new KillTime { attacks = attacker.attacks, damage = defender.damage, seconds = CombatOdds.TimeToKill(attacker, defender) };
-            _killTimes[key] = k;
+            lock (_killTimes) _killTimes[key] = k;
             return k.seconds;
         }
 
@@ -122,7 +123,7 @@ namespace Evolution.Creatures
         public bool ReadyToBreed(Creature c, float diet)
         {
             var s = _sim.settings;
-            if (!Grown(c) || (s.birthWaitingList <= 0 && creatures.Count >= s.maxCreatures)) return false;
+            if (!Grown(c) || (s.birthWaitingList <= 0 && Full)) return false;
             float need = BreedingNeed(c, diet);
             return c.energy >= need && (!s.creatureNutrition || StoresAtLeast(c, s.breedingStoreFraction));
         }
@@ -161,7 +162,7 @@ namespace Evolution.Creatures
                 for (int i = 0; i < mother.stores.Length; i++) mother.stores[i] = Mathf.Max(0f, mother.stores[i] - mf.storeCapacity[i] * fill * birth);
             var b = new WaitingBirth { parentForm = mf, pos = pos, caveY = mother.caveY, motherId = mother.id, energy = body.cost * 2f * birth,
                                        fill = fill, growth = birth, heading = mother.heading + Rand(-90f, 90f), day = _sim.Day };
-            if (creatures.Count < s.maxCreatures) { Enter(b, mother); return; }
+            if (!Full) { Enter(b, mother); return; }
             // The world is full (step 190, designer 2026-12-07): the birth waits for room. The list has a fixed size and a new
             // birth takes a random place in it, so every birth has the same chance of getting in, however busy its moment was.
             if (s.birthWaitingList <= 0) { LoseBirth(b); return; }
@@ -192,7 +193,7 @@ namespace Evolution.Creatures
             float day = _sim.Day;
             for (int i = waiting.Count - 1; i >= 0; i--)
                 if (day - waiting[i].day > s.birthWaitDays) { LoseBirth(waiting[i]); waiting.RemoveAt(i); }
-            while (waiting.Count > 0 && creatures.Count < s.maxCreatures)
+            while (waiting.Count > 0 && !Full)
             {
                 int k = PickWaiting();   // step 213a: a birth unlike the bodies around its spot gets in first
                 var b = waiting[k];
@@ -208,7 +209,7 @@ namespace Evolution.Creatures
         void Enter(WaitingBirth b, Creature mother)
         {
             var s = _sim.settings;
-            var form = _rng.NextDouble() < s.creatureMutationChance ? NewForm(b.parentForm) : b.parentForm;
+            var form = _rng.NextDouble() < MutationChance ? NewForm(b.parentForm) : b.parentForm;   // (step 263: at the whole population's rate)
             var baby = Spawn(b.pos, b.energy, form, b.fill);
             if (form != b.parentForm && _sim.settings.crowdSleep)   // step 207e: a new form wakes the sleeping crowd around it
                 foreach (var o in creatures) if ((o.pos - b.pos).sqrMagnitude <= _sim.settings.similarRadius * _sim.settings.similarRadius) o.touchedDay = _sim.Day;

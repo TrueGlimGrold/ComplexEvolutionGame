@@ -12,7 +12,6 @@ namespace Evolution.Creatures
     public partial class CreaturePopulation
     {
         readonly Dictionary<CreatureForm, float[]> _signature = new Dictionary<CreatureForm, float[]>();
-        readonly List<int> _nearSimilar = new List<int>();
 
         /// <summary>What a body is, as a few numbers on similar scales (a difference of 1 in one of them is a clear difference).</summary>
         float[] Signature(CreatureForm f)

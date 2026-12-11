@@ -101,7 +101,7 @@ namespace Evolution.Sim
             foreach (var c in _copies)
             {
                 c.view.detailDistance = detailDistance; c.view.drawDistance = drawDistance;
-                c.view.Sync(c.tile.Pop, cam);
+                if (c.tile.sim != null) c.view.Sync(c.tile.Pop, cam);   // (a biome kept as text shows nothing until its turn)
             }
         }
 
@@ -116,6 +116,7 @@ namespace Evolution.Sim
             for (int i = 0; i < _copies.Count; i++)
             {
                 var c = _copies[i];
+                if (c.tile.sim == null) continue;
                 foreach (var b in c.tile.Pop.creatures)
                 {
                     if (b.dead) continue;
@@ -133,7 +134,7 @@ namespace Evolution.Sim
         /// (the one it was clicked in while it stays there, else another that shows it); null if no copy shows it.</summary>
         public Vector2? DrawnAt(Creature b, Vector2 p)
         {
-            bool Shows(Copy c) => c.tile.Pop.creatures.Contains(b) && Inside(c, Place(c, b.pos));
+            bool Shows(Copy c) => c.tile.sim != null && c.tile.Pop.creatures.Contains(b) && Inside(c, Place(c, b.pos));
             if (_picked >= 0 && _picked < _copies.Count && Shows(_copies[_picked])) return Place(_copies[_picked], p);
             for (int i = 0; i < _copies.Count; i++)
                 if (Shows(_copies[i])) { _picked = i; return Place(_copies[i], p); }

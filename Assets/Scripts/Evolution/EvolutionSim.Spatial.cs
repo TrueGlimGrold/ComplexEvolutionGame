@@ -32,6 +32,10 @@ namespace Evolution.Sim
         }
 
         /// <summary>Indices into <see cref="carcasses"/> of every carcass that might be within <paramref name="radius"/>.</summary>
+        /// <summary>Phase 32: builds the carcass grid now if it is out of date, so bodies deciding on several cores only read it.</summary>
+        public void PrepareCarcassGrid() { if (settings.spatialGrid) CarcassesNear(Vector2.zero, 0f, _prepScratch); }
+        readonly List<int> _prepScratch = new List<int>();
+
         public void CarcassesNear(Vector2 p, float radius, List<int> result)
         {
             if (!settings.spatialGrid) { All(carcasses.Count, result); return; }

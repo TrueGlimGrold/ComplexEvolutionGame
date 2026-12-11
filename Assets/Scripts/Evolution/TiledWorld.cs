@@ -9,7 +9,7 @@ namespace Evolution.Sim
     /// <summary>
     /// Phase 22, biome tiles (designer, 2026-12-09). Only a small piece of each biome painted in the world is simulated: a tile of one
     /// painted square (8 × 8 cells) whose edges wrap around, that grows by a strip of squares when its life runs short of room. A
-    /// biome covering many squares has 2–4 tiles (lineages) that evolve apart. Bodies reach other biomes as immigrants (young copies,
+    /// biome has a tile for each kind of ground it has enough of (Phase 31, step 259). Bodies reach other biomes as immigrants (young copies,
     /// at a quarter of the share they make up at home) and visitors (the body itself, for a few days). The world on screen shows
     /// each painted square with the bodies of its biome's tile.
     /// </summary>
@@ -21,6 +21,19 @@ namespace Evolution.Sim
         {
             public string biome;
             public int lineage, seed, mapSeed;
+            /// <summary>Phase 31 (step 259): the kind of ground this tile stands for (<see cref="GroundClasses"/>; -1: any).</summary>
+            public int groundClass = -1;
+            /// <summary>Phase 31 (step 261): years in a row each species has had 20 bodies here.</summary>
+            public Dictionary<Creatures.Species, int> heldYears = new Dictionary<Creatures.Species, int>();
+            /// <summary>Phase 31 (step 255): the chunks of its smaller rungs, smallest first (on a chunk: its rung, its tile and what it keeps).</summary>
+            public List<Tile> rungs = new List<Tile>();
+            public int rung = -1;
+            public Tile top;
+            public SavedChunk saved;
+            public float lastCopyDay = -999f;
+            /// <summary>Days since its copies' damage was last handed down; its record as text while its biome waits for its turn (step 260).</summary>
+            public float pressureDays;
+            public string heldText;
             public EvolutionSim sim;
             public int squaresW = 1, squaresH = 1;
             /// <summary>Split off by the player (step 207): its square shows it as it is (not turned, mirrored or shifted), so a body lands where it was placed.</summary>
@@ -34,9 +47,9 @@ namespace Evolution.Sim
             internal float wakePerDay;
             internal readonly List<int> yearCounts = new List<int>(), yearForms = new List<int>();
             internal int formsSeen;
-            public CreaturePopulation Pop => sim.creatures;
+            public CreaturePopulation Pop => sim?.creatures;   // (null while its biome is kept as text, step 260)
             public int Squares => squaresW * squaresH;
-            public string Name => lineage > 0 ? $"{(biome == "" ? "Default" : biome)} {lineage + 1}" : (biome == "" ? "Default" : biome);
+            public string Name => (biome == "" ? "Default" : biome) + (groundClass >= 0 ? $" ({GroundClasses.Name(groundClass)})" : lineage > 0 ? $" {lineage + 1}" : "");
         }
 
         class Visit { public Creature body; public Tile at, home; public float until; }
@@ -61,7 +74,8 @@ namespace Evolution.Sim
 
         public TiledWorld(SimSettings s, RegionMap map, int seed) : this(s, map, seed, true)
         {
-            // The squares of each biome, and how many lineages (tiles) it gets: one per 4 squares, 1 to 4.
+            // The squares of each biome. Phase 31 (step 259): a tile for each kind of ground the biome has enough of, its squares shared out
+            // by how much of the biome that ground covers.
             var byBiome = new Dictionary<string, List<int>>();
             for (int i = 0; i < this.map.cells.Length; i++)
             {
@@ -72,10 +86,29 @@ namespace Evolution.Sim
             int k = 0;
             foreach (var kv in byBiome.OrderBy(kv => kv.Key))
             {
-                int lineages = Mathf.Clamp(kv.Value.Count / 4, 1, 4);
+                if (!s.tilesByGround)
+                {
+                    // One tile (lineage) per 4 squares, 1 to 4, as before Phase 31.
+                    int lineages = Mathf.Clamp(kv.Value.Count / 4, 1, 4);
+                    var old = new List<Tile>();
+                    for (int li = 0; li < lineages; li++) old.Add(MakeTile(kv.Key, li, unchecked(seed * 31 + 7919 * ++k)));
+                    for (int q = 0; q < kv.Value.Count; q++) old[q % lineages].squares.Add(kv.Value[q]);
+                    tiles.AddRange(old);
+                    continue;
+                }
+                int tileSeed = unchecked(seed * 31 + 7919 * ++k);
+                var classes = GroundClasses.Main(BiomeShares(kv.Key, tileSeed));
+                if (classes.Count > kv.Value.Count) classes.RemoveRange(kv.Value.Count, classes.Count - kv.Value.Count);   // a square each at least
                 var made = new List<Tile>();
-                for (int li = 0; li < lineages; li++) made.Add(MakeTile(kv.Key, li, unchecked(seed * 31 + 7919 * ++k)));
-                for (int q = 0; q < kv.Value.Count; q++) made[q % lineages].squares.Add(kv.Value[q]);
+                for (int li = 0; li < classes.Count; li++) made.Add(MakeTile(kv.Key, li, unchecked(tileSeed + 104729 * li), false, classes[li].cls));
+                var given = new float[classes.Count];
+                for (int q = 0; q < kv.Value.Count; q++)
+                {
+                    // Each square to the class furthest behind its share (every class gets one first).
+                    int pick = 0; float worst = float.MaxValue;
+                    for (int li = 0; li < classes.Count; li++) { float lead = made[li].squares.Count == 0 ? -1f : given[li] - classes[li].share * (q + 1); if (lead < worst) { worst = lead; pick = li; } }
+                    made[pick].squares.Add(kv.Value[q]); given[pick]++;
+                }
                 tiles.AddRange(made);
             }
             // Life starts where it can best live: the founders go to the tile whose ground suits them best.
@@ -83,7 +116,7 @@ namespace Evolution.Sim
             var startable = tiles.Where(t => EvolvingBiomes.IsParadise(t.biome)).ToList();
             founderTile = (startable.Count > 0 ? startable : tiles).OrderByDescending(FounderScore).First();
             // Remade from the corner (of more maps) where the founders would do best, keeping its squares and place in the list.
-            var remade = MakeTile(founderTile.biome, founderTile.lineage, founderTile.seed, true);
+            var remade = MakeTile(founderTile.biome, founderTile.lineage, founderTile.seed, true, founderTile.groundClass);
             remade.squares.AddRange(founderTile.squares);
             tiles[tiles.IndexOf(founderTile)] = remade;
             founderTile = remade;
@@ -108,6 +141,7 @@ namespace Evolution.Sim
             fs.creatureReturnYears = s.creatureReturnYears;
             founderTile.Pop.moversArrive = true;
             founderTile.Pop.PlantRootedFounders("The first");
+            foreach (var t in tiles) SetStandsFor(t);   // step 263
         }
 
         /// <summary>The settings of a tile of a biome: the world's, on a small wrapping piece with room for one square's bodies.</summary>
@@ -143,7 +177,17 @@ namespace Evolution.Sim
 
         /// <param name="forFounders">The founders' tile: of more maps, the corner where they would do best (a whole world plants them
         /// in its best spot too), not the most typical one.</param>
-        Tile MakeTile(string biome, int lineage, int seed, bool forFounders = false)
+        /// <summary>Phase 31 (step 259): how much of each kind of ground a biome has, from a map of it.</summary>
+        float[] BiomeShares(string biome, int seed)
+        {
+            var ts = TileSettings(biome);
+            ts.mapOverride = TileGround(ts, biome, seed);
+            var sim = EvolutionSim.NewWorld(ts, seed);
+            return GroundClasses.Shares(sim.world);
+        }
+
+        /// <param name="groundClass">Phase 31: the kind of ground it stands for: of the maps tried, the corner with most of it.</param>
+        Tile MakeTile(string biome, int lineage, int seed, bool forFounders = false, int groundClass = -1)
         {
             var ts = TileSettings(biome);
             // The tile is the corner of a map of its biome. Of a few maps, take the one whose corner is most like its biome: mostly
@@ -170,11 +214,13 @@ namespace Evolution.Sim
                 }
                 float off = land > 0 ? Mathf.Abs(warmth / land - typical) : 99f;
                 float score = forFounders ? found / cells : Mathf.Min(land, cells * 3 / 4) / (float)cells - off / 10f;   // past 3 in 4 cells of land, only warmth counts
+                float classShare = groundClass >= 0 ? GroundClasses.Shares(w, 0, 0, SquareCells, SquareCells)[groundClass] : 1f;
+                if (groundClass >= 0 && !forFounders) score = classShare * 2f - off / 10f;   // Phase 31: its own kind of ground first (the founders' tile: only where they do best)
                 if (score > bestScore) { best = sim; bestMap = ts.mapOverride; bestScore = score; bestSeed = seed + 101 * k; }
-                if (!forFounders && land >= cells * 3 / 4 && off < 1f) break;   // good enough
+                if (!forFounders && (groundClass < 0 ? land >= cells * 3 / 4 : classShare >= 0.75f) && off < 1f) break;   // good enough
             }
             ts.mapOverride = bestMap;
-            var t = new Tile { biome = biome, lineage = lineage, seed = seed, mapSeed = bestSeed, sim = best };
+            var t = new Tile { biome = biome, lineage = lineage, seed = seed, mapSeed = bestSeed, sim = best, groundClass = groundClass };
             t.Pop.moversArrive = false;
             t.sim.world.KeepGround();
             t.sim.world.SetTile(SquareCells, SquareCells);
@@ -190,87 +236,216 @@ namespace Evolution.Sim
             return n > 0 ? sum / n : 0f;
         }
 
-        public IEnumerable<Creature> AllBodies => tiles.SelectMany(t => t.Pop.creatures.Where(c => !c.dead));
+        /// <summary>Every body on the world's tiles, copies of their chunks' bodies included (what is shown).</summary>
+        public IEnumerable<Creature> AllBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.Pop.creatures.Where(c => !c.dead));
+        /// <summary>Phase 31: the bodies that live (no copies): the tiles' own and their chunks'.</summary>
+        public IEnumerable<Creature> LivingBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.copy));
 
-        /// <summary>Runs every tile, one day at a time, with migration and growth between days.</summary>
+        /// <summary>
+        /// Runs every tile, one day at a time, with migration and growth between days. Phase 31 (step 260): the biomes take turns of
+        /// <see cref="SimSettings.biomeTurnDays"/> each, every turn as long, so they stay in step; bodies going to another biome arrive
+        /// at the start of its turn. With one-day turns every biome's day is worked out at once (the biomes don't touch within a day).
+        /// </summary>
         public void Advance(float days)
         {
+            float span = Mathf.Max(1f, settings.biomeTurnDays);
+            if (span > 1.001f) { AdvanceTurns(days, span); return; }
             while (days > 1e-4f)
             {
                 float d = Mathf.Min(1f, days);
-                _awake.Clear();
-                foreach (var t in tiles)
-                {
-                    if (t.asleep)
-                    {
-                        t.sim.SkipDays(d);
-                        if (_rng.NextDouble() < t.wakePerDay * d) Wake(t);   // a new form would have come up: it is followed again
-                        continue;
-                    }
-                    _awake.Add(t);
-                }
-                RunDay(d);
+                DayOf(tiles, d, false);
                 Day += d;
-                if (Mathf.FloorToInt(Day / EvolutionSim.DaysPerYear) != Mathf.FloorToInt((Day - d) / EvolutionSim.DaysPerYear))
-                { foreach (var t in tiles) if (!t.asleep) YearEnd(t); BiomeYear(); }
+                if (Mathf.FloorToInt(Day / EvolutionSim.DaysPerYear) != Mathf.FloorToInt((Day - d) / EvolutionSim.DaysPerYear)) BiomeYear();
                 days -= d;
-                Migrate(d);
-                ReturnVisitors();
+                Migrate(d, tiles, false);
+                ReturnVisitors(tiles, false);
                 if (Mathf.FloorToInt(Day) % 30 == 0 && Mathf.FloorToInt(Day - d) % 30 != 0) foreach (var t in tiles) MaybeGrow(t);
-                foreach (var t in tiles) t.Pop.RemoveDead();
+                foreach (var t in tiles) { t.Pop.RemoveDead(); foreach (var c in t.rungs) c.Pop.RemoveDead(); }
             }
+        }
+
+        /// <summary>One day of some tiles (and their rung chunks first: step 258's passes), with their year ends.</summary>
+        void DayOf(List<Tile> list, float d, bool ownYears)
+        {
+            _awake.Clear();
+            foreach (var t in list)
+            {
+                if (t.asleep)
+                {
+                    t.sim.SkipDays(d);
+                    foreach (var c in t.rungs) c.sim.SkipDays(d);
+                    // A new form would have come up (step 263: at the rate of every copy the tile stands for): it is followed again,
+                    // the mutant a real body on it.
+                    if (_rng.NextDouble() < t.wakePerDay * (settings.wholePopulationMutants ? t.Pop.standsFor : 1f) * d) { Wake(t); if (t.Pop.SpawnMutant() != null) mutantsWoken++; }
+                    continue;
+                }
+                _awake.Add(t);
+            }
+            _yearBefore.Clear();
+            foreach (var t in _awake) _yearBefore.Add(Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear));
+            foreach (var t in _awake) HandDown(t, t.pressureDays);
+            _chunks.Clear();
+            foreach (var t in _awake) _chunks.AddRange(t.rungs);
+            if (_chunks.Count > 0) RunAll(_chunks, r => ChunkDay(r, d), d);
+            foreach (var t in _awake) MaybeRelay(t);
+            RunAll(_awake, t => t.sim.Advance(d), d);
+            for (int i = 0; i < _awake.Count; i++)
+            {
+                var t = _awake[i];
+                t.pressureDays += d;
+                if (Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear) == _yearBefore[i]) continue;
+                YearEnd(t);
+                UpdateLadder(t);
+                if (ownYears && (i == 0 || _awake[i - 1].biome != t.biome)) BiomeYear(t.biome);
+            }
+        }
+
+        readonly List<int> _yearBefore = new List<int>();
+        readonly List<Tile> _chunks = new List<Tile>();
+        /// <summary>Sleeping tiles woken by a mutant (step 263).</summary>
+        public int mutantsWoken;
+
+        // ---- Step 260: turns of more than a day ----
+        float _owed, _turnDone, _roundStart;
+        int _turnIndex;
+        /// <summary>Bodies on their way to a biome whose turn has not come: young copies and visitors, with the tile they come from.</summary>
+        readonly List<(Tile to, Creature body, Tile from, bool visit)> _onTheWay = new List<(Tile, Creature, Tile, bool)>();
+        public int heldAsText, turnsRun;
+
+        List<string> TurnOrder() => tiles.Select(t => t.biome).Distinct().OrderBy(b => b).ToList();
+
+        void AdvanceTurns(float days, float span)
+        {
+            _owed += days;
+            var order = TurnOrder();
+            int B = order.Count;
+            while (_owed > 1e-5f)
+            {
+                string biome = order[_turnIndex % B];
+                var list = tiles.Where(t => t.biome == biome).ToList();
+                if (_turnDone <= 0f) StartTurn(biome, list);
+                float d = Mathf.Min(1f, Mathf.Min(span - _turnDone, _owed * B));
+                if (d <= 1e-5f) break;
+                DayOf(list, d, true);
+                Migrate(d, list, true);
+                ReturnVisitors(list, true);
+                foreach (var t in list) { t.Pop.RemoveDead(); foreach (var c in t.rungs) c.Pop.RemoveDead(); }
+                float before = _turnDone;
+                _turnDone += d; _owed -= d / B;
+                if (Mathf.FloorToInt(_turnDone) / 30 != Mathf.FloorToInt(before) / 30) foreach (var t in list) MaybeGrow(t);
+                if (_turnDone >= span - 1e-4f)
+                {
+                    EndTurn(biome, list);
+                    _turnDone = 0f; _turnIndex++; turnsRun++;
+                    if (_turnIndex % B == 0) _roundStart += span;
+                }
+                Day = _roundStart + ((_turnIndex % B) * span + _turnDone) / B;
+            }
+        }
+
+        /// <summary>A biome's turn starts: kept as text, it is made again; the bodies on their way to it arrive.</summary>
+        void StartTurn(string biome, List<Tile> list)
+        {
+            foreach (var t in list) Unhold(t);
+            for (int i = 0; i < _onTheWay.Count; i++)
+            {
+                var w = _onTheWay[i];
+                if (w.to.biome != biome) continue;
+                _onTheWay.RemoveAt(i--);
+                if (w.visit)
+                {
+                    var there = w.to.Pop.Visit(w.body, true);
+                    if (there == null) continue;
+                    if (w.to.asleep) Wake(w.to);
+                    if (w.from != null) _visits.Add(new Visit { body = there, at = w.to, home = w.from, until = w.to.sim.Day + settings.tileVisitDays });
+                }
+                else if (w.to.Pop.ImmigrateOrWait(w.body, true)) { immigrants++; if (w.to.asleep) Wake(w.to); }
+            }
+        }
+
+        /// <summary>A biome's turn ends: with <see cref="SimSettings.biomesAsText"/> its tiles (bodies and chunks) are kept as text until its next turn.</summary>
+        void EndTurn(string biome, List<Tile> list)
+        {
+            if (!settings.biomesAsText) return;
+            foreach (var t in list) Hold(t);
+        }
+
+        void Hold(Tile t)
+        {
+            if (t.heldText != null || t == tiles[0]) return;   // (the first tile holds the shared trial queue)
+            t.heldText = JsonUtility.ToJson(SaveTile(t));
+            t.sim = null;
+            t.rungs.Clear();
+            heldAsText++;
+        }
+
+        void Unhold(Tile t)
+        {
+            if (t.heldText == null) return;
+            var n = LoadTile(JsonUtility.FromJson<TileSave>(t.heldText));
+            t.heldText = null;
+            t.sim = n.sim;
+            t.rungs = n.rungs;
+            foreach (var c in t.rungs) { c.top = t; c.Pop.ShareTrials(tiles[0].Pop); }
+            t.Pop.ShareTrials(tiles[0].Pop);
+            t.lastCopyDay = -999f;
+            SetStandsFor(t);
         }
 
         readonly List<Tile> _awake = new List<Tile>();
         readonly List<Tile> _rest = new List<Tile>();
 
         /// <summary>
-        /// One day of every awake tile. Step 207f: with <see cref="SimSettings.tilesParallel"/> the tiles run at once, one per
+        /// One day's work for some tiles (or chunks). Step 207f: with <see cref="SimSettings.tilesParallel"/> they run at once, one per
         /// processor core (each has its own bodies, ground and random numbers, so the order doesn't change what happens); their
         /// shared trials (physics, main thread only) run after the day.
         /// </summary>
-        void RunDay(float d)
+        void RunAll(List<Tile> list, System.Action<Tile> work, float d)
         {
-            if (!settings.tilesParallel || _awake.Count < 2 || Day < 1f)   // the first day alone: shared look-up tables fill once
+            if (!settings.tilesParallel || list.Count < 2 || Day < 1f)   // the first day alone: shared look-up tables fill once
             {
-                foreach (var t in _awake) t.sim.Advance(d);
+                foreach (var t in list) work(t);
                 return;
             }
             SimThread.MarkMain();
             var owner = tiles[0].Pop;
             bool pumps = owner.pumpTrials;
             owner.pumpTrials = false;
-            // The biggest tile runs here (the main thread, where Unity's compiled jobs run), the others on other cores meanwhile.
-            _awake.Sort((a, b) => b.Squares.CompareTo(a.Squares));
-            var big = _awake[0];
-            _rest.Clear(); for (int i = 1; i < _awake.Count; i++) _rest.Add(_awake[i]);
-            var others = System.Threading.Tasks.Task.Run(() => System.Threading.Tasks.Parallel.ForEach(_rest, t => t.sim.Advance(d)));
-            try { big.sim.Advance(d); }
+            // The biggest runs here (the main thread, where Unity's compiled jobs run), the others on other cores meanwhile.
+            var sorted = list.OrderByDescending(t => t.sim.world.activeW * t.sim.world.activeH).ToList();
+            var big = sorted[0];
+            sorted.RemoveAt(0);
+            var others = System.Threading.Tasks.Task.Run(() => System.Threading.Tasks.Parallel.ForEach(sorted, work));
+            try { work(big); }
             finally { others.Wait(); owner.pumpTrials = pumps; }
             if (pumps) owner.PumpTrials(d);
         }
 
         /// <summary>
         /// Step 206: each day any tile may get a young copy of a body from any other tile, at a quarter of the rate that body's share
-        /// there gives (lineages of the same biome trade bodies far more rarely); and a moving body may visit another tile for a few days.
+        /// there gives (the tiles of a biome's kinds of ground trade bodies as any two tiles do); and a moving body may visit another tile for a few days.
         /// </summary>
-        void Migrate(float days)
+        /// <param name="list">The tiles whose bodies go out now (all of them, or the biome whose turn it is).</param>
+        /// <param name="queue">Bodies going to a tile not in the list wait for its biome's turn (step 260).</param>
+        void Migrate(float days, List<Tile> list, bool queue)
         {
             var s = settings;
-            foreach (var from in tiles)
+            foreach (var from in list)
             {
+                if (from.sim == null) continue;
                 var bodies = from.Pop.creatures;
                 int n = bodies.Count(c => !c.dead);
                 if (n == 0) continue;
                 foreach (var to in tiles)
                 {
                     if (to == from) continue;
-                    float rate = n * s.tileImmigrationPerBodyPerDay * 0.25f * days * (to.biome == from.biome ? 0.1f : 1f);
+                    float rate = n * s.tileImmigrationPerBodyPerDay * 0.25f * days * (to.biome == from.biome && !s.tilesByGround ? 0.1f : 1f);   // (Phase 31: another kind of ground in its own biome is as near as another biome)
                     int arrivals = Poisson(rate);
                     for (int a = 0; a < arrivals; a++)
                     {
                         var src = bodies[_rng.Next(bodies.Count)];
                         if (src.dead) continue;
+                        if (queue && !list.Contains(to)) { _onTheWay.Add((to, src, from, false)); continue; }
                         if (to.asleep && to.Pop.HasLiving(src.form)) continue;   // a sleeping tile that has this form already: nothing new
                         if (to.Pop.ImmigrateOrWait(src)) { immigrants++; if (to.asleep) Wake(to); }
                     }
@@ -279,27 +454,35 @@ namespace Evolution.Sim
                 for (int i = 0; i < bodies.Count; i++)
                 {
                     var c = bodies[i];
-                    if (c.dead || c.form.rooted || _rng.NextDouble() >= s.tileVisitPerDay * days || _visits.Any(v => v.body == c)) continue;
+                    if (c.dead || c.copy || c.form.rooted || _rng.NextDouble() >= s.tileVisitPerDay * days || _visits.Any(v => v.body == c)) continue;
                     var to = tiles[_rng.Next(tiles.Count)];
                     if (to == from) continue;
+                    if (queue && !list.Contains(to))
+                    {
+                        from.Pop.Leave(c);
+                        _onTheWay.Add((to, c, from, true));
+                        visits++;
+                        continue;
+                    }
                     var there = to.Pop.Visit(c);
                     if (there == null) continue;
                     if (to.asleep) Wake(to);
                     from.Pop.Leave(c);
-                    _visits.Add(new Visit { body = there, at = to, home = from, until = Day + s.tileVisitDays });
+                    _visits.Add(new Visit { body = there, at = to, home = from, until = to.sim.Day + s.tileVisitDays });
                     visits++;
                 }
             }
         }
 
-        void ReturnVisitors()
+        void ReturnVisitors(List<Tile> list, bool queue)
         {
             for (int i = _visits.Count - 1; i >= 0; i--)
             {
                 var v = _visits[i];
                 if (v.body.dead) { _visits.RemoveAt(i); continue; }
-                if (Day < v.until) continue;
-                if (v.home.Pop.Visit(v.body) != null) { v.at.Pop.Leave(v.body); if (v.home.asleep) Wake(v.home); }
+                if (!list.Contains(v.at) || v.at.sim == null || v.at.sim.Day < v.until) continue;
+                if (queue && !list.Contains(v.home)) { v.at.Pop.Leave(v.body); _onTheWay.Add((v.home, v.body, null, true)); }
+                else if (v.home.Pop.Visit(v.body) != null) { v.at.Pop.Leave(v.body); if (v.home.asleep) Wake(v.home); }
                 _visits.RemoveAt(i);
             }
         }
@@ -309,7 +492,8 @@ namespace Evolution.Sim
         /// another strip of squares on its narrower side.
         /// </summary>
         /// <summary>How many tile squares (8 × 8 cells) the whole world's ground would fill.</summary>
-        int SquareBudget => Mathf.Max(tiles.Count, settings.worldCells * settings.worldCells / (SquareCells * SquareCells));
+        /// <remarks>Phase 31: a biome split into tiles by its kinds of ground uses no more ground than one tile of it (its extra tiles are free).</remarks>
+        int SquareBudget => Mathf.Max(tiles.Count, settings.worldCells * settings.worldCells / (SquareCells * SquareCells) + tiles.Count - tiles.Select(t => t.biome).Distinct().Count());
 
         void MaybeGrow(Tile t)
         {
@@ -335,6 +519,7 @@ namespace Evolution.Sim
             t.sim.world.SetTile(t.squaresW * SquareCells, t.squaresH * SquareCells);
             t.sim.settings.maxCreatures = t.sim.settings.bodiesPerSquare * t.Squares;
             grown++;
+            SetStandsFor(t);
         }
 
         /// <summary>

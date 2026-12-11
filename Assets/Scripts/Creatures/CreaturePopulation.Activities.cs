@@ -24,12 +24,24 @@ namespace Evolution.Creatures
 
         CreatureBrain BrainOf(Creature c) => _sim.settings.creatureBrains && c.form.brain != null ? c.form.brain : Instinct;
 
-        readonly float[] _think = new float[CreatureBrain.Outputs];
-        readonly List<Target> _places = new List<Target>();
+        // Phase 32 (step 266): scratch for deciding, one set per thread (bodies decide on all cores).
+        [System.ThreadStatic] static float[] _thinkT;
+        [System.ThreadStatic] static List<Target> _placesT;
+        [System.ThreadStatic] static List<int> _shelterNearT, _nearCreaturesT, _nearFoodT, _nearSimilarT;
+        static float[] _think => _thinkT ??= new float[CreatureBrain.Outputs];
+        static List<Target> _places => _placesT ??= new List<Target>();
+        static List<int> _shelterNear => _shelterNearT ??= new List<int>();
+        static List<int> _nearCreatures => _nearCreaturesT ??= new List<int>();
+        static List<int> _nearFood => _nearFoodT ??= new List<int>();
+        static List<int> _nearSimilar => _nearSimilarT ??= new List<int>();
 
         // ---------------- One creature's day ----------------
 
-        void Tick(Creature c, float days)
+        void Tick(Creature c, float days) { if (TickStart(c, days)) Decide(c); TickEnd(c, days); }
+
+        /// <summary>Phase 32: the first part of a body's day, up to whether it thinks again (returned). Deciding is apart, so it
+        /// can be done for every body on all cores before they act.</summary>
+        bool TickStart(Creature c, float days)
         {
             var s = _sim.settings;
             var body = c.form.body;
@@ -57,8 +69,16 @@ namespace Evolution.Creatures
             bool parched = eating && Need(c, Nutrient.Water) > 0.6f;
             bool alarmed = c.decisionTimer < -0.5f;
             if (!OnTimer(c) && c.thoughtEnergy >= 0f && c.decisionTimer > 0f && SomethingChanged(c, diet)) c.decisionTimer = 0f;   // step 207d
-            if (c.state == CreatureState.Idle || alarmed || (c.decisionTimer <= 0f && (!eating || parched || ReadyToBreed(c, diet))))
-                Decide(c);
+            c.tickDiet = diet;
+            return c.state == CreatureState.Idle || alarmed || (c.decisionTimer <= 0f && (!eating || parched || ReadyToBreed(c, diet)));
+        }
+
+        /// <summary>The rest of a body's day: acting on what it decided, then its metabolism, health and age.</summary>
+        void TickEnd(Creature c, float days)
+        {
+            var s = _sim.settings;
+            var body = c.form.body;
+            float diet = c.tickDiet;
 
             if (c.wounds != null) HealWounds(c, Resting(c) ? days * s.restHealMultiplier : days);
             float vigor = 0.4f + 0.6f * c.health;
@@ -191,13 +211,33 @@ namespace Evolution.Creatures
         {
             long t0 = SimProfiler.Start();
             DecideInner(c);
+            ApplyDecision(c);
             SimProfiler.Stop(SimProfiler.Section.Decide, t0);
         }
 
+        /// <summary>Phase 32: the pair a decision picked, kept on the body until it is acted on (deciding can run on any core;
+        /// starting the pair changes shared things, so it runs on one, in the bodies' order).</summary>
+        void Pend(Creature c) { c.pendAct = _bestAct; c.pendAim = _bestAim; c.pendScore = _bestScore; c.pending = true; }
+
+        void ApplyDecision(Creature c)
+        {
+            if (!c.pending) return;
+            c.pending = false;
+            Choose(c, c.pendAct, c.pendAim, c.pendScore);
+        }
+
+        /// <summary>Phase 32: a body's own random numbers for deciding (the same on any number of cores).</summary>
+        static float DecideRand(Creature c, float a, float b)
+        {
+            ulong h = (ulong)(uint)c.id * 0x9E3779B97F4A7C15UL ^ (ulong)(++c.decisions) * 0xC2B2AE3D27D4EB4FUL;
+            h ^= h >> 31; h *= 0xBF58476D1CE4E5B9UL; h ^= h >> 29;
+            return a + (h >> 40) / (float)(1UL << 24) * (b - a);
+        }
+
         // The pair picked so far in the current decision.
-        CreatureActivity _bestAct;
-        Target _bestAim;
-        float _bestScore;
+        [System.ThreadStatic] static CreatureActivity _bestAct;
+        [System.ThreadStatic] static Target _bestAim;
+        [System.ThreadStatic] static float _bestScore;
 
         void DecideInner(Creature c)
         {
@@ -227,7 +267,7 @@ namespace Evolution.Creatures
             bool inCave = InCave(c);
             _places.Clear();
             _places.Add(inCave ? Target.PlaceBelow(c.pos, c.caveY) : Target.Place(c.pos));
-            float ahead = c.heading + Rand(-60f, 60f);
+            float ahead = c.heading + (s.decideOnAllCores ? DecideRand(c, -60f, 60f) : Rand(-60f, 60f));
             float ring = Mathf.Max(3f, c.form.Length * 2f);
             for (int k = 0; k < 8; k++)
             {
@@ -265,7 +305,7 @@ namespace Evolution.Creatures
             if (!move && !eat && !strike)
             {
                 c.threat = null; c.threatLevel = 0f; c.threatSensed = Detection.How.None;
-                Choose(c, _bestAct, _bestAim, _bestScore);
+                Pend(c);
                 return;
             }
 
@@ -324,7 +364,7 @@ namespace Evolution.Creatures
             // The film on the cave floor right around it (within a step or two: it walks onto it, it needs no light).
             if (inCave && _sim.caveFilm != null) ConsiderFilm(c, brain, x, moving, move, eat ? E : 0);
 
-            Choose(c, _bestAct, _bestAim, _bestScore);
+            Pend(c);
         }
 
         /// <summary>Runs the brain on one target and keeps the best allowed pair.</summary>
@@ -523,7 +563,6 @@ namespace Evolution.Creatures
             }
             return best;
         }
-        readonly List<int> _shelterNear = new List<int>();
 
         /// <summary>How far across a body is now: its length, or for a rooted body (which stands at its centre) its spread.</summary>
         public static float Reach(Creature c) => c.form.rooted ? Mathf.Max(Length(c), 2f * c.form.spread * LengthScale(c)) : Length(c);
@@ -874,6 +913,7 @@ namespace Evolution.Creatures
             killedKgEaten += kg;
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
             o.growth = Mathf.Max(buried, o.growth - kg / Mathf.Max(1e-3f, o.form.body.mass));
+            if (o.copy) AddTo(copyKgEaten, o.form, kg);   // Phase 31 (step 257): handed down to its chunk
             if (o.decisionTimer > -1f) o.decisionTimer = -1f;
             o.touchedDay = _sim.Day;   // step 207e: a sleeping crowd member wakes
             Remember(o, c.form, MemoryPerHurt);   // bitten: it remembers the biter's line (2026-12-07)
@@ -1005,8 +1045,10 @@ namespace Evolution.Creatures
             // The recorded walk advances one cycle per cycleDistance metres, so the feet don't skate (shorter strides when small).
             float perCycle = c.form.CycleDistance * LengthScale(c);
             c.gaitPhase += step / Mathf.Max(1e-3f, perCycle);
+            c.Travel(next - c.pos);   // Phase 31: how far it ranges (unwrapped)
             int cellBefore = w.CellOf(c.pos);
             c.pos = w.Wrap(next);   // Phase 22: on a tile, off one edge and in at the other
+            if (copyCount > 0 && !c.form.rooted && (c.pos - next).sqrMagnitude > 1f) RenewAround(c.pos, 3f * Reach(c) + 4f);   // Phase 31 (step 262)
             if (mode != MoveMode.Flying && mode != MoveMode.Swimming && mode != MoveMode.Drifting && w.CellOf(c.pos) != cellBefore) Trample(c);
             c.surface = SurfaceFor(mode, w, w.CellOf(next), c.surface);
         }
@@ -1047,6 +1089,7 @@ namespace Evolution.Creatures
             if (u.sqrMagnitude < 1e-6f) return;
             float e = w.extent * 0.5f - c.form.Length;
             Vector2 next = c.pos + u * days;
+            c.Travel(next - c.pos);
             c.pos = w.wraps ? w.Wrap(next) : new Vector2(Mathf.Clamp(next.x, -e, e), Mathf.Clamp(next.y, -e, e));
             drifted += (u * days).magnitude;
         }

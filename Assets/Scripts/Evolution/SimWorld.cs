@@ -501,6 +501,16 @@ namespace Evolution.Sim
             return new Vector2(x0 + Mod(p.x - x0, activeW * cellSize), x0 + Mod(p.y - x0, activeH * cellSize));
         }
 
+        /// <summary>From a to b the short way (across a wrapping tile's edge if that is shorter).</summary>
+        public Vector2 Delta(Vector2 a, Vector2 b)
+        {
+            Vector2 d = b - a;
+            if (!wraps) return d;
+            float W = activeW * cellSize, H = activeH * cellSize;
+            d.x -= W * Mathf.Round(d.x / W); d.y -= H * Mathf.Round(d.y / H);
+            return d;
+        }
+
         public bool InBounds(Vector2 p) => wraps || (Mathf.Abs(p.x) < extent * 0.5f && Mathf.Abs(p.y) < extent * 0.5f);
 
         public int CellOf(Vector2 p)

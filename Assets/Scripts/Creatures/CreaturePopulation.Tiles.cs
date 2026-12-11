@@ -23,6 +23,7 @@ namespace Evolution.Creatures
         {
             if (_imported.TryGetValue(src, out var f) && forms.Contains(f)) return f;
             if (_imported.TryGetValue(src, out f)) { forms.Add(f); return f; }
+            if (_formByGenes.TryGetValue(GenesOf(src).Hash(), out var same) && same != null && forms.Contains(same)) { _imported[src] = same; return same; }   // (the same body: one form here)
             f = CreatureForm.FromGraph(src.graph, src.brain);
             f.id = _nextFormId++;
             f.name = "C" + f.id;
@@ -56,9 +57,9 @@ namespace Evolution.Creatures
         /// An immigrant: a young copy of a body from another tile arrives (a seed blown in, a young body wandering in), if there is
         /// room and somewhere it can live. Returns it, or null.
         /// </summary>
-        public Creature Immigrate(Creature from)
+        public Creature Immigrate(Creature from, bool gone = false)
         {
-            if (from == null || from.dead || creatures.Count >= _sim.settings.maxCreatures) return null;
+            if (from == null || (from.dead && !gone) || Full) return null;
             var f = ImportForm(from.form);
             if (!SpotFor(f, out var pos)) return null;
             float birth = _sim.settings.creatureLifeStages ? CreatureBody.BirthSize : 1f;
@@ -73,11 +74,11 @@ namespace Evolution.Creatures
         /// An immigrant (step 206). A full tile takes it as a birth waiting for room, like its own: when a place frees up the fair pick
         /// lets in a body unlike those around its spot first, so a kind the tile lacks can still get in. Returns whether it came or waits.
         /// </summary>
-        public bool ImmigrateOrWait(Creature from)
+        public bool ImmigrateOrWait(Creature from, bool gone = false)
         {
-            if (Immigrate(from) != null) return true;
+            if (Immigrate(from, gone) != null) return true;
             var s = _sim.settings;
-            if (from == null || from.dead || creatures.Count < s.maxCreatures || s.birthWaitingList <= 0) return false;
+            if (from == null || (from.dead && !gone) || !Full || s.birthWaitingList <= 0) return false;
             var f = ImportForm(from.form);
             if (!SpotFor(f, out var pos)) return false;
             float birth = s.creatureLifeStages ? CreatureBody.BirthSize : 1f;
@@ -89,9 +90,9 @@ namespace Evolution.Creatures
         }
 
         /// <summary>A visitor: the body itself moves here from another tile, as it is (size, energy, stores, wounds, age). Returns its new self, or null.</summary>
-        public Creature Visit(Creature from)
+        public Creature Visit(Creature from, bool gone = false)
         {
-            if (from == null || from.dead || creatures.Count >= _sim.settings.maxCreatures) return null;
+            if (from == null || (from.dead && !gone) || Full) return null;
             var f = ImportForm(from.form);
             if (!SpotFor(f, out var pos)) return null;
             var c = Spawn(pos, from.energy, f);

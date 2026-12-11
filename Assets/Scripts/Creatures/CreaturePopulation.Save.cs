@@ -86,6 +86,7 @@ namespace Evolution.Creatures
                 });
             }
             foreach (var c in creatures)
+                if (!c.copy)   // (Phase 31: copies are laid again from their chunk)
                 d.creatures.Add(new CreatureSave
                 {
                     id = c.id, formId = c.form.id, children = c.children, shortage = c.shortage, mode = (int)c.activity, pos = c.pos,

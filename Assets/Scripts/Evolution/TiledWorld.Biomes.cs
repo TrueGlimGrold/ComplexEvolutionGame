@@ -10,7 +10,7 @@ namespace Evolution.Sim
 {
     /// <summary>
     /// Phase 23, evolving biomes on a world run as tiles. Each evolving biome has a level (<see cref="BiomeLevel"/>). A hardening
-    /// biome whose life has been steady for <see cref="SimSettings.hardenSteadyYears"/> gets one condition 10% harsher (step 210);
+    /// biome that has held 20 bodies of one species on one of its chunks for <see cref="SimSettings.hardenSteadyYears"/> years (Phase 31, step 261) gets one condition 10% harsher (step 210);
     /// Shifting tries a random change and keeps it only if it leaves it the most biologically unique biome (step 213c). Either way
     /// the biome's tiles get their ground made again with the new numbers, their bodies staying where they are, and every new level
     /// is kept as a save (step 212).
@@ -18,7 +18,6 @@ namespace Evolution.Sim
     public partial class TiledWorld
     {
         public readonly Dictionary<string, BiomeLevel> levels = new Dictionary<string, BiomeLevel>();
-        readonly Dictionary<string, List<int>> _biomeYears = new Dictionary<string, List<int>>();
         /// <summary>Shifting: its last kept version (the one it goes back to when a change doesn't pay), and years into its current try.</summary>
         BiomeLevel _shiftKept;
         int _shiftYears;
@@ -47,27 +46,31 @@ namespace Evolution.Sim
         }
 
         /// <summary>Once a year: each evolving biome notes its bodies, and hardens or tries a change when its time has come.</summary>
-        void BiomeYear()
+        public void BiomeYear(string only = null)
         {
             if (!settings.evolvingBiomes) return;
             if (biomeLog.Count > 200) biomeLog.RemoveRange(0, biomeLog.Count - 200);
             foreach (var biome in tiles.Select(t => t.biome).Distinct().ToList())
             {
+                if (only != null && biome != only) continue;   // (step 260: a biome's own year, in its turn)
                 if (!EvolvingBiomes.Hardens(biome)) continue;
-                int count = tiles.Where(t => t.biome == biome).Sum(t => t.Pop.creatures.Count(c => !c.dead));
-                if (!_biomeYears.TryGetValue(biome, out var years)) _biomeYears[biome] = years = new List<int>();
-                years.Add(count);
+                // Phase 31 (step 261): it hardens once it has held 20 bodies of one species for 20 years on at least one of its chunks.
                 int n = Mathf.Max(2, Mathf.RoundToInt(settings.hardenSteadyYears));
-                if (years.Count < n) continue;
-                var last = years.Skip(years.Count - n).ToList();
-                float mean = (float)last.Average();
-                // Steady: life is there, and its numbers have moved by at most a tenth either way of their mean (or by 2).
-                bool steady = mean >= 1f && last.All(v => Mathf.Abs(v - mean) <= Mathf.Max(2f, 0.1f * mean));
-                if (!steady) continue;
-                years.Clear();
+                bool held = false;
+                foreach (var t in tiles.Where(t => t.biome == biome))
+                {
+                    var counts = new Dictionary<Species, int>();
+                    foreach (var c in t.Pop.creatures) { if (c.dead) continue; var sp = t.Pop.SpeciesOf(c.form); if (sp != null) counts[sp] = counts.TryGetValue(sp, out var k) ? k + 1 : 1; }
+                    var next = new Dictionary<Species, int>();
+                    foreach (var kv in counts) if (kv.Value >= CreaturePopulation.RungBodies) next[kv.Key] = (t.heldYears.TryGetValue(kv.Key, out var y) ? y : 0) + 1;
+                    t.heldYears = next;
+                    if (next.Values.Any(y => y >= n)) held = true;
+                }
+                if (!held) continue;
+                foreach (var t in tiles.Where(t => t.biome == biome)) t.heldYears.Clear();
                 HardenNow(biome);
             }
-            if (tiles.Any(t => t.biome == EvolvingBiomes.Shifting)) ShiftingYear();
+            if ((only == null && tiles.Any(t => t.biome == EvolvingBiomes.Shifting)) || only == EvolvingBiomes.Shifting) ShiftingYear();
         }
 
         /// <summary>Step 210: one of the biome's conditions gets 10% harsher now; its tiles are made again and the new level kept.</summary>
@@ -145,7 +148,7 @@ namespace Evolution.Sim
         }
 
         static List<CreatureForm> FormsIn(IEnumerable<Tile> ts) =>
-            ts.SelectMany(t => t.Pop.creatures.Where(c => !c.dead).Select(c => c.form)).Distinct().ToList();
+            ts.Where(t => t.sim != null).SelectMany(t => t.Pop.creatures.Where(c => !c.dead).Select(c => c.form)).Distinct().ToList();
 
         /// <summary>The biome's tiles get their ground made again from their map seeds with the biome's new numbers; every body stays.</summary>
         void Reground(string biome)
@@ -159,6 +162,8 @@ namespace Evolution.Sim
                 t.lastLost = t.Pop.moverBirthsLost; t.lastStarved = t.Pop.moverStarved;   // counted afresh from here
                 bool pumps = old.Pop.pumpTrials;
                 t.Pop.ShareTrials(old.Pop);   // the shared queue stays the same one
+                foreach (var c in t.rungs) c.Pop.ShareTrials(old.Pop);
+                SetStandsFor(t);
                 t.Pop.pumpTrials = pumps;
                 if (old == founderTile) { founderTile = t; t.Pop.moversArrive = old.Pop.moversArrive; t.sim.settings.creatureReturnYears = old.sim.settings.creatureReturnYears; }
                 _visits.RemoveAll(v => v.at == old);   // a visitor on the remade tile is a new body there now: it stays

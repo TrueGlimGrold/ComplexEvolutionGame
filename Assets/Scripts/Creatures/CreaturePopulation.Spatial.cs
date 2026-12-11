@@ -32,8 +32,8 @@ namespace Evolution.Creatures
         bool _gridLive;
         Vector2[] _gridPos = new Vector2[256];
         // One scratch list per kind of query, so a search inside another search can't clobber it.
-        readonly List<int> _nearCreatures = new List<int>(), _nearMates = new List<int>(), _nearContest = new List<int>();
-        readonly List<int> _nearTrees = new List<int>(), _nearFood = new List<int>();
+        readonly List<int> _nearMates = new List<int>(), _nearContest = new List<int>();
+        readonly List<int> _nearTrees = new List<int>();
         float _maxLength;
 
         // Sense job output (valid while _senseLive): per creature, up to SenseCap candidate indices, ascending; count -1 = no list.

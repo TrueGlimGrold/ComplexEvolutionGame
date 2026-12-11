@@ -27,6 +27,11 @@ namespace Evolution.Sim
     {
         public string biome;
         public int lineage, seed, mapSeed, squaresW = 1, squaresH = 1;
+        /// <summary>Phase 31: the kind of ground it stands for (-1: any, as in saves from before).</summary>
+        public int groundClass = -1;
+        /// <summary>Phase 31: a rung chunk's side in cells (0: a tile, sized by its squares), and the chunks of its smaller rungs (each a tile record as text).</summary>
+        public int chunkCells;
+        public string[] rungs;
         public bool asleep, moversArrive, playerMade;
         public float wakePerDay;
         public int[] squares;
@@ -45,15 +50,17 @@ namespace Evolution.Sim
             };
             foreach (var lv in levels.Values) d.levels.Add(lv.Clone());
             d.shiftKept = _shiftKept?.Clone(); d.shiftYears = _shiftYears; d.hardenings = hardenings; d.shiftsKept = shiftsKept; d.shiftsUndone = shiftsUndone;
-            foreach (var t in tiles) d.tiles.Add(SaveTile(t));
+            foreach (var t in tiles) d.tiles.Add(t.heldText != null ? JsonUtility.FromJson<TileSave>(t.heldText) : SaveTile(t));
             return d;
         }
 
         static TileSave SaveTile(Tile t) => new TileSave
         {
-            biome = t.biome, lineage = t.lineage, seed = t.seed, mapSeed = t.mapSeed, squaresW = t.squaresW, squaresH = t.squaresH,
+            biome = t.biome, lineage = t.lineage, seed = t.seed, mapSeed = t.mapSeed, squaresW = t.squaresW, squaresH = t.squaresH, groundClass = t.groundClass,
             asleep = t.asleep, wakePerDay = t.wakePerDay, moversArrive = t.Pop.moversArrive, playerMade = t.playerMade, squares = t.squares.ToArray(),
             sim = JsonUtility.ToJson(t.sim.ToSave()),
+            chunkCells = t.rung >= 0 ? t.sim.world.activeW : 0,
+            rungs = t.rungs.Select(c => JsonUtility.ToJson(SaveTile(c))).ToArray(),
         };
 
         /// <summary>A tile back from its record (its ground made again from its map seed).</summary>
@@ -64,13 +71,23 @@ namespace Evolution.Sim
             var sim = EvolutionSim.FromSave(JsonUtility.FromJson<PopulationSave>(r.sim), ts);
             ApplyLevel(sim.settings, r.biome);   // Phase 23: the save holds the level it was saved at; the tile is at its biome's level now
             var t = new Tile { biome = r.biome, lineage = r.lineage, seed = r.seed, mapSeed = r.mapSeed, sim = sim, squaresW = r.squaresW, squaresH = r.squaresH,
-                               asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade };
+                               asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade, groundClass = r.groundClass };
             t.squares.AddRange(r.squares ?? new int[0]);
             t.Pop.moversArrive = r.moversArrive;
             t.sim.world.KeepGround();
             t.sim.world.SetTile(t.squaresW * SquareCells, t.squaresH * SquareCells);
             t.sim.settings.maxCreatures = t.sim.settings.bodiesPerSquare * t.Squares;
             t.formsSeen = t.Pop.FormsMade;
+            if (r.rungs != null)
+                foreach (var json in r.rungs)
+                {
+                    var cr = JsonUtility.FromJson<TileSave>(json);
+                    var c = LoadTile(cr);
+                    c.rung = t.rungs.Count; c.top = t; c.saved = new SavedChunk();
+                    SizeChunk(c, Mathf.Max(SquareCells, cr.chunkCells));
+                    c.sim.SkipDays(t.sim.Day - c.sim.Day);
+                    t.rungs.Add(c);
+                }
             return t;
         }
 
@@ -97,6 +114,7 @@ namespace Evolution.Sim
             foreach (var r in d.tiles) tw.tiles.Add(tw.LoadTile(r));
             tw.founderTile = tw.tiles[Mathf.Clamp(d.founderTile, 0, tw.tiles.Count - 1)];
             for (int i = 1; i < tw.tiles.Count; i++) tw.tiles[i].Pop.ShareTrials(tw.tiles[0].Pop);
+            foreach (var t in tw.tiles) { foreach (var c in t.rungs) c.Pop.ShareTrials(tw.tiles[0].Pop); tw.SetStandsFor(t); }
             tw.MeasureNow();
             return tw;
         }
@@ -131,6 +149,7 @@ namespace Evolution.Sim
                 r.lineage = tiles.Where(o => o.biome == t.biome).Max(o => o.lineage) + 1;
                 var copy = LoadTile(r);
                 copy.Pop.ShareTrials(tiles[0].Pop);
+                foreach (var c in copy.rungs) c.Pop.ShareTrials(tiles[0].Pop);
                 t.squares.Remove(q);
                 tiles.Add(copy);
                 MeasureNow();

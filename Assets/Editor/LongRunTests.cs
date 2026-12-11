@@ -65,6 +65,9 @@ namespace Evolution.EditorTools
             if (Environment.GetCommandLineArgs().Contains("-biomesworld")) { Evolution.World.BiomeLibrary.List(); settings.regions = TiledWorld.BiomesWorld(); sb.AppendLine("  the world of evolving biomes: " + string.Join(", ", settings.regions.biomes)); }
             // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
             if (Environment.GetCommandLineArgs().Contains("-nolifemass")) CreatureForm.LifespanByMass = false;   // step 207c off (for comparisons)
+            if (Environment.GetCommandLineArgs().Contains("-nocaps")) settings.populationCaps = false;   // Phase 31 (step 264): no caps on bodies
+            if (Environment.GetCommandLineArgs().Contains("-noladder")) settings.scaleLadder = false;   // (for comparisons)
+            if (Arg("-turndays") != null && float.TryParse(Arg("-turndays"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float td)) settings.biomeTurnDays = td;
             { var fr = Evolution.Body.Founders.RootedForm(); var fm = CreatureForm.FromGraph(Evolution.Body.Founders.Mover()); sb.AppendLine($"  founders: still {fr.body.mass:0.###} kg, tissues live {fr.body.lifespanDays:0} days, lives {fr.Lifespan:0}; mover {fm.body.mass:0.###} kg, tissues live {fm.body.lifespanDays:0} days, lives {fm.Lifespan:0}"); }
             if (Arg("-set") is string sets)
                 foreach (var kv in sets.Split(','))
@@ -136,6 +139,7 @@ namespace Evolution.EditorTools
                         sb.AppendLine($"[LongRun] {tag} y{year}: catch light {trees}, eat {cr} ({formsAlive} forms, {speciesAlive} species alive, most sections {mostSections}; " +
                                       $"{pop.forms.Count} forms and {pop.species.Count} species kept), trial cache {pop.trials.CacheSize}, cards {pop.abilityTrials.CacheSize} (near-identical shared {pop.abilityTrials.NearHits}, pending {pop.abilityTrials.Pending}), pending {pop.trials.Pending}, " +
                                       $"fx {pop.fx.Count}, history {sim.history.species.Count} species lines, managed {mb.ToString("0", inv)} MB, {(ms / 1000.0).ToString("0.0", inv)} s per 25 years");
+                        sb.AppendLine($"[LongRun] {tag} y{year} ladder: {pop.LadderText()}" + (tw != null ? $"; chunks {tw.tiles.Sum(t => t.rungs.Count)} now ({tw.chunksMade} made, {tw.rungMoves} bodies moved rung, {tw.mutantsWoken} mutants woke a tile), living {tw.LivingBodies.Count()}" : ""));
                     }
                 }
             }
@@ -192,9 +196,9 @@ namespace Evolution.EditorTools
                 try
                 {
                     string json = JsonUtility.ToJson(tw.ToSave(seed));
-                    int before = tw.AllBodies.Count();
+                    int before = tw.LivingBodies.Count();
                     var back = TiledWorld.FromSave(JsonUtility.FromJson<TiledSave>(json), new SimSettings());
-                    int after = back.AllBodies.Count();
+                    int after = back.LivingBodies.Count();
                     for (int d = 0; d < 30; d++) { back.Advance(1f); tw.Advance(1f); }
                     r.saveFailed = after != before || (before > 0 && !back.AllBodies.Any());
                     sb.AppendLine($"[LongRun] {tag}: the tiles saved ({json.Length / 1024} KB, {back.tiles.Count} tiles, {before} bodies) and loaded ({after} bodies), and run on ({back.AllBodies.Count()} bodies 30 days later; {tw.AllBodies.Count()} in the world that was not saved)");
