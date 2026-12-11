@@ -215,6 +215,9 @@ namespace Evolution.Creatures
         /// on good land: at the start of a world, after every body that catches light has died out, and in place of the trees
         /// of a save from before Phase 19.
         /// </summary>
+        /// <summary>How far from its group's centre a rooted founder is planted (m).</summary>
+        public const float FounderGroupRadius = 7f;
+
         public void PlantRootedFounders(string what)
         {
             var s = _sim.settings;
@@ -232,7 +235,7 @@ namespace Evolution.Creatures
                     Vector2 best = default; float bestScore = -1f;
                     for (int attempt = 0; attempt < 12; attempt++)
                     {
-                        float a = Rand(0f, 360f), d = Mathf.Sqrt(Rand(0f, 1f)) * 7f;
+                        float a = Rand(0f, 360f), d = Mathf.Sqrt(Rand(0f, 1f)) * FounderGroupRadius;
                         var p = centre + Dir(a) * d;
                         int cell = w.InBounds(p) ? w.CellOf(p) : -1;
                         if (!CanLiveAt(r, cell)) continue;

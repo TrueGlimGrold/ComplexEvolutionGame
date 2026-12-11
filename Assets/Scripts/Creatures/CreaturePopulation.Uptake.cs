@@ -39,8 +39,9 @@ namespace Evolution.Creatures
                 _uptakePerArea[k] = 3f * need / Mathf.Max(1e-9f, f.soilUptake);
             }
             _waterUptakePerArea = 3f * f.dailyNeeds[CreatureNutrition.WaterIndex] / Mathf.Max(1e-9f, f.soilUptake);
-            // 2026-12-10: the light on its sun-facing tissue over an equinox day, alone in the open (at the usual latitude).
-            float absorbed = CreaturePopulation.AloneSunDaily(f, 40f);
+            // 2026-12-10 (designer): the light on its sun-facing tissue over a day, standing in its group as founders are planted (its
+            // neighbours' crowns and shadows counted), at the usual latitude. One number for every body.
+            float absorbed = CreaturePopulation.GroupSunDaily(f, 40f, new SimSettings().foundersPerGroup, CreaturePopulation.FounderGroupRadius);
             _energyPerM2 = FounderLightMargin * f.body.energyUpkeep / Mathf.Max(1e-6f, absorbed);
             _needPerM2 = need2;
         }
@@ -50,8 +51,8 @@ namespace Evolution.Creatures
         /// <summary>Real kg a day of nutrient k one m² (× absorption) of soil-taking surface can take in from rich soil.</summary>
         public static float UptakePerArea(int k) { Reference(); return _uptakePerArea[k]; }
         /// <summary>
-        /// Energy a day from one m² of absorbed average daylight: set so the rooted founder, alone in full light, makes
-        /// <see cref="FounderLightMargin"/> times its upkeep (its own shade over the ground it covers counted).
+        /// Energy a day from one m² of absorbed average daylight: set so the rooted founder makes
+        /// <see cref="FounderLightMargin"/> times its upkeep standing in its group as founders are planted (designer, 2026-12-10: its neighbours' crowns and shadows counted).
         /// </summary>
         public static float EnergyPerAbsorbedM2 { get { Reference(); return _energyPerM2; } }
         public const float FounderLightMargin = 2.5f;
@@ -280,6 +281,76 @@ namespace Evolution.Creatures
                     }
             }
             return total * SunNorm(latitude);
+        }
+
+        /// <summary>
+        /// A day's light (m² of square-on sun) on a body in a group of its own kind, laid out as founders are planted (<paramref name="count"/>
+        /// bodies scattered within <paramref name="radius"/> m), averaged over the bodies, many layouts, the year and the ways it faces. The
+        /// same rules as in the world: overlapping crowns share the light (the older body first, as they are the same height), and beyond
+        /// that the cast shadows of the others fall on it.
+        /// </summary>
+        public static float GroupSunDaily(CreatureForm f, float latitude, int count, float radius, int layouts = 40)
+        {
+            if (f.stats == null || f.lightCapture <= 0f) return 0f;
+            if (count <= 1) return AloneSunDaily(f, latitude);
+            var rng = new System.Random(12345);
+            var dirs = new Vector3[SunSamples];
+            float r = Mathf.Max(0.1f, f.spread), ground = Mathf.Max(0.25f, Mathf.PI * r * r);
+            float op = Mathf.Clamp(1f - Mathf.Exp(-f.lightCapture / ground), 0.02f, 0.95f);
+            float hi = f.height, hb = f.stats.lightHeight, lo = Mathf.Min(hi, f.stats.lightLow);
+            float span = hi - lo, above = span > 1e-4f ? Mathf.Clamp01((hi - Mathf.Max(lo, hb)) / span) : 1f;
+            float castOp = 1f - Mathf.Pow(1f - op, above), dh = hi - hb;
+            var pos = new Vector2[count];
+            double total = 0;
+            int samples = 0;
+            for (int L = 0; L < layouts; L++)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    float a = (float)rng.NextDouble() * Mathf.PI * 2f, d = Mathf.Sqrt((float)rng.NextDouble()) * radius;
+                    pos[i] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * d;
+                }
+                for (int i = 0; i < count; i++)
+                {
+                    // Crowns that overlap: the older bodies take their share of the shared ground first.
+                    float crown = 1f;
+                    for (int j = 0; j < i; j++)
+                    {
+                        float d = Vector2.Distance(pos[i], pos[j]);
+                        if (d >= 2f * r) continue;
+                        float lens = 2f * r * r * Mathf.Acos(d / (2f * r)) - 0.5f * d * Mathf.Sqrt(Mathf.Max(0f, 4f * r * r - d * d));
+                        crown *= 1f - op * Mathf.Clamp01(lens / (Mathf.PI * r * r));
+                    }
+                    for (int day = 0; day < 12; day++)
+                    {
+                        int n = SunPositions(latitude, SimWorld.Season(day * 30f + 15f), dirs);
+                        for (int k = 0; k < n; k++)
+                        {
+                            var s = dirs[k];
+                            SunAngles(s, out float bearing, out float elev);
+                            float facing = Absorbed(f.stats.SunFacing(elev, bearing - (i * 73 % 360)), ground);
+                            float through = 1f;
+                            if (dh > 0.01f)
+                            {
+                                float cot = Mathf.Min(MinSunCot, Mathf.Sqrt(Mathf.Max(0f, 1f - s.y * s.y)) / Mathf.Max(1e-3f, s.y));
+                                var away = new Vector2(-s.x, -s.z);
+                                away = away.sqrMagnitude > 1e-8f ? away.normalized : Vector2.zero;
+                                for (int j = 0; j < i; j++)
+                                {
+                                    if (Vector2.Distance(pos[i], pos[j]) < 2f * r) continue;   // shares its crown (above)
+                                    float from = (Mathf.Max(lo, hb) - hb) * cot, to = dh * cot;
+                                    float dist = DistanceToSegment(pos[i], pos[j] + away * from, pos[j] + away * to);
+                                    if (dist >= 2f * r) continue;
+                                    through *= 1f - castOp * Mathf.Clamp01((2f * r - dist) / (2f * r));
+                                }
+                            }
+                            total += facing * through * crown / 12.0;
+                        }
+                    }
+                    samples++;
+                }
+            }
+            return (float)(total / samples) * SunNorm(latitude);
         }
 
         // Every body that can cast a shadow (worked out once a day): where it stands, how wide, from what height to what height, how dark.

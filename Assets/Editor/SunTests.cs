@@ -43,6 +43,8 @@ namespace Evolution.EditorTools
                 Check(ts.lightHeight > 0f && ts.lightHeight <= tree.height + 1e-4f && ts.lightLow <= ts.lightHeight,
                       $"and how high it sits: {ts.lightHeight:0.00} m (from {ts.lightLow:0.00} m), the body {tree.height:0.00} m tall");
                 Check(CreaturePopulation.AloneSunDaily(tree, 40f) > 0f, $"alone in the open it gets {CreaturePopulation.AloneSunDaily(tree, 40f):0.###} m² of square-on sun a day (that sets what a m² of sun is worth)");
+                float inGroup = CreaturePopulation.GroupSunDaily(tree, 40f, 5, CreaturePopulation.FounderGroupRadius);
+                Check(inGroup > 0f && inGroup < CreaturePopulation.AloneSunDaily(tree, 40f), $"in a group of five as founders are planted it gets {inGroup:0.###} m² a day, less than alone: a m² of sun is valued so a founder in its group earns its keep");
 
                 // ---- Shadows in a world ----
                 var (sim, _) = VisualsTests.World(4, 0, x => { x.worldCells = 128; x.creatureArrivalYear = 1000f; });
