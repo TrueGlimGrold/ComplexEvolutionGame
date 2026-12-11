@@ -36,4 +36,20 @@ namespace Evolution.Creatures.Trials
         void CompleteFromCache(object cached);
     }
 
+
+    /// <summary>
+    /// Phase 32 (step 267): a trial that can run beside others in one shared physics world, all of them stepped by one physics
+    /// step (the physics engine spreads their bodies over the processor cores). The queue calls <see cref="StepBefore"/> on each,
+    /// then <see cref="SimulateShared"/> once, then <see cref="StepAfter"/> on those that stepped.
+    /// </summary>
+    public interface IBatchedTrial : ITrial
+    {
+        /// <summary>Its place in the shared world (-1: it runs in a world of its own).</summary>
+        int Slot { get; set; }
+        /// <summary>Its work before a physics step; false if this step needed no physics (setting up, building, a new wave).</summary>
+        bool StepBefore();
+        void StepAfter();
+        /// <summary>Steps the shared world once (called once a step, on any one of the trials in it).</summary>
+        void SimulateShared();
+    }
 }

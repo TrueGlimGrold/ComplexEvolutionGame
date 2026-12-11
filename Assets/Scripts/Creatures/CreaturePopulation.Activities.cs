@@ -82,7 +82,7 @@ namespace Evolution.Creatures
 
             if (c.wounds != null) HealWounds(c, Resting(c) ? days * s.restHealMultiplier : days);
             float vigor = 0.4f + 0.6f * c.health;
-            float speed = c.form.SpeedPerDay(s.crawlSecondsPerDay) * c.fx.speed * SpeedScale(c) * vigor;
+            float speed = c.form.SpeedPerDay(s.crawlSecondsPerDay, c.Wounded) * c.fx.speed * SpeedScale(c) * vigor;
             float bite = vigor * c.fx.bite * BiteScale(c);
             long tAct = SimProfiler.Start();
             Act(c, days, speed, bite);
@@ -203,7 +203,7 @@ namespace Evolution.Creatures
 
         public bool CanMove(Creature c) => c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) > 1e-4f;
         static bool CanEat(Creature c) => c.form.body.biteRate > 0f;
-        static bool CanStrike(Creature c) => c.form.attacks?.Best != null;
+        static bool CanStrike(Creature c) => c.form.AttacksFor(c.Wounded)?.Best != null;
 
         // ---------------- Deciding (roadmap steps 160-161) ----------------
 
@@ -459,7 +459,7 @@ namespace Evolution.Creatures
         /// </summary>
         float Far(Creature c, float d)
         {
-            float speed = Mathf.Max(0.05f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * SpeedScale(c));
+            float speed = Mathf.Max(0.05f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay, c.Wounded) * SpeedScale(c));
             return Mathf.Clamp01(Mathf.Log10(1f + d / speed) * 0.5f);
         }
 
@@ -526,7 +526,7 @@ namespace Evolution.Creatures
             bool comingForMe = o.aim.body == c && (o.activity == CreatureActivity.Attack || o.activity == CreatureActivity.Eat);
             float theirOdds = Odds(o, c);
             x[CreatureBrain.Danger] = kin && !comingForMe ? 0f : Mathf.Clamp01((theirOdds - 0.35f) * 2f);
-            var best = o.form.attacks?.Best;
+            var best = o.form.AttacksFor(o.Wounded)?.Best;
             x[CreatureBrain.Reaches] = best != null && d <= best.reach * LengthScale(o) + 0.5f * (Length(c) + Length(o)) ? 1f : 0f;
             x[CreatureBrain.Alive] = 1f;
             x[CreatureBrain.Moving] = o.state == CreatureState.Moving ? 1f : 0f;
@@ -684,7 +684,7 @@ namespace Evolution.Creatures
             // Attacking: the encounter starts once they are within the longer of their two attacks' reaches (measured in the trials,
             // scaled with size), so a body with a long reach can strike while the other is still closing in.
             if (c.activity == CreatureActivity.Attack && c.aim.body != null)
-                dist -= Mathf.Max((c.form.attacks?.Best?.reach ?? 0f) * LengthScale(c), (c.aim.body.form.attacks?.Best?.reach ?? 0f) * LengthScale(c.aim.body));
+                dist -= Mathf.Max((c.form.AttacksFor(c.Wounded)?.Best?.reach ?? 0f) * LengthScale(c), (c.aim.body.form.AttacksFor(c.aim.body.Wounded)?.Best?.reach ?? 0f) * LengthScale(c.aim.body));
             if (to.sqrMagnitude > 1e-6f) c.heading = Mathf.Atan2(to.x, to.y) * Mathf.Rad2Deg;
             if (dist <= 0.02f) return true;
             if (!CanMove(c)) { c.state = CreatureState.Idle; return false; }   // out of reach of a body that can't move
@@ -866,7 +866,7 @@ namespace Evolution.Creatures
         /// </summary>
         bool StoreReachable(Creature c, Creature o)
         {
-            var st = o.form.stats; var card = c.form.ability;
+            var st = o.form.stats; var card = c.form.CardFor(c.Wounded);
             if (st == null || card == null) return false;
             float ls = LengthScale(o);
             float storeH = st.storeHeight * ls;
@@ -1118,7 +1118,7 @@ namespace Evolution.Creatures
         public bool PickMode(Creature c, Vector2 from, Vector2 to, bool fast, out MoveMode mode, out float sf, out float cf)
         {
             var w = _sim.world;
-            var card = c.form.ability;
+            var card = c.form.CardFor(c.Wounded);   // (229c)
             mode = MoveMode.Ground; sf = 1f; cf = 1f;
             int here = w.CellOf(from), next = w.CellOf(to);
             bool deep = next >= 0 && w.openWater[next] && !w.wadeable[next];
@@ -1192,7 +1192,7 @@ namespace Evolution.Creatures
             int a = w.CellOf(from), b = w.CellOf(to);
             if (a < 0 || b < 0) return;
             float drop = w.height[a] - w.height[b];
-            var card = c.form.ability;
+            var card = c.form.CardFor(c.Wounded);   // (229c)
             float safe = card == null || card.safeFall <= 0f ? float.PositiveInfinity : card.safeFall;
             falls++;
             if (drop <= safe) return;

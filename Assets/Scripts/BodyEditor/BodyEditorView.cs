@@ -307,7 +307,12 @@ namespace Evolution.BodyEditing
         /// The game's look of a body (designer tool 3): one mesh per rigid part (as <paramref name="t"/> groups them; all in
         /// one part without a template), each section drawn by its outer tissue only, around the part's pivot.
         /// </summary>
-        public static Mesh[] PartMeshes(BodyGraph g, RigTemplate t, out Vector3[] pivots)
+        public static Mesh[] PartMeshes(BodyGraph g, RigTemplate t, out Vector3[] pivots) => PartMeshes(g, t, out pivots, null);
+
+        /// <summary>Step 229d: dents and cuts (0 to 1 per section) drawn into the rings: the outer tissue darkens to a wound's red.</summary>
+        public static readonly Color WoundColour = new Color(0.45f, 0.06f, 0.05f);
+
+        public static Mesh[] PartMeshes(BodyGraph g, RigTemplate t, out Vector3[] pivots, float[] wound)
         {
             int np = t != null ? t.Parts : 1;
             pivots = t != null ? (Vector3[])t.partPivot.Clone() : new[] { Vector3.zero };
@@ -320,6 +325,7 @@ namespace Evolution.BodyEditing
                 int p = t != null ? t.partOf[i] : 0;
                 var l = s.layers[s.layers.Count - 1];
                 Color col = l.tissue >= 0 && l.tissue < g.tissues.Count ? TissueColor(g.tissues[l.tissue], l.tissue) : Color.gray;
+                if (wound != null && i < wound.Length && wound[i] > 0f) col = Color.Lerp(col, WoundColour, 0.75f * wound[i]);
                 const float inner = 0f;   // solid: the ends are closed discs
                 if (s.shape == SectionShape.Blob) Ball(data[p], s, pivots[p], inner, l.outer, 0f, col);
                 else Tube(data[p], s, pivots[p], inner, l.outer, 0f, col);

@@ -54,13 +54,17 @@ namespace Evolution.Creatures
             if (f == null) return false;
             if (f.id == ancestor) return true;
             long key = ((long)f.id << 32) | (uint)ancestor;
-            if (_descends.TryGetValue(key, out bool yes)) return yes;
+            bool yes;
+            lock (_descends) if (_descends.TryGetValue(key, out yes)) return yes;   // (Phase 32: asked from every core)
             yes = false;
             int d = 0;
             for (var x = f.parent; x != null && d < MemoryDepth; x = x.parent, d++)
                 if (x.id == ancestor) { yes = true; break; }
-            if (_descends.Count > 200000) _descends.Clear();
-            _descends[key] = yes;
+            lock (_descends)
+            {
+                if (_descends.Count > 200000) _descends.Clear();
+                _descends[key] = yes;
+            }
             return yes;
         }
 

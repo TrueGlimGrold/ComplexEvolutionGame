@@ -55,7 +55,7 @@ namespace Evolution.Creatures
         {
             int cell = w.CellOf(c.pos);
             if (cell < 0 || !w.openWater[cell] || w.wadeable[cell]) return false;
-            var card = c.form.ability;
+            var card = c.form.CardFor(c.Wounded);   // (229c)
             if (c.moveMode == MoveMode.Flying) return false;
             if (card == null) return false;   // (without a card nothing gets into deep water)
             if (card.buoyancy == "floats" && c.moveMode != MoveMode.Swimming) return false;

@@ -16,9 +16,10 @@ namespace Evolution.Creatures
         /// <summary>What a body is, as a few numbers on similar scales (a difference of 1 in one of them is a clear difference).</summary>
         float[] Signature(CreatureForm f)
         {
-            if (_signature.TryGetValue(f, out var v)) return v;
+            float[] v;
+            lock (_signature) if (_signature.TryGetValue(f, out v)) return v;
             v = SignatureOf(f, _sim.settings.crawlSecondsPerDay);
-            _signature[f] = v;
+            lock (_signature) _signature[f] = v;
             return v;
         }
 

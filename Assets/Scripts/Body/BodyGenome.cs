@@ -50,6 +50,7 @@ namespace Evolution.Body
                 {
                     x.Put(p + ".joint.bend", s.joint.maxBend); x.Put(p + ".joint.span", s.joint.bendLength);
                     x.Put(p + ".joint.ax", s.joint.axis.x); x.Put(p + ".joint.ay", s.joint.axis.y); x.Put(p + ".joint.az", s.joint.axis.z);
+                    if (s.joint.limp) x.Put(p + ".joint.limp", 1);   // (only a wounded body has one)
                 }
                 x.Put(p + ".l.n", s.layers.Count);
                 for (int k = 0; k < s.layers.Count; k++)
@@ -96,6 +97,7 @@ namespace Evolution.Body
                 {
                     s.joint.maxBend = x.F(p + ".joint.bend", 70f); s.joint.bendLength = x.F(p + ".joint.span", 1.6f);
                     s.joint.axis = new Vector3(x.F(p + ".joint.ax", 1f), x.F(p + ".joint.ay", 0f), x.F(p + ".joint.az", 0f));
+                    s.joint.limp = x.I(p + ".joint.limp", 0) != 0;
                 }
                 int nl = x.I(p + ".l.n", 0);
                 for (int k = 0; k < nl; k++)

@@ -288,7 +288,9 @@ namespace Evolution.Creatures
             deathCause = Wounds.Fatal(form.damage, this.damage);
         }
 
-        public Attack Attack => (form.attacks ?? AttackProfile.Estimate(form)).Best;
+        /// <summary>Step 229c: the attacks it fights with (its wounded ones when it is badly hurt); null: its form's.</summary>
+        public AttackProfile attacks;
+        public Attack Attack => (attacks ?? form.attacks ?? AttackProfile.Estimate(form)).Best;
     }
 
     public class FightResult

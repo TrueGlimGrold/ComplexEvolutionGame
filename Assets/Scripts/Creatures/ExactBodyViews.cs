@@ -20,6 +20,7 @@ namespace Evolution.Creatures
             public float lift;   // raises the designed pose so its lowest point is on the ground
             public RigTemplate template;   // its skeleton (null if it couldn't be built)
             public Vector3[] pos; public Quaternion[] rot;
+            public object builtFor;   // (229d: the wounded card a wounded look was built for)
         }
 
         struct Item
@@ -60,10 +61,38 @@ namespace Evolution.Creatures
             return l;
         }
 
+        readonly Dictionary<CreatureForm, Look> _woundedLooks = new Dictionary<CreatureForm, Look>();
+
+        /// <summary>
+        /// Step 229d: how a form looks 50% or more of the way to dead: its wounded body (cut-off sections missing, crushed joints
+        /// hanging as its wounded clips found them) with the dents and cuts drawn into its rings. Null until its tolerance is measured.
+        /// </summary>
+        Look WoundedLookOf(CreatureForm f)
+        {
+            var tol = f.ability?.tolerance;
+            if (tol == null || f.graph == null) return null;
+            if (_woundedLooks.TryGetValue(f, out var l) && l.builtFor == (object)f.ability.wounded) return l;
+            if (l != null) foreach (var m in l.parts) Object.DestroyImmediate(m);
+            int[] from = null;
+            var graph = f.ability.wounded != null ? Tolerance.Wounded(f.graph, tol, out from) : null;
+            if (graph == null) { graph = f.graph; from = null; }
+            RigTemplate t = null;
+            try { t = RigTemplate.From(graph); } catch { t = null; }
+            var wound = Tolerance.WoundShares(tol, graph.sections.Count, from);
+            l = new Look { parts = BodyEditorView.PartMeshes(graph, t, out var pivots, wound), pivots = pivots, template = t };
+            l.pos = new Vector3[l.parts.Length]; l.rot = new Quaternion[l.parts.Length];
+            float lowest = float.MaxValue;
+            foreach (var s in graph.sections) lowest = Mathf.Min(lowest, Mathf.Min(s.a.y, s.b.y) - s.MaxRadius);
+            l.lift = lowest == float.MaxValue ? 0f : -lowest;
+            l.builtFor = f.ability.wounded;
+            _woundedLooks[f] = l;
+            return l;
+        }
+
         /// <summary>The trial clip for what the creature is doing now (null: its designed pose).</summary>
         static AbilityClip ClipFor(Creature c)
         {
-            var card = c.form.ability;
+            var card = c.form.CardFor(c.Wounded && WoundedShown(c));   // (229d: a wounded body moves as its wounded trials found)
             if (card == null || card.clips == null) return null;
             string name = null;
             if (c.state == CreatureState.Moving)
@@ -82,19 +111,22 @@ namespace Evolution.Creatures
             return card.clips.TryGetValue(name, out var clip) ? clip : null;
         }
 
+
+        /// <summary>Whether a wounded body is drawn wounded (its form's tolerance is measured; then its clips are its wounded card's).</summary>
+        static bool WoundedShown(Creature c) => c.form.ability?.tolerance != null;
         public void Begin() => _items.Clear();
 
         /// <summary>Queues a creature for drawing this frame.</summary>
         public bool Add(Creature c, Vector3 ground, float scale, Color tint, float time)
         {
-            var look = LookOf(c.form);
+            var look = c.Wounded ? WoundedLookOf(c.form) ?? LookOf(c.form) : LookOf(c.form);
             if (look == null) return false;   // (a body that can't be built from sections: the old rig draws it)
             var clip = ClipFor(c);
             var root = Matrix4x4.TRS(ground, Quaternion.Euler(0f, c.heading, 0f), Vector3.one * scale);
             // Step 241: remember when its animation last changed, and what it was before.
             float now = Time.realtimeSinceStartup;
             if (!_switches.TryGetValue(c.id, out var sw) || sw.clip != clip) { sw = (clip, sw.clip, now); _switches[c.id] = sw; }
-            AbilityClip idleClip = null; c.form.ability?.clips?.TryGetValue("idle", out idleClip);
+            AbilityClip idleClip = null; c.form.CardFor(c.Wounded && WoundedShown(c))?.clips?.TryGetValue("idle", out idleClip);
             _items.Add(new Item { form = c.form, look = look, root = root, clip = clip, previous = sw.previous, idle = idleClip, since = now - sw.at, seconds = time + (c.id % 97) * 0.13f, tint = tint });
             return true;
         }
@@ -173,12 +205,17 @@ namespace Evolution.Creatures
             var drop = new List<CreatureForm>();
             foreach (var f in _looks.Keys) if (!keep.Contains(f)) drop.Add(f);
             foreach (var f in drop) { foreach (var m in _looks[f].parts) Object.DestroyImmediate(m); _looks.Remove(f); }
+            drop.Clear();
+            foreach (var f in _woundedLooks.Keys) if (!keep.Contains(f)) drop.Add(f);
+            foreach (var f in drop) { foreach (var m in _woundedLooks[f].parts) Object.DestroyImmediate(m); _woundedLooks.Remove(f); }
         }
 
         public void Clear()
         {
             foreach (var l in _looks.Values) foreach (var m in l.parts) Object.DestroyImmediate(m);
             _looks.Clear();
+            foreach (var l in _woundedLooks.Values) foreach (var m in l.parts) Object.DestroyImmediate(m);
+            _woundedLooks.Clear();
             _items.Clear();
             if (_material != null) Object.DestroyImmediate(_material);
         }

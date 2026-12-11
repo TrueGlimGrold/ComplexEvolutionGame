@@ -52,9 +52,17 @@ namespace Evolution.Sim
         /// <summary>The caves under a chunk, or null if it has none (built the first time they are asked for).</summary>
         public CaveVolume Cave(int ch)
         {
+            var built = _caveBuilt;
+            if (built != null && built[ch]) return _caves[ch];
+            lock (_caveLock) return CaveLocked(ch);   // (Phase 32: asked from every core)
+        }
+        readonly object _caveLock = new object();
+
+        CaveVolume CaveLocked(int ch)
+        {
             EnsureChunks();
             if (_caves == null) { _caves = new CaveVolume[_chunks.Length]; _caveBuilt = new bool[_chunks.Length]; }
-            if (!_caveBuilt[ch]) { _caveBuilt[ch] = true; _caves[ch] = BuildCave(ch); }
+            if (!_caveBuilt[ch]) { _caves[ch] = BuildCave(ch); _caveBuilt[ch] = true; }
             return _caves[ch];
         }
 

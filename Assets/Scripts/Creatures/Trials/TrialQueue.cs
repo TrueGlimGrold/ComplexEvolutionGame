@@ -15,6 +15,12 @@ namespace Evolution.Creatures.Trials
         readonly Queue<ITrial> _low = new Queue<ITrial>();
         readonly Dictionary<(string, ulong), object> _cache = new Dictionary<(string, ulong), object>();
         ITrial _current;
+        /// <summary>Phase 32 (step 267): trials running together in the shared physics world, and their places in it.</summary>
+        readonly List<IBatchedTrial> _together = new List<IBatchedTrial>();
+        readonly List<IBatchedTrial> _stepped = new List<IBatchedTrial>();
+        /// <summary>How many trials run at once (0 or 1: one at a time, each in its own world). A fixed number, not the cores:
+        /// the same trials run together on any computer.</summary>
+        public static int AtOnce = 0;
 
         // Stats
         public int Completed { get; private set; }
@@ -28,13 +34,13 @@ namespace Evolution.Creatures.Trials
         static readonly Stopwatch Clock = Stopwatch.StartNew();
 
         /// <summary>Trials waiting, plus the one running.</summary>
-        public int Pending => _queue.Count + _low.Count + (_current != null ? 1 : 0);
+        public int Pending => _queue.Count + _low.Count + (_current != null ? 1 : 0) + _together.Count;
         public int CacheSize => _cache.Count;
         /// <summary>Step 250: measured cards by body shape (size taken out, nearly-equal numbers rounded together), with the mass of
         /// the body that measured each. A near-identical body, or the same shape at another size, takes that card scaled to its mass.</summary>
         public readonly Dictionary<ulong, (object card, float mass)> nearCards = new Dictionary<ulong, (object, float)>();
         public int NearHits;
-        public ITrial Current => _current;
+        public ITrial Current => _current ?? (_together.Count > 0 ? _together[0] : null);
 
         /// <summary>Trials finished per second of real time, over the last 10 seconds.</summary>
         public float TrialsPerSecond
@@ -72,6 +78,7 @@ namespace Evolution.Creatures.Trials
         {
             if (other == null || other == this) return;
             if (_current != null) { while (!_current.Done) _current.Step(); FinishCurrent(); }   // one already running finishes here
+            while (_together.Count > 0) PumpTogether(int.MaxValue, double.MaxValue);   // (Phase 32: and those running together)
             while (_queue.Count > 0) other._queue.Enqueue(_queue.Dequeue());
             while (_low.Count > 0) other._low.Enqueue(_low.Dequeue());
             foreach (var kv in _cache) other._cache[kv.Key] = kv.Value;
@@ -90,6 +97,7 @@ namespace Evolution.Creatures.Trials
         /// </summary>
         public int Pump(int maxSteps, double maxMs)
         {
+            if (AtOnce > 1) return PumpTogether(maxSteps, maxMs);
             var sw = Stopwatch.StartNew();
             int steps = 0;
             while (steps < maxSteps && sw.Elapsed.TotalMilliseconds < maxMs)
@@ -115,6 +123,89 @@ namespace Evolution.Creatures.Trials
             return steps;
         }
 
+
+        /// <summary>
+        /// Phase 32 (step 267): up to <see cref="AtOnce"/> trials at a time. Each trial that can share the physics world takes a
+        /// place in it; every round each does its work, the shared world takes one physics step for all of them, and each reads
+        /// its bodies back. Trials that can't share run one step each as before. One round counts as one step.
+        /// </summary>
+        int PumpTogether(int maxSteps, double maxMs)
+        {
+            var sw = Stopwatch.StartNew();
+            int steps = 0;
+            if (_current != null) { while (!_current.Done) _current.Step(); FinishCurrent(); }   // (one started alone finishes alone)
+            while (steps < maxSteps && sw.Elapsed.TotalMilliseconds < maxMs)
+            {
+                while (_together.Count < AtOnce)
+                {
+                    var t = TakeNext();
+                    if (t == null) break;
+                    if (t is IBatchedTrial b) _together.Add(b);
+                    else { t.Begin(); while (!t.Done) t.Step(); _current = t; FinishCurrent(); }
+                }
+                if (_together.Count == 0) break;
+                _stepped.Clear();
+                foreach (var b in _together) if (!b.Done && b.StepBefore()) _stepped.Add(b);
+                if (_stepped.Count > 0)
+                {
+                    _stepped[0].SimulateShared();
+                    foreach (var b in _stepped) b.StepAfter();
+                }
+                steps++;
+                bool finished = false;
+                for (int i = 0; i < _together.Count; i++)
+                {
+                    var b = _together[i];
+                    if (!b.Done) continue;
+                    _together.RemoveAt(i--);
+                    Store(b.Kind, b.Key, b.Complete());
+                    b.Dispose();
+                    Completed++;
+                    _completionTimes.Enqueue(Clock.Elapsed.TotalSeconds);
+                    finished = true;
+                }
+                if (finished && maxMs < double.MaxValue) break;   // (play mode: finishing is a burst of work)
+            }
+            LastPumpMs = sw.Elapsed.TotalMilliseconds;
+            if (LastPumpMs > MaxPumpMs) MaxPumpMs = LastPumpMs;
+            _ = MsThisFrame;
+            _msThisFrame += LastPumpMs;
+            MsSpent += LastPumpMs;
+            StepsRun += steps;
+            return steps;
+        }
+
+        int FreeSlot()
+        {
+            for (int s = 0; ; s++) { bool used = false; foreach (var b in _together) if (b.Slot == s) { used = true; break; } if (!used) return s; }
+        }
+
+        /// <summary>The next trial to run (results from the cache are handed out on the way); null if none waits.</summary>
+        ITrial TakeNext()
+        {
+            lock (_lock)
+                while (_queue.Count > 0 || _low.Count > 0)
+                {
+                    var t = _queue.Count > 0 ? _queue.Dequeue() : _low.Dequeue();
+                    if (t.Form != null && t.Form.alive <= 0 && t.Form.parent != null) { Skipped++; t.Dispose(); continue; }
+                    if (t.UseCache && _cache.TryGetValue((t.Kind, t.Key), out var hit)) { t.CompleteFromCache(hit); CacheHits++; t.Dispose(); continue; }
+                    // An identical body already running: wait for its result rather than run it twice.
+                    bool twin = false;
+                    foreach (var b in _together) if (b.Kind == t.Kind && b.Key == t.Key) { twin = true; break; }
+                    if (twin && t.UseCache) { _low.Enqueue(t); if (_queue.Count == 0 && AllLowAreTwins()) return null; continue; }
+                    if (t is IBatchedTrial bt) bt.Slot = FreeSlot();   // (its place in the shared world before it builds anything)
+                    t.Begin();
+                    if (t.Done) { Store(t.Kind, t.Key, t.Complete()); t.Dispose(); Completed++; continue; }
+                    return t;
+                }
+            return null;
+        }
+
+        bool AllLowAreTwins()
+        {
+            foreach (var t in _low) { bool twin = false; foreach (var b in _together) if (b.Kind == t.Kind && b.Key == t.Key) { twin = true; break; } if (!twin) return false; }
+            return true;
+        }
         /// <summary>Runs one trial to the end right now (e.g. the founders' first race, which must finish before they can walk).</summary>
         public void RunNow(ITrial trial)
         {
@@ -181,6 +272,8 @@ namespace Evolution.Creatures.Trials
         {
             _current?.Dispose();
             _current = null;
+            foreach (var b in _together) b.Dispose();
+            _together.Clear();
             while (_queue.Count > 0) _queue.Dequeue().Dispose();
             while (_low.Count > 0) _low.Dequeue().Dispose();
         }

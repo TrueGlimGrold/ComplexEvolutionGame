@@ -251,6 +251,27 @@ namespace Evolution.Creatures
         public int Joints => stats.jointCount;
 
         /// <summary>Metres per sim day: its trials' walking (or running) speed times the seconds a day it spends moving.</summary>
+        /// <summary>Step 229c: the card a body of this form goes by: its wounded card when it is 50% or more of the way to dead
+        /// (once measured), otherwise its card.</summary>
+        public Body.Trials.AbilityCard CardFor(bool wounded) => wounded && _ability?.wounded != null ? _ability.wounded : _ability;
+
+        [NonSerialized] AttackProfile _woundedAttacks;
+        [NonSerialized] Body.Trials.AbilityCard _woundedFrom;
+        /// <summary>Step 229c: its attacks as its wounded card measured them, for a body 50% or more of the way to dead.</summary>
+        public AttackProfile AttacksFor(bool wounded)
+        {
+            var w = wounded ? _ability?.wounded : null;
+            if (w == null) return attacks;
+            if (_woundedFrom != w) { var p = AttackProfile.FromCard(w, stats?.intakeSection ?? -1); _woundedAttacks = p; _woundedFrom = w; }
+            return _woundedAttacks;
+        }
+
+        public float SpeedPerDay(float crawlSecondsPerDay, bool wounded)
+        {
+            var a = CardFor(wounded);
+            return a != null ? Mathf.Max(a.walk > 0f ? a.walk : a.run, 0f) * ExactSpeedScale * crawlSecondsPerDay : 0f;
+        }
+
         public float SpeedPerDay(float crawlSecondsPerDay) =>
             ability != null ? Mathf.Max(ability.walk > 0f ? ability.walk : ability.run, 0f) * ExactSpeedScale * crawlSecondsPerDay : 0f;
 

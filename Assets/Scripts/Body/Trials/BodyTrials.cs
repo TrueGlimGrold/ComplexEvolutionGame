@@ -67,6 +67,11 @@ namespace Evolution.Body.Trials
         public float bitesPerSecond, biteKgPerDay;
         /// <summary>Steps 228-231: blunt and sharp tolerance, the wounded body and the crush mass (null = not run).</summary>
         public ToleranceResult tolerance;
+        /// <summary>Step 229c: the card of its wounded body (every trial run again on it); null until measured, or when its
+        /// wounded body is the whole one (nothing crushed or cut off at half the hits to death).</summary>
+        [NonSerialized] public AbilityCard wounded;
+        /// <summary>This card is a wounded card (measured on a wounded body): it never gets a wounded card of its own.</summary>
+        [NonSerialized] public bool isWounded;
         /// <summary>Step 240: the best running movement its trials found (the network's weights), kept so it, or a child, can go on learning from it.</summary>
         public DriveGenome bestDrive;
         /// <summary>Step 227a, the grip trial: how hard (N) it must be pulled to come out of the ground (its weight plus what its gripping
@@ -88,7 +93,9 @@ namespace Evolution.Body.Trials
         /// a safe fall) scale with its size (the cube root of the mass ratio), what it can crush and carry with its mass, and its
         /// cost a metre with its mass; speeds and the rest are its parent's. The lists (attacks, senses, clips) are shared, not copied.
         /// </summary>
-        public AbilityCard ScaledTo(float massRatio)
+        public AbilityCard ScaledTo(float massRatio) => ScaledTo(massRatio, true);
+
+        AbilityCard ScaledTo(float massRatio, bool withWounded)
         {
             var c = (AbilityCard)MemberwiseClone();
             float m = Mathf.Clamp(massRatio, 0.01f, 100f), l = Mathf.Pow(m, 1f / 3f);
@@ -105,6 +112,7 @@ namespace Evolution.Body.Trials
                 c.tolerance = tr;
             }
             c.runCostPerMetre *= m; c.walkCostPerMetre *= m; c.climbCostPerMetre *= m; c.swimCostPerMetre *= m; c.flyCostPerMetre *= m;
+            c.wounded = withWounded && wounded != null && wounded != this ? wounded.ScaledTo(massRatio, false) : null;   // (one level: a wounded card has no wounded card)
             c.key = 0;   // not a measured card: never stored or shared as one
             return c;
         }
@@ -186,7 +194,12 @@ namespace Evolution.Body.Trials
             return new TrialPhysics("Ability trials");
         }
         public static void Give(TrialPhysics p) { if (p != null) Pool.Push(p); }
-        public static void Clear() { while (Pool.Count > 0) Pool.Pop().Dispose(); }
+        static TrialPhysics _shared;
+        /// <summary>Phase 32 (step 267): the one physics world trials share when they run together (each in its own place).</summary>
+        public static TrialPhysics Shared { get { if (_shared == null || !_shared.Alive) { _shared?.Dispose(); _shared = new TrialPhysics("Trials together"); Created++; } return _shared; } }
+        /// <summary>How far apart the trials sharing the world are (m).</summary>
+        public const float SlotSpacing = 600f;
+        public static void Clear() { while (Pool.Count > 0) Pool.Pop().Dispose(); _shared?.Dispose(); _shared = null; }
     }
 
     /// <summary>One lane of a stage: its world, its movement pattern and where the body starts.</summary>
@@ -263,16 +276,21 @@ namespace Evolution.Body.Trials
         /// <summary>Time spent inside the physics engine (the rest is muscles, fluids and tracking).</summary>
         public static long SimTicks, BuildTicks, DisposeTicks;
 
-        public RigTrialArena(RigTemplate t, List<LaneSpec> specs, float seconds)
+        /// <summary>Phase 32: its place in the shared trial world (-1: a world of its own).</summary>
+        readonly int _slot = -1;
+        public bool InShared => _slot >= 0;
+
+        public RigTrialArena(RigTemplate t, List<LaneSpec> specs, float seconds, int slot = -1)
         {
             _t = t;
             this.specs = specs;
             this.seconds = seconds;
-            _physics = TrialPhysicsPool.Take();
+            _slot = slot;
+            _physics = slot >= 0 ? TrialPhysicsPool.Shared : TrialPhysicsPool.Take();
             _flags = _physics.Separate ? HideFlags.None : HideFlags.HideAndDontSave;
             _root = new GameObject("Ability arena") { hideFlags = _flags };
             _physics.Adopt(_root);
-            _root.transform.position = new Vector3(0f, -3000f, 0f);
+            _root.transform.position = new Vector3(0f, -3000f, Mathf.Max(0, _slot) * TrialPhysicsPool.SlotSpacing);
             _ground = new PhysicsMaterial("ground") { staticFriction = 1f, dynamicFriction = 1f, bounciness = 0f };
             _spacing = Mathf.Max(4f, t.size * 4f + 2f);
             tipSpeed = new float[specs.Count]; tipReach = new float[specs.Count];
@@ -411,7 +429,26 @@ namespace Evolution.Body.Trials
         /// <summary>Removes a finished lane's bodies, one lane per step (removing many at once would stall a frame).</summary>
         public void Retire(int lane) { lanes[lane].Freeze(); _retired.Enqueue(lane); }
 
-        public void Step()
+        public void Step() { Before(); if (!InShared) SimulateOwn(); else SimulateShared(); After(); }
+
+        /// <summary>Phase 32: steps the world the trials running together share (once for all of them).</summary>
+        public static void SimulateShared()
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            TrialPhysicsPool.Shared.Simulate(Dt);
+            SimTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        /// <summary>Phase 32: steps the world it has to itself.</summary>
+        public void SimulateOwn()
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            _physics.Simulate(Dt);
+            SimTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        /// <summary>Phase 32: the work before a physics step (building, removing finished lanes, the muscles).</summary>
+        public void Before()
         {
             while (!Built) BuildNext();
             if (_retired.Count > 0)
@@ -422,9 +459,11 @@ namespace Evolution.Body.Trials
                 DisposeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - td;
             }
             foreach (var l in lanes) l.PreStep(Dt);
-            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            _physics.Simulate(Dt);
-            SimTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
+        /// <summary>Phase 32: the work after a physics step (reading the bodies back, tips, the balls).</summary>
+        public void After()
+        {
             for (int i = 0; i < lanes.Count; i++)
             {
                 var l = lanes[i];
@@ -449,7 +488,7 @@ namespace Evolution.Body.Trials
             foreach (var l in lanes) l.ReleaseMaterials();
             if (_ground != null) UnityEngine.Object.DestroyImmediate(_ground);
             DisposeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - td;
-            TrialPhysicsPool.Give(_physics);
+            if (!InShared) TrialPhysicsPool.Give(_physics);   // (the shared world stays)
         }
     }
 
@@ -458,7 +497,7 @@ namespace Evolution.Body.Trials
     /// body in some world, stepped one physics step at a time by the <see cref="TrialQueue"/>. Order: movement first, then
     /// senses, then attacks, then the rest. Stages a body can't do are skipped at once and record 0.
     /// </summary>
-    public sealed class AbilityTrial : ITrial
+    public sealed class AbilityTrial : IBatchedTrial
     {
         public const string KindName = "Ability card";
         delegate List<LaneSpec> LaneMaker();
@@ -564,41 +603,68 @@ namespace Evolution.Body.Trials
         public void Step()
         {
             if (Done) return;
+            if (!StepBefore()) return;
+            if (_arena.InShared) RigTrialArena.SimulateShared(); else _arena.SimulateOwn();
+            StepAfter();
+        }
+
+        /// <summary>Phase 32 (step 267): its place in the shared trial world when it runs beside others (-1: a world of its own).</summary>
+        public int Slot { get; set; } = -1;
+        string _what;
+
+        /// <summary>Its work before a physics step; false when this step needed none (starting, building a lane, a new wave).</summary>
+        public bool StepBefore()
+        {
+            if (Done) return false;
             _clock.Start();
-            var sw = _stepWatch; sw.Restart();
-            string what = "step";
-            if (_wave < 0) { NextWave(); what = "start"; }
-            if (_arena != null && !_arena.Built)
+            _stepWatch.Restart();
+            _what = "step";
+            bool physics = false;
+            if (_wave < 0) { NextWave(); _what = "start"; }
+            else if (_arena != null && !_arena.Built)
             {
-                what = "build lane " + _arena.lanes.Count;
+                _what = "build lane " + _arena.lanes.Count;
                 _arena.BuildNext();
                 if (_arena.Built) foreach (var s in _active) s.run.Bind(_arena);
             }
-            else if (_arena != null)
+            else if (_arena != null) { _arena.Before(); physics = true; }
+            if (!physics) EndStep();
+            else _clock.Stop();
+            return physics;
+        }
+
+        public void StepAfter()
+        {
+            _clock.Start();
+            _arena.After();
+            Card.stepsRun++;
+            bool all = true;
+            foreach (var s in _active)
             {
-                _arena.Step();
-                Card.stepsRun++;
-                bool all = true;
-                foreach (var s in _active)
+                if (s.finished) continue;
+                var r = s.run;
+                r.Time = _arena.Time;
+                if (r.Time >= r.seconds - 1e-4f || (s.doneEarly != null && r.Time > 0.2f && s.doneEarly(r)))
                 {
-                    if (s.finished) continue;
-                    var r = s.run;
-                    r.Time = _arena.Time;
-                    if (r.Time >= r.seconds - 1e-4f || (s.doneEarly != null && r.Time > 0.2f && s.doneEarly(r)))
-                    {
-                        what = "finish " + s.name;
-                        r.CopyTips(_arena);
-                        s.finish(r);
-                        s.finished = true;
-                        Card.stageMs[s.name] = Math.Round(r.Time / RigTrialArena.Dt);   // steps it ran
-                        for (int i = 0; i < r.specs.Count; i++) _arena.Retire(r.first + i);   // its bodies stop costing physics time
-                    }
-                    else all = false;
+                    _what = "finish " + s.name;
+                    r.CopyTips(_arena);
+                    s.finish(r);
+                    s.finished = true;
+                    Card.stageMs[s.name] = Math.Round(r.Time / RigTrialArena.Dt);   // steps it ran
+                    for (int i = 0; i < r.specs.Count; i++) _arena.Retire(r.first + i);   // its bodies stop costing physics time
                 }
-                if (all) { _arena.Dispose(); _arena = null; NextWave(); what = "next wave"; }
+                else all = false;
             }
-            double ms = sw.Elapsed.TotalMilliseconds;
-            if (ms > MaxStepMs) { MaxStepMs = ms; MaxStepWhat = what; }
+            if (all) { _arena.Dispose(); _arena = null; NextWave(); _what = "next wave"; }
+            EndStep();
+        }
+
+        public void SimulateShared() => RigTrialArena.SimulateShared();
+
+        void EndStep()
+        {
+            double ms = _stepWatch.Elapsed.TotalMilliseconds;
+            if (ms > MaxStepMs) { MaxStepMs = ms; MaxStepWhat = _what; }
             _stepTimes.Add((float)ms);
             _clock.Stop();
         }
@@ -622,7 +688,7 @@ namespace Evolution.Body.Trials
                     _active.Add(s);
                 }
                 if (_active.Count == 0) continue;
-                _arena = new RigTrialArena(_t, specs, longest);
+                _arena = new RigTrialArena(_t, specs, longest, Slot);
                 return;
             }
             Finish();

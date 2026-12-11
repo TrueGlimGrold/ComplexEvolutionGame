@@ -198,7 +198,7 @@ namespace Evolution.Creatures
         /// <summary>The cost for this body to take a link of the navigation graph, in walk-metres (infinity: it can't).</summary>
         float LinkCost(Creature c, in NavLink l, in NavNode from)
         {
-            var card = c.form.ability;
+            var card = c.form.CardFor(c.Wounded);   // (229c)
             float len = Mathf.Max(0.1f, l.length);
             if (card == null)
             {

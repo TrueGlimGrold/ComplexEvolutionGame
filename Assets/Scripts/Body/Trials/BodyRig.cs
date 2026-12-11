@@ -173,7 +173,7 @@ namespace Evolution.Body.Trials
                 else axes = new[] { e1, e2 };
                 float bend = Mathf.Max(0.02f, st.jointBend[si]);
                 if (s.joint.kind == JointKind.Flexible) bend = Mathf.Min(bend, 25f * Mathf.Deg2Rad);
-                float torque = st.jointTorque[si];
+                float torque = s.joint.limp ? 0f : st.jointTorque[si];   // (229b: a crushed joint drives nothing)
                 // Controller gains as the gait race has them: full force at ~11 degrees off, about critically damped.
                 int pp = t.partOf[s.parent];
                 float li = PartInertia(t, p), lp = PartInertia(t, pp);

@@ -93,6 +93,8 @@ namespace Evolution.Creatures
         /// <summary>Phase 31: a copy of a lower chunk's body (not simulated), the size its chunk has it at, and how fast it grows back (of full size a day).</summary>
         [System.NonSerialized] public bool copy;
         /// <summary>Phase 32: a decision waiting to be started, and how many decisions it has made (its own random numbers).</summary>
+        /// <summary>Step 229c: 50% or more of the way to dead: it goes by its wounded card.</summary>
+        public bool Wounded => health <= 0.5f;
         [System.NonSerialized] public bool pending;
         [System.NonSerialized] public CreatureActivity pendAct;
         [System.NonSerialized] public Target pendAim;
@@ -379,6 +381,7 @@ namespace Evolution.Creatures
                 SimProfiler.Stop(SimProfiler.Section.Trials, tTrials);
             }
             // Ability cards get what is left of the trial time (and the same step budget in headless runs).
+            TrialQueue.AtOnce = s.trialsTogether;   // (Phase 32, step 267)
             if (s.abilityCards && abilityTrials.Pending > 0)
             {
                 long tCards = SimProfiler.Start();
@@ -648,7 +651,7 @@ namespace Evolution.Creatures
         public Combatant AsCombatant(Creature c)
         {
             if (c.wounds == null || c.wounds.Length != c.form.damage.parts.Length) c.wounds = new float[c.form.damage.parts.Length];
-            return new Combatant(c.form, c.wounds, $"{c.form.name}#{c.id}") { strength = Strength(c), toughness = Toughness(c) * HealthScale(c) };
+            return new Combatant(c.form, c.wounds, $"{c.form.name}#{c.id}") { strength = Strength(c), toughness = Toughness(c) * HealthScale(c), attacks = c.form.AttacksFor(c.Wounded) };
         }
 
         /// <summary>
@@ -816,7 +819,7 @@ namespace Evolution.Creatures
             x[CreatureBrain.Health] = Mathf.Min(x[CreatureBrain.Health], WoundHealth(self));
             DescribeCreature(self, other, x);
             self.form.brain.Think(x, _think);
-            bool canStrike = self.form.attacks?.Best != null;
+            bool canStrike = self.form.AttacksFor(self.Wounded)?.Best != null;
             float attack = canStrike ? _think[(int)CreatureActivity.Attack] : float.NegativeInfinity;
             float run = _think[(int)CreatureActivity.Avoid];
             bool attacking = self.activity == CreatureActivity.Attack && self.aim.body == other;
@@ -842,7 +845,7 @@ namespace Evolution.Creatures
         /// </summary>
         float FleeSpeed(Creature c, float v, float flee)
         {
-            var card = c.form.ability;
+            var card = c.form.CardFor(c.Wounded);   // (229c)
             if (!c.form.Exact || card == null) return v * flee;
             float run = Mathf.Max(card.run, card.walk) * CreatureForm.ExactSpeedScale * c.fx.speed * SpeedScale(c);
             return Mathf.Min(v * flee, Mathf.Max(v, run));
@@ -850,7 +853,7 @@ namespace Evolution.Creatures
 
         /// <summary>Metres a second it moves when it hurries (its ability card; wounds slow it).</summary>
         float SpeedPerSecond(Creature c) =>
-            c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) / Mathf.Max(1e-3f, _sim.settings.crawlSecondsPerDay) * c.fx.speed * SpeedScale(c);
+            c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay, c.Wounded) / Mathf.Max(1e-3f, _sim.settings.crawlSecondsPerDay) * c.fx.speed * SpeedScale(c);
 
         /// <summary>Applies one hit to a creature (e.g. from a hazard or a test). Returns what happened.</summary>
         public string Hurt(Creature c, float damage, DamageType type)
@@ -1018,7 +1021,7 @@ namespace Evolution.Creatures
             float d = Mathf.Max(3f, c.form.Length * 2f);
             for (int k = 0; k < 8; k++)
             {
-                float h = k * 45f + Rand(-15f, 15f);
+                float h = k * 45f + (_sim.settings.decideOnAllCores ? DecideRand(c, -15f, 15f) : Rand(-15f, 15f));
                 float wet = Wetness(c.pos + Dir(h) * d);
                 if (wet > bestWet) { bestWet = wet; best = h; }
             }
@@ -1144,7 +1147,7 @@ namespace Evolution.Creatures
         /// (creatures crawl only a metre or two a day; a long trip to food that may be gone on arrival is a waste of a life).
         /// </summary>
         float FoodReach(Creature c, bool dark) =>
-            Mathf.Min(dark ? 0.5f * c.form.Length + 1f : SenseRange(c.form.body) * c.fx.sight, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay) * c.fx.speed * 10f));
+            Mathf.Min(dark ? 0.5f * c.form.Length + 1f : SenseRange(c.form.body) * c.fx.sight, Mathf.Max(2f, c.form.SpeedPerDay(_sim.settings.crawlSecondsPerDay, c.Wounded) * c.fx.speed * 10f));
 
         static readonly float[] SteerAngles = { 35f, -35f, 70f, -70f, 105f, -105f };
 

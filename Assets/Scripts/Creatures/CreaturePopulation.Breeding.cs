@@ -282,11 +282,37 @@ namespace Evolution.Creatures
                 f.ability = card;
                 if (card != null) f.attacks = AttackProfile.FromCard(card, f.stats?.intakeSection ?? -1);   // Phase 20: its attacks are what its card measured
                 if (card != null && shape != 0UL && mass > 0f) lock (abilityTrials.nearCards) abilityTrials.nearCards[shape] = (card, mass);
+                if (card != null && card.tolerance != null && card.tolerance.Maimed && card.wounded == null) QueueWoundedCard(card, g);   // step 229c
             });
             trial.StartFrom = f.parent?.ability?.bestDrive;   // step 240: a child goes on learning from what its parent learned
             if (now) abilityTrials.RunNow(trial); else abilityTrials.Enqueue(trial);
         }
 
+
+        /// <summary>
+        /// Step 229c: every trial run again on the body's wounded body (crushed joints limp, cut-off parts gone), at low priority
+        /// (it never delays a new form's own card). The result is the card's <see cref="Body.Trials.AbilityCard.wounded"/>, shared
+        /// by every form with that card.
+        /// </summary>
+        void QueueWoundedCard(Body.Trials.AbilityCard card, Body.BodyGraph g)
+        {
+            if (!_sim.settings.woundedCards || card.isWounded) return;
+            var w = Body.Trials.Tolerance.Wounded(g, card.tolerance);
+            if (w == null || w.sections.Count == 0) return;
+            var trial = new Body.Trials.AbilityTrial(w, (wc, cached) =>
+            {
+                // (Never a loop: a card that is already some body's own card, or is the card itself, is not taken as a wounded card.)
+                if (wc == null || wc == card || card.wounded != null || wc.wounded != null) return;
+                wc.isWounded = true;
+                card.wounded = wc;
+                woundedCards++;
+            });
+            trial.StartFrom = card.bestDrive;
+            abilityTrials.Enqueue(trial, true);
+        }
+
+        /// <summary>Wounded cards measured so far (229c).</summary>
+        public int woundedCards;
         /// <summary>
         /// Step 250: the key of a body's shape: its genes with its size taken out (scaled so its longest extent is 1 m) and nearly
         /// equal numbers rounded together (<see cref="Organism.Genes.NearHash"/>). The brain is not part of it.

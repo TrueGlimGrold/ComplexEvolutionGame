@@ -50,7 +50,11 @@ namespace Evolution.Sim
         [Tooltip("Phase 31 (step 259): each biome gets a tile for each kind of ground it has enough of (off: one tile per 4 squares, as before).")]
         public bool tilesByGround = false;
         [Tooltip("Phase 32 (step 266): bodies decide on all processor cores (the same results on any number of cores).")]
-        public bool decideOnAllCores = false;
+        public bool decideOnAllCores = true;
+        [Tooltip("Phase 32 (step 267): how many trials run at once in one shared physics world (0 or 1: one at a time). The same trials give the same cards every time, but not exactly the cards they get one at a time.")]
+        [Range(0, 8)] public int trialsTogether = 0;
+        [Tooltip("Step 229c: every trial runs again on each body's wounded body, and a body 50% or more of the way to dead goes by that wounded card.")]
+        public bool woundedCards = true;
         [Tooltip("Phase 31 (step 260): days each biome runs in its turn; every biome's turn is as long. 1: the biomes take one day each in turn.")]
         [Range(1f, 360f)] public float biomeTurnDays = 1f;
         [Tooltip("Phase 31 (step 260): a biome waiting for its turn is kept as text (its bodies and chunks), to hold big worlds in memory.")]

@@ -517,6 +517,8 @@ namespace Evolution.BodyEditing
             // Step 239: another round from its best so far; a result replaces the old one only where it is better.
             if (_card != null && !_cardStale && GUILayout.Button(new GUIContent("Train more", "Runs another round of trials, starting from the best movement found so far. Each number (and its clip) is kept from whichever round did better."))) TrainMore();
             GUI.enabled = true;
+            if (_card != null && !_cardStale && _card.tolerance != null && GUILayout.Button(new GUIContent("Run the trials wounded", "Step 229c: every trial again on its wounded body, as it is halfway to dead (crushed joints limp, cut-off sections gone, dents and cuts drawn dark red).")))
+                StartWoundedTrials();
             if (_card == null) return;
             if (_cardStale) GUILayout.Label("<color=#ffcc66>The body changed since these results: run the trials again.</color>", _rich);
 
@@ -549,6 +551,7 @@ namespace Evolution.BodyEditing
 
             _cardScroll = GUILayout.BeginScrollView(_cardScroll);
             GUILayout.Label(CardText(_card, _s.Stats), _rich);
+            if (_card.wounded != null) GUILayout.Label("<b>Wounded</b> (50% or more of the way to dead): " + _card.wounded.Summary(), _rich);   // (232)
             // Phase 25 (step 223): its temperature trial, on the card (run again when the card changes).
             if (_tempFor != _card || _tempCard == null)
             {

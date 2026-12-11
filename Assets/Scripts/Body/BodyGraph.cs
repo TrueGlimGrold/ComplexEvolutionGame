@@ -59,6 +59,8 @@ namespace Evolution.Body
         public float bendLength = 1.6f;
         /// <summary>Hinge axis in body space (ignored for other kinds).</summary>
         public Vector3 axis = Vector3.right;
+        /// <summary>Step 229b: crushed on a wounded body: the joint no longer works, its muscles drive nothing and it hangs.</summary>
+        public bool limp;
 
         public bool IsJoint => kind != JointKind.Fused;
         public SectionJoint Clone() => (SectionJoint)MemberwiseClone();

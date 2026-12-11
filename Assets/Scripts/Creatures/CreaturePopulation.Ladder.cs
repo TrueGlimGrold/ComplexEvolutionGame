@@ -294,6 +294,13 @@ namespace Evolution.Creatures
     {
         /// <summary>Fewer bodies than this are not worth spreading over the cores.</summary>
         public const int DecideParallelMin = 48;
+        /// <summary>How many cores deciding may use (0: all). For tests.</summary>
+        public static int DecideCores = 0;
+        /// <summary>Test only: checks every decision made on all cores against the same decision made alone.</summary>
+        public static bool DecideCheck;
+        public static int DecideMismatches;
+        public static string DecideMismatch;
+        readonly Dictionary<Creature, int> _decBefore = new Dictionary<Creature, int>();
         float[] _due = new float[0];
         bool[] _thinks = new bool[0];
         readonly List<Creature> _deciders = new List<Creature>();
@@ -318,11 +325,28 @@ namespace Evolution.Creatures
             _deciders.Clear();
             for (int i = 0; i < n; i++)
                 if (_due[i] >= 0f && (_thinks[i] = TickStart(creatures[i], _due[i])) && !creatures[i].dead) _deciders.Add(creatures[i]);
+            if (DecideCheck) { _decBefore.Clear(); foreach (var c in _deciders) _decBefore[c] = c.decisions; }
             _sim.PrepareCarcassGrid();   // (built once here, read from every core)
+            SimThread.MarkMainIfUnset();
+            _ = _sim.world.ChunkOfCell;   // (the chunk table is built on first use: build it here, before every core reads it)
             long t0 = SimProfiler.Start();
             if (_deciders.Count >= DecideParallelMin)
-                System.Threading.Tasks.Parallel.For(0, _deciders.Count, k => DecideInner(_deciders[k]));
+                System.Threading.Tasks.Parallel.For(0, _deciders.Count, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = DecideCores > 0 ? DecideCores : -1 }, k => DecideInner(_deciders[k]));
             else foreach (var c in _deciders) DecideInner(c);
+            if (DecideCheck && _deciders.Count >= DecideParallelMin)
+            {
+                // (Test only: decides again one by one and counts the bodies whose choice came out otherwise.)
+                foreach (var c in _deciders)
+                {
+                    var act = c.pendAct; var aim = c.pendAim; float sc = c.pendScore; int dec = c.decisions; float tm = c.decisionTimer;
+                    c.decisions = _decBefore[c]; DecideInner(c);
+                    if (c.pendAct != act || !c.pendAim.Same(aim) || c.pendScore != sc || c.decisions != dec || c.decisionTimer != tm)
+                    {
+                        DecideMismatches++;
+                        DecideMismatch ??= $"body {c.id}: {act} score {sc:R} vs {c.pendAct} score {c.pendScore:R}, aim {aim.Pos} vs {c.pendAim.Pos}";
+                    }
+                }
+            }
             SimProfiler.Stop(SimProfiler.Section.Decide, t0);
             for (int i = 0; i < n; i++)
             {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Evolution.Body;
 using Evolution.Body.Trials;
 using Evolution.Viewing;
 using UnityEngine;
@@ -49,12 +50,13 @@ namespace Evolution.BodyEditing
         }
 
         /// <summary>Runs the whole suite, or only the stages named (later stages start from the best running found, so "run" comes too).</summary>
-        public void StartTrials(ICollection<string> only, DriveGenome from = null)
+        public void StartTrials(ICollection<string> only, DriveGenome from = null, BodyGraph body = null, float[] wound = null)
         {
             if (_s.Problem != null) { Say("The body can't be built yet: " + _s.Problem); return; }
             StopTrials();
             _clipName = null; _view.RestPose();
-            _trialBody = _s.body.Clone();
+            _trialBody = body ?? _s.body.Clone();
+            _woundedRun = body != null;
             _rerun = only != null ? new HashSet<string>(only) : null;
             if (_rerun != null) _rerun.Add("run");
             _trial = new AbilityTrial(_trialBody, null, _rerun) { StartFrom = from };
@@ -64,11 +66,25 @@ namespace Evolution.BodyEditing
             _watchStage = null;
             _lastPose.Clear(); _trails.Clear(); _tryLabels.Clear();
             ClearWatchMeshes();
-            _watchMeshes = BodyEditorView.PartMeshes(_trialBody, _trial.Template, out _);
+            _watchMeshes = BodyEditorView.PartMeshes(_trialBody, _trial.Template, out _, wound);
             _rightTab = 1;   // the Trials tab: what is running, and which one to watch
             Say(_rerun == null ? "Running the trials: watch them on the right, or pick another trial to watch." : $"Running {string.Join(", ", only)} again...");
         }
 
+
+        bool _woundedRun;
+        /// <summary>Step 232: runs every trial on the body's wounded body (from its tolerance trial), drawn with its wounds.</summary>
+        public void StartWoundedTrials()
+        {
+            var tol = _card?.tolerance;
+            if (tol == null) { Say("Run all the trials first: the tolerance trial finds the wounded body."); return; }
+            var w = Tolerance.Wounded(_s.body, tol, out var from);
+            if (w == null) { Say("Halfway to dead nothing is crushed or cut off: its wounded body moves as the whole one (its dents and cuts only show)."); return; }
+            var keep = _card;
+            StartTrials(null, _card.bestDrive, w, Tolerance.WoundShares(tol, w.sections.Count, from));
+            _card = keep;
+            Say($"Running the trials on its wounded body: {tol.woundedCrushed.Count} joints crushed (limp), {tol.woundedCut.Count} sections cut off.");
+        }
         public void StopTrials()
         {
             _trial?.Dispose(); _trial = null;
@@ -102,6 +118,15 @@ namespace Evolution.BodyEditing
             if (!_trial.Done) { DrawTrial(); return; }
 
             var card = (AbilityCard)_trial.Complete();
+            if (_woundedRun && _card != null)
+            {
+                _card.wounded = card;
+                _woundedRun = false;
+                Say($"The wounded body's trials done in {_trialMs / 1000.0:0.0} s: " + card.Summary());
+                StopTrials();
+                _viewDirty = true;
+                return;
+            }
             bool partial = _rerun != null && _card != null;
             if (partial)
             {
