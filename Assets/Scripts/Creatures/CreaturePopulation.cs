@@ -33,15 +33,18 @@ namespace Evolution.Creatures
         public float y;
         /// <summary>The film of microbes on the cave floor at <see cref="place"/> (food that needs no light).</summary>
         public bool film;
+        /// <summary>Designer 2026-12-11: the lower rungs' life standing on the ground here (square states, not bodies).</summary>
+        public bool square;
 
         public bool None => body == null && carcass == null && !water && !hasPlace;
         public object Ref => (object)body ?? carcass;
         public Vector2 Pos => body != null ? body.pos : carcass != null ? carcass.pos : place;
-        public bool Same(Target o) => Ref != null ? Ref == o.Ref : o.Ref == null && water == o.water && film == o.film && hasPlace == o.hasPlace && underground == o.underground && (place - o.place).sqrMagnitude < 0.25f;
+        public bool Same(Target o) => Ref != null ? Ref == o.Ref : o.Ref == null && water == o.water && film == o.film && square == o.square && hasPlace == o.hasPlace && underground == o.underground && (place - o.place).sqrMagnitude < 0.25f;
         public static Target Place(Vector2 p) => new Target { hasPlace = true, place = p };
         public static Target PlaceBelow(Vector2 p, float floorY) => new Target { hasPlace = true, place = p, underground = true, y = floorY };
         public static Target Water(Vector2 p) => new Target { water = true, hasPlace = true, place = p };
         public static Target Film(Vector2 p, float floorY) => new Target { film = true, hasPlace = true, place = p, underground = true, y = floorY };
+        public static Target Square(Vector2 p) => new Target { square = true, hasPlace = true, place = p };
         public static Target Of(Creature c) => new Target { body = c };
         public static Target Of(Carcass c) => new Target { carcass = c };
     }
@@ -92,6 +95,8 @@ namespace Evolution.Creatures
         [System.NonSerialized] public Vector2 trail, rangeMin, rangeMax;
         /// <summary>Phase 31: a copy of a lower chunk's body (not simulated), the size its chunk has it at, and how fast it grows back (of full size a day).</summary>
         [System.NonSerialized] public bool copy;
+        /// <summary>Designer 2026-12-11: the patch of ground (a chunk-sized square round a bigger body) a copy was laid on.</summary>
+        [System.NonSerialized] public long copyBlock;
         /// <summary>Phase 32: a decision waiting to be started, and how many decisions it has made (its own random numbers).</summary>
         /// <summary>Step 229c: 50% or more of the way to dead: it goes by its wounded card.</summary>
         public bool Wounded => health <= 0.5f;

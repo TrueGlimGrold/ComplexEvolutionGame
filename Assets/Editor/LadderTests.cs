@@ -100,58 +100,74 @@ namespace Evolution.EditorTools
                 Check(chunk != null && ft.rungs.Count == 1 && chunk.sim.world.activeW < side, $"255 the small-room species gets a chunk of its own ({ft.rungs.Count} chunk, {chunk?.sim.world.activeW} cells a side, the tile {side})");
                 if (chunk != null)
                 {
+                    int fi = tw.tiles.IndexOf(ft);
+                    void Again() { ft = tw.tiles[fi]; fp = ft.Pop; chunk = ft.rungs.FirstOrDefault(); }   // (a tile that outgrew its ground is made again)
                     var cp = chunk.Pop;
-                    int real = cp.creatures.Count(c => !c.dead && !c.copy), copies = fp.creatures.Count(c => !c.dead && c.copy);
-                    var treeSp = fp.SpeciesOf(trees[0].form);
+                    int real = cp.creatures.Count(c => !c.dead && !c.copy);
+                    var treeSp = cp.SpeciesOf(cp.creatures.First(c => !c.dead).form);
                     Check(real > 0 && real <= treesIn && fp.creatures.Count(c => !c.dead && !c.copy && c.form.rooted) == 0,
                           $"its bodies on the chunk's part of the tile went into the chunk ({real} of {treesIn}); none of them live on the tile any more");
-                    Check(copies >= real * 4 && fp.copyCount == copies && fp.Bodies == fp.creatures.Count - copies,
-                          $"256 on the tile they stand as copies over all its ground ({copies}), not counted as living bodies");
-                    Check(treeSp != null && treeSp.alive > 0 && !treeSp.Extinct, "its species is still alive on the tile (as copies), not extinct");
-                    var aCopy = fp.creatures.First(c => c.copy && !c.dead);
-                    float age0 = aCopy.age, realAge0 = cp.creatures.First(c => !c.dead).age;
-                    for (int d = 0; d < 3; d++) tw.Advance(1f);
+                    var layer = ft.sim.squareLayers.FirstOrDefault(l => l.source == chunk);
+                    float standing = cp.creatures.Where(c => !c.dead).Sum(c => c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f))) / (chunk.sim.world.activeW * chunk.sim.world.activeH * chunk.sim.world.CellArea);
+                    Check(layer != null && fp.copyCount == 0 && Mathf.Abs(layer.capPerM2 - standing) <= 0.2f * standing + 1e-4f,
+                          $"256 one rung up the chunk is the state of its squares, not bodies: {layer?.capPerM2:0.###} kg per m² standing (the chunk holds {standing:0.###}), {fp.copyCount} copies");
+                    Check(treeSp != null && treeSp.alive > 0 && !treeSp.Extinct, "its species lives on in the chunk");
+                    float realAge0 = cp.creatures.First(c => !c.dead).age;
+                    for (int d = 0; d < 3; d++) { tw.Advance(1f); Again(); }
+                    cp = chunk.Pop; layer = ft.sim.squareLayers.FirstOrDefault(l => l.source == chunk);
                     var aReal = cp.creatures.FirstOrDefault(c => !c.dead);
-                    Check(aCopy.age == age0 && aReal != null && aReal.age > realAge0, "copies are not simulated (no ageing); the chunk's bodies are");
-                    // 257/258: what the bodies above did to the copies is done to the chunk.
+                    Check(layer != null && aReal != null && aReal.age > realAge0, $"the chunk's bodies are simulated on their own scale (the tile now {ft.sim.world.activeW * ft.sim.world.cellSize:0} m, cells of {ft.sim.world.cellSize} m)");
+                    // 257/258: what the bodies above did to the squares is done to the chunk, on average.
                     float g0 = cp.creatures.Where(c => !c.dead).Sum(c => c.growth * c.form.body.mass);
-                    var cf = fp.creatures.First(c => c.copy && !c.dead).form;
-                    fp.copyKgEaten[cf] = 0.3f * g0 * (fp.creatures.Count(c => c.copy) / (float)Mathf.Max(1, real));
-                    int killedN = 0;
-                    foreach (var c in fp.creatures.Where(c => c.copy && !c.dead).Take(10)) { c.dead = true; c.deathCause = "Killed"; killedN++; }
-                    fp.RemoveDead();
-                    tw.Advance(1f);
+                    var tw0 = ft.sim.world;
+                    int cell0 = tw0.CellOf(new Vector2(-tw0.extent * 0.5f + 0.5f * tw0.cellSize, -tw0.extent * 0.5f + 0.5f * tw0.cellSize));
+                    float crushed0 = layer.crushed;
+                    for (int i = 0; i < 40; i++) ft.sim.TrampleSquares((tw0.activeH - 1 - i % tw0.activeH) * tw0.size + (tw0.activeW - 1 - (i / tw0.activeH) % tw0.activeW), 1e5f, 2f);
+                    Check(layer.crushed > crushed0, $"a heavy body walking over the squares crushes what can't take its weight ({layer.crushed:0.00} kg)");
+                    float before = ft.sim.SquareKgAt(cell0);
+                    var food = new float[CreatureNutrition.Count];
+                    float ate = 0f;
+                    for (int i = 0; i < tw0.activeW * tw0.activeH && ate < 0.3f * g0; i++) { int cc = (i / tw0.activeW) * tw0.size + i % tw0.activeW; ate += ft.sim.TakeSquareKg(cc, 0.3f * g0, food, out _); }
+                    Check(before > 0f && ate > 0f && food.Sum() > 0f, $"a bigger body grazes the squares: {ate:0.00} kg taken, of what the chunk's bodies are made");
+                    tw.Advance(1f); Again(); cp = chunk.Pop;
                     float g1 = cp.creatures.Where(c => !c.dead).Sum(c => c.growth * c.form.body.mass);
-                    Check(chunk.saved.bittenKg > 0f && g1 < g0, $"257 kg bitten off the copies are bitten off the chunk's bodies ({chunk.saved.bittenKg:0.0} kg; their mass {g0:0.0} -> {g1:0.0} kg)");
-                    Check(chunk.saved.killsPerM2Day.Values.Any(v => v > 0f), $"258 copies killed ({killedN}) are handed down as kills per m² for the chunk's next pass");
-                    // 262: a body coming in over the tile's edge finds the copies as their chunk left them.
-                    var bitten = fp.creatures.First(c => c.copy && !c.dead);
-                    bitten.growth = bitten.copyGrowth * 0.2f;
-                    fp.RenewAround(bitten.pos, 1f);
-                    Check(Mathf.Approximately(bitten.growth, bitten.copyGrowth), "262 a traveller crossing the edge comes onto ground with the chunk's numbers (the copies there renewed)");
+                    Check(chunk.saved.bittenKg > 0f && g1 < g0, $"257 back at the bottom of the ladder the kg grazed above is taken off the chunk's bodies ({chunk.saved.bittenKg:0.0} kg; their mass {g0:0.0} -> {g1:0.0} kg)");
+                    Check(chunk.saved.killed > 0f || chunk.saved.killsPerM2Day.Values.Any(v => v > 0f), $"258 and the bodies crushed above are killed in the chunk, on average ({chunk.saved.killed} so far)");
+                    // Regrowth and step 262.
+                    layer = ft.sim.squareLayers.First(l => l.source == chunk);
+                    int cell1 = cell0;
+                    layer.kg[cell1] = 0f;
+                    tw.Advance(2f); Again(); layer = ft.sim.squareLayers.First(l => l.source == chunk);
+                    Check(layer.kg[cell1] > 0f, $"grazed squares grow back at the chunk's rate ({layer.regrowPerDay:0.###} of the gap a day)");
+                    layer.kg[cell1] = 0f;
+                    ft.sim.RefillSquares(ft.sim.world.CellCenter(cell1), 0.1f);
+                    Check(Mathf.Approximately(layer.kg[cell1], layer.capPerM2 * ft.sim.world.CellArea), "262 a traveller crossing the edge comes onto squares as their chunk left them");
                     // 263: whole-population mutants.
+                    cp = chunk.Pop;
                     Check(cp.standsFor > 1.5f && cp.MutationChance > ws.creatureMutationChance, $"263 the chunk stands for {cp.standsFor:0.0} copies of itself; a birth there is a mutant {cp.MutationChance:P1} of the time (one body: {ws.creatureMutationChance:P1})");
                     int forms0 = cp.forms.Count;
                     var mutant = cp.SpawnMutant();
                     Check(mutant != null && cp.forms.Count == forms0 + 1 && !mutant.copy, "a sleeping chunk's mutant becomes a real body, of a new form");
-                    // Copies laid again each month from the chunk's newest frame.
+                    // The squares are set again each month from the chunk's frames (its animation).
                     float relay0 = ft.lastCopyDay;
-                    for (int d = 0; d < 31; d++) tw.Advance(1f);
-                    Check(ft.lastCopyDay > relay0 && chunk.saved.lastFrame >= 0, $"256 the copies are laid again each month from the chunk's frames (last on day {ft.lastCopyDay:0})");
+                    for (int d = 0; d < 31; d++) { tw.Advance(1f); Again(); }
+                    Check(ft.lastCopyDay > relay0 && chunk.saved.lastFrame >= 0 && chunk.saved.Newest.Count > 0, $"256 the squares are set again each month from the chunk, whose bodies are kept as monthly frames to show (last on day {ft.lastCopyDay:0})");
                     // Saves keep the chunk.
+                    cp = chunk.Pop;
                     string json = JsonUtility.ToJson(tw.ToSave(5));
                     var back = TiledWorld.FromSave(JsonUtility.FromJson<TiledSave>(json), new SimSettings());
-                    var bft = back.tiles[tw.tiles.IndexOf(ft)];
-                    Check(bft.rungs.Count == 1 && bft.rungs[0].Pop.creatures.Count(c => !c.dead) == cp.creatures.Count(c => !c.dead && !c.copy),
-                          "a save keeps the tile's chunk and its bodies");
-                    // Back up: with no roamers left, one rung: the chunk's bodies are laid over the tile again.
+                    var bft = back.tiles[fi];
+                    Check(bft.rungs.Count == 1 && bft.rungs[0].Pop.creatures.Count(c => !c.dead) == cp.creatures.Count(c => !c.dead && !c.copy) && Mathf.Approximately(bft.sim.world.cellSize, ft.sim.world.cellSize),
+                          "a save keeps the tile's chunk and its bodies, and the tile's own size of cells");
+                    // Back up: with no roamers left, one rung: the chunk's bodies come back onto the tile.
                     foreach (var c in fp.creatures) if (!c.copy) c.dead = true;
                     fp.RemoveDead();
                     int inChunk = cp.creatures.Count(c => !c.dead);
                     cp.MeasureRooms(); fp.MeasureRooms();
                     tw.UpdateLadder(ft);
+                    tw.Advance(1f); Again();
                     int realTop = fp.creatures.Count(c => !c.dead && !c.copy);
-                    Check(ft.rungs.Count == 0 && fp.copyCount == 0 && realTop >= inChunk, $"a ladder of one rung needs no chunk: its {inChunk} bodies laid over the tile again ({realTop} there)");
+                    Check(ft.rungs.Count == 0 && ft.sim.squareLayers.Count == 0 && realTop >= Mathf.Min(inChunk, CreaturePopulation.RungBodies), $"a ladder of one scale needs no chunk: its {inChunk} bodies back on the tile ({realTop} there, the tile {ft.sim.world.activeW * ft.sim.world.cellSize:0.#} m)");
                 }
 
                 // ---- 261: a biome hardens once it held 20 bodies of one species for 20 years on one of its chunks ----

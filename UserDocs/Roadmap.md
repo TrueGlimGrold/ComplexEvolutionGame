@@ -1053,3 +1053,10 @@ D3. [x] **Game designer** *(in the game itself; see [GameDesigner.md](GameDesign
 
   This is step 253. (The plankton field of the old step 179 is dropped: see Part 3.)
 - **Order:** keep the planned order: body model, then trials, then activities, then the 3D world, and so on.
+
+## Scale ladder by tens (designer, 2026-12-11) — in progress, branch scale-ladder
+
+- The ladder's scales go up by tens from 1 mm with no top; a species goes on the smallest scale that holds its 20 bodies' room; scales without a species are skipped; the biggest scale is the biome's tile, with no largest or smallest size (the painted world only shows it).
+- One scale up, a chunk is the state of its squares (standing kg per m², regrowth, what it is made of, crush masses), not bodies: bigger bodies graze it and crush it underfoot, and the average of that is handed down to the chunk. The chunk's bodies are kept as monthly frames (its animation, for showing it).
+- Cells stay between a hundredth and a tenth of a scale's side. A remade tile now really takes its new ground size and cells (restoring a save had overwritten them).
+- **State:** compiles; LadderTests pass except the last check (bodies coming back up when a chunk is no longer needed), changed by the newest rule that species with fewer than 20 bodies stay where they live. Long runs on the evolving-biomes world still grow too many bodies on the tile (its cap rises with its area); chunks now have no cap. Next: finish balancing, then remove the caps, turn on trials sharing one world, then the climate design.

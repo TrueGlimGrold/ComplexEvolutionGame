@@ -155,10 +155,31 @@ namespace Evolution.Sim
         {
             for (int i = 0; i < tiles.Count; i++)
             {
+                if (tiles[i].biome != biome) continue;
+                RemakeTile(i);
+            }
+            MeasureNow();
+        }
+
+        /// <summary>A tile made again from its record (its biome at a new level, or, with <paramref name="groundCells"/>, on bigger
+        /// ground: designer 2026-12-11, a tile has no largest size). Its bodies stay where they are.</summary>
+        Tile RemakeTile(int i, int groundCells = 0, float cellSize = 0f)
+        {
+            {
                 var old = tiles[i];
-                if (old.biome != biome) continue;
                 var r = SaveTile(old);
+                if (groundCells > 0) r.groundCells = groundCells;
+                if (cellSize > 0f && !Mathf.Approximately(cellSize, old.sim.world.cellSize))
+                {
+                    // Other cells: bodies keep their places in metres, measured from the ground's corner.
+                    r.cellSize = cellSize;
+                    r.activeCells = Mathf.Max(1, Mathf.RoundToInt(old.sim.world.activeW * old.sim.world.cellSize / cellSize));
+                }
                 var t = LoadTile(r);
+                // (Its ground's corner moved: bodies keep their places in metres from it.)
+                float ox = -old.sim.world.extent * 0.5f, nx = -t.sim.world.extent * 0.5f, sw = t.sim.world.activeW * t.sim.world.cellSize, sh = t.sim.world.activeH * t.sim.world.cellSize;
+                if (Mathf.Abs(ox - nx) > 1e-4f)
+                    foreach (var c in t.Pop.creatures) c.pos = new Vector2(nx + Mod(c.pos.x - ox, sw), nx + Mod(c.pos.y - ox, sh));
                 t.lastLost = t.Pop.moverBirthsLost; t.lastStarved = t.Pop.moverStarved;   // counted afresh from here
                 bool pumps = old.Pop.pumpTrials;
                 t.Pop.ShareTrials(old.Pop);   // the shared queue stays the same one
@@ -169,8 +190,8 @@ namespace Evolution.Sim
                 _visits.RemoveAll(v => v.at == old);   // a visitor on the remade tile is a new body there now: it stays
                 foreach (var v in _visits) if (v.home == old) v.home = t;
                 tiles[i] = t;
+                return t;
             }
-            MeasureNow();
         }
 
         /// <summary>Step 212: a new level is kept as a save of its own (the biome's first tile: its seed and the bodies living on it).</summary>

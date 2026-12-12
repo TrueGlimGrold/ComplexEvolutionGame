@@ -31,6 +31,11 @@ namespace Evolution.Sim
         public int groundClass = -1;
         /// <summary>Phase 31: a rung chunk's side in cells (0: a tile, sized by its squares), and the chunks of its smaller rungs (each a tile record as text).</summary>
         public int chunkCells;
+        /// <summary>The side of the tile's ground in cells (0: 32, as in saves from before tiles had no largest size).</summary>
+        public int groundCells;
+        /// <summary>The cell size of its ground (0: the world's) and the side of its live part in cells (0: from its squares, as in older saves).</summary>
+        public float cellSize;
+        public int activeCells;
         public string[] rungs;
         public bool asleep, moversArrive, playerMade;
         public float wakePerDay;
@@ -60,6 +65,9 @@ namespace Evolution.Sim
             asleep = t.asleep, wakePerDay = t.wakePerDay, moversArrive = t.Pop.moversArrive, playerMade = t.playerMade, squares = t.squares.ToArray(),
             sim = JsonUtility.ToJson(t.sim.ToSave()),
             chunkCells = t.rung >= 0 ? t.sim.world.activeW : 0,
+            groundCells = t.sim.world.size,
+            cellSize = t.sim.world.cellSize,
+            activeCells = t.sim.world.activeW,
             rungs = t.rungs.Select(c => JsonUtility.ToJson(SaveTile(c))).ToArray(),
         };
 
@@ -67,16 +75,26 @@ namespace Evolution.Sim
         Tile LoadTile(TileSave r)
         {
             var ts = TileSettings(r.biome);
+            ts.worldCells = r.groundCells > 0 ? r.groundCells : SquareCells * MaxSquares;   // (its ground as big as when it was saved)
+            if (r.cellSize > 0f) ts.cellSize = r.cellSize;
             ts.mapOverride = TileGround(ts, r.biome, r.mapSeed);
-            var sim = EvolutionSim.FromSave(JsonUtility.FromJson<PopulationSave>(r.sim), ts);
+            var ps = JsonUtility.FromJson<PopulationSave>(r.sim);
+            {
+                // Its ground as the record says (made again bigger, or with other cells, it differs from the population's own save).
+                var own = JsonUtility.FromJson<SimSettings>(ps.settings);
+                own.worldCells = ts.worldCells; own.cellSize = ts.cellSize; own.chunkCells = ts.chunkCells;
+                ps.settings = JsonUtility.ToJson(own);
+            }
+            var sim = EvolutionSim.FromSave(ps, ts);
             ApplyLevel(sim.settings, r.biome);   // Phase 23: the save holds the level it was saved at; the tile is at its biome's level now
             var t = new Tile { biome = r.biome, lineage = r.lineage, seed = r.seed, mapSeed = r.mapSeed, sim = sim, squaresW = r.squaresW, squaresH = r.squaresH,
                                asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade, groundClass = r.groundClass };
             t.squares.AddRange(r.squares ?? new int[0]);
             t.Pop.moversArrive = r.moversArrive;
             t.sim.world.KeepGround();
-            t.sim.world.SetTile(t.squaresW * SquareCells, t.squaresH * SquareCells);
-            t.sim.settings.maxCreatures = t.sim.settings.bodiesPerSquare * t.Squares;
+            int aw = r.activeCells > 0 ? r.activeCells : t.squaresW * SquareCells, ah = r.activeCells > 0 ? r.activeCells : t.squaresH * SquareCells;
+            t.sim.world.SetTile(aw, ah);
+            t.sim.settings.maxCreatures = r.activeCells > 0 ? MaxFor(t, aw, ah) : t.sim.settings.bodiesPerSquare * t.Squares;
             t.formsSeen = t.Pop.FormsMade;
             if (r.rungs != null)
                 foreach (var json in r.rungs)
@@ -84,7 +102,7 @@ namespace Evolution.Sim
                     var cr = JsonUtility.FromJson<TileSave>(json);
                     var c = LoadTile(cr);
                     c.rung = t.rungs.Count; c.top = t; c.saved = new SavedChunk();
-                    SizeChunk(c, Mathf.Max(SquareCells, cr.chunkCells));
+                    SizeChunk(c, Mathf.Max(1, cr.chunkCells));
                     c.sim.SkipDays(t.sim.Day - c.sim.Day);
                     t.rungs.Add(c);
                 }

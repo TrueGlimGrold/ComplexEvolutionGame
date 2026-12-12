@@ -150,7 +150,8 @@ namespace Evolution.Creatures
             var a = c.aim;
             bool gone = a.body != null && a.body.dead
                      || a.carcass != null && (a.carcass.gone || a.carcass.kg <= 1e-3f)
-                     || a.film && _sim.CaveFilmAt(_sim.world.CellOf(a.place), a.y) < 0.01f;
+                     || a.film && _sim.CaveFilmAt(_sim.world.CellOf(a.place), a.y) < 0.01f
+                     || a.square && SquareAround(_sim.world.CellOf(a.place)) < 1e-4f;
             if (!gone) return;
             c.aim = default;
             c.state = CreatureState.Idle;
@@ -363,6 +364,8 @@ namespace Evolution.Creatures
 
             // The film on the cave floor right around it (within a step or two: it walks onto it, it needs no light).
             if (inCave && _sim.caveFilm != null) ConsiderFilm(c, brain, x, moving, move, eat ? E : 0);
+            // The lower rungs' life on the ground right around it (designer 2026-12-11: square states, not bodies).
+            if (!inCave && _sim.squareLayers.Count > 0) ConsiderSquare(c, brain, x, moving, move, eat ? E : 0);
 
             Pend(c);
         }
@@ -504,6 +507,7 @@ namespace Evolution.Creatures
                 // Film it can see on the floor there (lit): a place worth walking to for a grazer.
                 if (_sim.caveFilm != null && cell >= 0 && CanEat(c) && _sim.world.CaveLight(q) >= 0.1f) x[CreatureBrain.Food] = FilmFood(c, FilmAround(cell, t.y));
             }
+            else if (_sim.squareLayers.Count > 0 && cell >= 0 && CanEat(c)) x[CreatureBrain.Food] = SquareFood(c, cell);   // the lower rungs' life standing there
             if (t.water) x[CreatureBrain.Food] = WaterFood(c);
         }
 
@@ -710,6 +714,7 @@ namespace Evolution.Creatures
             var a = c.aim;
             if (a.carcass != null) EatCarcass(c, days, bite);
             else if (a.film) EatFilm(c, days, bite);
+            else if (a.square) EatSquare(c, days, bite);
             else if (a.body != null) BiteBody(c, days, bite);
             else if (a.water)
             {
@@ -729,6 +734,110 @@ namespace Evolution.Creatures
             c.decisionTimer = 0f;
         }
 
+
+        // ---------------- The lower rungs' life (square states) ----------------
+
+        /// <summary>Kg of the lower rungs' life in a cell and the cells round it (a step or two).</summary>
+        float SquareAround(int cell)
+        {
+            if (cell < 0) return 0f;
+            var w = _sim.world;
+            int cx = cell % w.size, cz = cell / w.size;
+            float sum = 0f;
+            for (int dz = -1; dz <= 1; dz++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                int x = cx + dx, z = cz + dz;
+                if (x < 0 || z < 0 || x >= w.size || z >= w.size) continue;
+                sum += _sim.SquareKgAt(z * w.size + x);
+            }
+            return sum;
+        }
+
+        /// <summary>Food value of the lower rungs' life around a cell: what its bodies are made of, as hard to bite as they are.</summary>
+        float SquareFood(Creature c, int cell)
+        {
+            float kg = SquareAround(cell);
+            if (kg <= 0f) return 0f;
+            var food = _sim.SquareMix(cell, out float energy, out float hardness);
+            if (food == null) return 0f;
+            return FoodValue(c, food, energy, c.form.body.BiteRateAgainst(hardness), kg, 1f);
+        }
+
+        /// <summary>The richest patch of the lower rungs' life within a step or two, offered to the brain as something to eat.</summary>
+        void ConsiderSquare(Creature c, CreatureBrain brain, float[] x, int moving, bool move, int eatMask)
+        {
+            if (eatMask == 0) return;
+            var w = _sim.world;
+            float r = move ? 1.6f : 0.8f;
+            int ri = Mathf.CeilToInt(r / w.cellSize), here = w.CellOf(c.pos);
+            if (here < 0) return;
+            int hx = here % w.size, hz = here / w.size, best = -1;
+            float bestScore = 0f;
+            for (int dz = -ri; dz <= ri; dz++)
+            for (int dx = -ri; dx <= ri; dx++)
+            {
+                int gx = hx + dx, gz = hz + dz;
+                if (gx < 0 || gz < 0 || gx >= w.size || gz >= w.size) continue;
+                float d = Mathf.Sqrt(dx * dx + dz * dz) * w.cellSize;
+                if (d > r) continue;
+                int cell = gz * w.size + gx;
+                if (w.blocked[cell]) continue;
+                float kg = _sim.SquareKgAt(cell);
+                if (kg < 1e-4f) continue;
+                float score = kg / (1f + 0.3f * d);
+                if (score > bestScore) { bestScore = score; best = cell; }
+            }
+            if (best < 0) return;
+            var p = w.CellCenter(best);
+            var aim = Target.Square(p);
+            ClearTarget(x);
+            x[CreatureBrain.Distance] = Far(c, (p - c.pos).magnitude);
+            x[CreatureBrain.Size] = RelSize(SquareAround(best), c.form.body.mass * c.growth);
+            x[CreatureBrain.Food] = SquareFood(c, best);
+            Surroundings(c, p, x);
+            bool inReach = (p - c.pos).magnitude <= Contact(c, aim) + 0.02f;
+            Consider(c, brain, aim, moving | ((move || inReach) ? eatMask : 0));
+        }
+
+        [System.ThreadStatic] static float[] _squareFoodT;
+
+        /// <summary>Grazes the lower rungs' life where it stands (and the cells round it); what it takes is handed down to their chunks.</summary>
+        void EatSquare(Creature c, float days, float vigor)
+        {
+            var s = _sim.settings;
+            var w = _sim.world;
+            int cell = w.CellOf(c.aim.place);
+            float hardness = 0f;
+            var mix = cell >= 0 ? _sim.SquareMix(cell, out _, out hardness) : null;
+            if (mix == null) { FinishMeal(c, null); return; }
+            float want = c.form.body.BiteRateAgainst(hardness) * vigor * days;
+            var food = _squareFoodT ??= new float[CreatureNutrition.Count];
+            var total = new float[CreatureNutrition.Count];
+            float kg = 0f, energy = 0f;
+            int cx = cell % w.size, cz = cell / w.size;
+            for (int dz = -1; dz <= 1 && kg < want; dz++)
+            for (int dx = -1; dx <= 1 && kg < want; dx++)
+            {
+                int x = cx + dx, z = cz + dz;
+                if (x < 0 || z < 0 || x >= w.size || z >= w.size) continue;
+                float got = _sim.TakeSquareKg(z * w.size + x, want - kg, food, out float e);
+                if (got <= 0f) continue;
+                for (int i = 0; i < total.Length; i++) total[i] += food[i] * got;
+                energy += e * got;
+                kg += got;
+            }
+            if (kg <= 0f) { FinishMeal(c, null); return; }
+            for (int i = 0; i < total.Length; i++) total[i] /= kg;
+            c.energy += CreatureNutrition.Digest(c, total, energy / kg, 1f, kg);
+            if (s.creatureNutrition) Absorb(c, total, kg);
+            meatKgEaten += kg;
+            Ate(c, FoodKind.Meat, kg);
+            c.eatenKg += kg;
+            c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
+            c.eatTimer += days;
+            if (c.eatTimer >= s.creatureForageDays || SquareAround(cell) < 1e-4f) FinishMeal(c, null);
+        }
         // ---------------- The film on cave floors ----------------
 
         /// <summary>Film in the 3 × 3 cells around a cell, on the floor near height y, kg (what a creature can graze there).</summary>
@@ -1048,7 +1157,7 @@ namespace Evolution.Creatures
             c.Travel(next - c.pos);   // Phase 31: how far it ranges (unwrapped)
             int cellBefore = w.CellOf(c.pos);
             c.pos = w.Wrap(next);   // Phase 22: on a tile, off one edge and in at the other
-            if (copyCount > 0 && !c.form.rooted && (c.pos - next).sqrMagnitude > 1f) RenewAround(c.pos, 3f * Reach(c) + 4f);   // Phase 31 (step 262)
+            if (_sim.squareLayers.Count > 0 && !c.form.rooted && (c.pos - next).sqrMagnitude > 1f) _sim.RefillSquares(c.pos, 3f * Reach(c) + 4f);   // Phase 31 (step 262): fresh ground past the edge
             if (mode != MoveMode.Flying && mode != MoveMode.Swimming && mode != MoveMode.Drifting && w.CellOf(c.pos) != cellBefore) Trample(c);
             c.surface = SurfaceFor(mode, w, w.CellOf(next), c.surface);
         }
@@ -1062,6 +1171,7 @@ namespace Evolution.Creatures
         /// </summary>
         void Trample(Creature c)
         {
+            if (_sim.settings.trampling && _sim.squareLayers.Count > 0) _sim.TrampleSquares(_sim.world.CellOf(c.pos), c.form.body.mass * c.growth, Length(c));   // (the lower rungs' life: designer 2026-12-11)
             if (!_sim.settings.trampling || !_gridLive) return;
             float weight = c.form.body.mass * c.growth;
             float r = 0.5f * Length(c);

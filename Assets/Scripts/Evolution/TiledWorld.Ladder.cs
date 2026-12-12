@@ -45,19 +45,22 @@ namespace Evolution.Sim
 
         IEnumerable<Tile> RungChunks => tiles.SelectMany(t => t.rungs);
 
-        /// <summary>The cells a side of a rung's chunk takes: as big as its species need, from one square to the whole tile.</summary>
-        int ChunkCells(Tile top, float side)
-        {
-            var w = top.sim.world;
-            int cells = Mathf.CeilToInt(side / w.cellSize);
-            return Mathf.Clamp(cells, SquareCells, Mathf.Max(SquareCells, Mathf.Min(w.activeW, w.activeH)));
-        }
+        /// <summary>The cell size of a rung's ground (m): 1 m, kept between a hundredth and a tenth of its side (finer under 10 m, coarser over 100 m).</summary>
+        float CellFor(float side) => Mathf.Clamp(settings.cellSize, side / 100f, side / 10f);
 
-        Tile MakeChunk(Tile top, int cells)
+        /// <summary>The side of a piece of ground (m).</summary>
+        static float SideOf(Tile t) { var w = t.sim.world; return w.activeW * w.cellSize; }
+
+        /// <summary>Designer 2026-12-11: a chunk of one scale of the ladder: a square of its biome exactly that size (finer cells under 10 m).</summary>
+        Tile MakeChunk(Tile top, float side)
         {
             var ts = TileSettings(top.biome);
+            ts.cellSize = CellFor(side);
+            int cells = Mathf.Max(1, Mathf.RoundToInt(side / ts.cellSize));
+            ts.worldCells = Mathf.Max(SquareCells, cells);
+            ts.chunkCells = ts.worldCells;
             ts.mapOverride = TileGround(ts, top.biome, top.mapSeed);
-            var sim = EvolutionSim.NewWorld(ts, top.seed ^ (0x5eed + 977 * top.rungs.Count));
+            var sim = EvolutionSim.NewWorld(ts, top.seed ^ (0x5eed + 977 * Mathf.RoundToInt(Mathf.Log10(side) * 3f + 30f)));
             var t = new Tile { biome = top.biome, lineage = top.lineage, seed = top.seed, mapSeed = top.mapSeed, sim = sim, groundClass = top.groundClass,
                                rung = top.rungs.Count, top = top, saved = new SavedChunk() };
             t.Pop.moversArrive = false;
@@ -72,25 +75,32 @@ namespace Evolution.Sim
         void SizeChunk(Tile c, int cells)
         {
             c.sim.world.SetTile(cells, cells);
-            float squares = cells * cells / (float)(SquareCells * SquareCells);
-            c.sim.settings.maxCreatures = Mathf.Max(2, Mathf.RoundToInt(c.sim.settings.bodiesPerSquare * squares));
+            // (No cap on a chunk: it holds its scale's species at whatever numbers its ground feeds. Designer: never cap bodies.)
+            c.sim.settings.maxCreatures = int.MaxValue / 4;
+        }
+
+        /// <summary>The bodies a piece of ground holds while the caps last: as many per m² as the whole world holds.</summary>
+        int MaxFor(Tile t, int w, int h)
+        {
+            float area = w * h * t.sim.world.CellArea;
+            return Mathf.Max(2, Mathf.RoundToInt(t.sim.settings.bodiesPerSquare * area / (SquareCells * SquareCells * settings.cellSize * settings.cellSize)));
         }
 
         float ActiveArea(Tile t) { var w = t.sim.world; return w.activeW * w.activeH * w.CellArea; }
 
-        /// <summary>Step 263: how many copies of each chunk (and of the tile) the world holds: the ground the tile's squares stand for over its own.</summary>
+        /// <summary>Step 263: how many copies of a chunk the ground above holds (the tile itself stands for itself: designer 2026-12-11,
+        /// each biome is simulated apart, the painted world only shows it).</summary>
         void SetStandsFor(Tile top)
         {
-            float sq = settings.worldCells / (float)Mathf.Max(1, map.size) * settings.cellSize;   // a painted square of the world, m
-            float painted = Mathf.Max(1, top.squares.Count) * sq * sq;
-            top.Pop.standsFor = Mathf.Max(1f, painted / ActiveArea(top));
-            foreach (var r in top.rungs) r.Pop.standsFor = Mathf.Max(1f, painted / ActiveArea(r));
+            top.Pop.standsFor = 1f;
+            foreach (var r in top.rungs) r.Pop.standsFor = Mathf.Max(1f, ActiveArea(top) / ActiveArea(r));
         }
 
         /// <summary>
-        /// Step 255: once a year, the ladder of a tile and its chunks. The rooms measured on each are put together and sorted into
-        /// rungs; species move to the chunk of their rung (bodies on the part of the tile a chunk covers go into it, the rest are
-        /// then its copies; a chunk's bodies moving up are laid over the whole tile).
+        /// Step 255, designer 2026-12-11: once a year, the ladder of a biome's tile. Every species' room (the ground its 20 bodies use)
+        /// puts it on a scale: 1 mm, 1 cm, 10 cm, 1 m, 10 m, ... Each scale that has a species of its own below the biggest gets a chunk
+        /// exactly that size, and its species live there; the biggest scale is the tile, sized to it, with the species that never had
+        /// 20 bodies. Scales with no species are skipped. One rung up, a chunk is not bodies but the state of its squares.
         /// </summary>
         public void UpdateLadder(Tile top)
         {
@@ -98,105 +108,165 @@ namespace Evolution.Sim
             var rooms = new List<(SpeciesRoom room, Tile on)>();
             foreach (var r in top.Pop.rooms) rooms.Add((r, top));
             foreach (var c in top.rungs) foreach (var r in c.Pop.rooms) rooms.Add((r, c));
+            if (rooms.Count == 0) return;
             var ladder = CreaturePopulation.BuildLadder(rooms.Select(x => x.room).ToList());
-            int lower = ladder.Count(g => !g.top) - 1;   // rungs below the tile's own
-            int tileCells = Mathf.Min(top.sim.world.activeW, top.sim.world.activeH);
-            while (lower > 0 && ChunkCells(top, ladder[lower - 1].side) >= tileCells) lower--;   // a chunk as big as the tile is the tile
-            // The chunks wanted: one per lower rung, smallest first.
-            while (top.rungs.Count < lower) top.rungs.Add(MakeChunk(top, ChunkCells(top, ladder[top.rungs.Count].side)));
-            for (int i = 0; i < lower; i++) SizeChunk(top.rungs[i], ChunkCells(top, ladder[i].side));
+            var scales = ladder.Where(g => !g.top).ToList();
+            var topRung = ladder.FirstOrDefault(g => g.top);
+            // Only species that have had 20 bodies size the ladder (a room guessed from a few bodies, times 20, is no measure).
+            float tileSide = scales.Count > 0 ? scales[scales.Count - 1].side : SideOf(top);
+            ResizeTile(top, tileSide);   // (first, so bodies moving onto it spread over the ground it will have)
+            _tileSide = tileSide;   // (and if its ground is made again after the day, the size it will be)
+            // The chunks wanted: one per scale below the tile's, smallest first (one already that size is kept).
+            var chunkOf = new Dictionary<Rung, Tile>();
+            var keep = new List<Tile>();
+            foreach (var g in scales)
+            {
+                if (g.side >= tileSide * 0.999f) continue;
+                var c = top.rungs.FirstOrDefault(x => Mathf.Abs(SideOf(x) - g.side) < 0.01f * g.side) ?? MakeChunk(top, g.side);
+                if (!top.rungs.Contains(c)) top.rungs.Add(c);
+                chunkOf[g] = c; keep.Add(c);
+            }
+            // (A chunk still home to species that stay there is kept.)
+            foreach (var (room, on) in rooms) if (on != top && !keep.Contains(on) && ladder.Any(x => x.top && x.members.Contains(room))) keep.Add(on);
             foreach (var (room, on) in rooms)
             {
-                int g = ladder.FindIndex(x => x.members.Contains(room));
-                Tile want = g >= 0 && g < lower ? top.rungs[g] : top;
-                if (want != on) MoveSpecies(room.species, on, want, top);
+                var g = ladder.FirstOrDefault(x => x.members.Contains(room));
+                // A species that has not had 20 bodies yet (a new one, a mutant) stays where it lives until its room can be measured.
+                Tile want = g == null || g.top ? on : chunkOf.TryGetValue(g, out var c) ? c : top;
+                if (want != on) MoveSpecies(room, on, want, top);
             }
-            // Chunks no rung needs any more give their bodies back to the tile.
-            for (int i = top.rungs.Count - 1; i >= Mathf.Max(0, lower); i--)
+            // Chunks no scale needs any more give their bodies back to the tile.
+            foreach (var c in top.rungs.Where(x => !keep.Contains(x)).ToList())
             {
-                var c = top.rungs[i];
-                foreach (var sp in c.Pop.species.Where(s => s.alive > 0).ToList()) MoveSpecies(sp, c, top, top);
+                foreach (var sp in c.Pop.species.Where(s => s.alive > 0).ToList()) MoveSpecies(new SpeciesRoom { species = sp, room = tileSide * tileSide }, c, top, top);
                 c.Pop.RemoveDead();
-                top.rungs.RemoveAt(i);
+                top.rungs.Remove(c);
             }
+            top.rungs.Sort((a, b) => SideOf(a).CompareTo(SideOf(b)));
+            for (int i = 0; i < top.rungs.Count; i++) top.rungs[i].rung = i;
+            top.Pop.ClearCopies();   // (no copies: square states)
             top.Pop.RemoveDead();
             foreach (var c in top.rungs) c.Pop.RemoveDead();
             SetStandsFor(top);
-            if (top.rungs.Count == 0) top.Pop.ClearCopies();
-            else RelayCopies(top);
+            SetSquares(top);
         }
 
-        /// <summary>Moves a species' living bodies from one chunk of a ladder to another.</summary>
-        void MoveSpecies(Species sp, Tile from, Tile to, Tile top)
+        /// <summary>The tile as big as the biggest scale needs (no largest or smallest: designer 2026-12-11). Ground too small, or cells
+        /// too coarse for it, is made again (after the day).</summary>
+        void ResizeTile(Tile t, float side)
         {
+            if (side <= 0f) return;
+            var w = t.sim.world;
+            float cs = CellFor(side);
+            int cells = Mathf.Max(1, Mathf.RoundToInt(side / w.cellSize));
+            if (cells > w.size || cs < w.cellSize * 0.99f || (cs > w.cellSize * 1.01f && w.cellSize < settings.cellSize))
+            {
+                if (!_regrow.Any(x => x.t == t)) _regrow.Add((t, side));
+                return;
+            }
+            if (cells == w.activeW && cells == w.activeH) return;
+            bool shrink = cells < w.activeW || cells < w.activeH;
+            w.SetTile(cells, cells);
+            if (shrink)
+            {
+                // Bodies on ground no longer in it go to where it wraps.
+                float x0 = -w.extent * 0.5f, s = cells * w.cellSize;
+                foreach (var c in t.Pop.creatures)
+                    if (!c.dead) c.pos = new Vector2(x0 + Mod(c.pos.x - x0, s), x0 + Mod(c.pos.y - x0, s));
+            }
+            t.sim.settings.maxCreatures = MaxFor(t, cells, cells);
+            grown++;
+        }
+
+
+        float _tileSide;
+
+        /// <summary>Tiles waiting for ground made again (bigger, or with other cells), done after the day.</summary>
+        readonly List<(Tile t, float side)> _regrow = new List<(Tile, float)>();
+
+        void RegrowGrounds()
+        {
+            foreach (var (old, side) in _regrow.ToList())
+            {
+                int i = tiles.IndexOf(old);
+                if (i < 0) continue;
+                float cs = CellFor(side);
+                int cells = Mathf.Max(1, Mathf.RoundToInt(side / cs));
+                int ground = Mathf.Max(SquareCells * MaxSquares, Mathf.NextPowerOfTwo(cells));
+                var t = RemakeTile(i, ground, cs);
+                MeasureNow();
+                groundsGrown++;
+                ResizeTile(t, side);
+                SetStandsFor(t);
+                SetSquares(t);
+            }
+            _regrow.Clear();
+        }
+
+        /// <summary>Moves a species' living bodies from one piece of a ladder to another.</summary>
+        void MoveSpecies(SpeciesRoom room, Tile from, Tile to, Tile top)
+        {
+            var sp = room.species;
             var bodies = from.Pop.creatures.Where(c => !c.dead && !c.copy && from.Pop.SpeciesOf(c.form) == sp).ToList();
             if (bodies.Count == 0) return;
             var fw = from.sim.world; var tw = to.sim.world;
-            float toW = tw.activeW * tw.cellSize, toH = tw.activeH * tw.cellSize, x0 = -tw.extent * 0.5f;
+            float toW = tw.activeW * tw.cellSize, toH = tw.activeH * tw.cellSize, tx0 = -tw.extent * 0.5f, fx0 = -fw.extent * 0.5f;
             float fromW = fw.activeW * fw.cellSize, fromH = fw.activeH * fw.cellSize;
-            foreach (var c in from.Pop.creatures) if (c.copy && !c.dead && from.Pop.SpeciesOf(c.form) == sp) { c.dead = true; c.deathCause = CreaturePopulation.LeftCause; }
-            if (fromW * fromH > toW * toH + 1f)
+            if (to == top && _tileSide > 0f) { toW = Mathf.Min(toW, _tileSide); toH = Mathf.Min(toH, _tileSide); }
+            float ratio = toW * toH / Mathf.Max(1e-12f, fromW * fromH);
+            // As many as live on that much ground at their density now, and at least the 20 its room says it holds there.
+            int want = Mathf.Max(1, Mathf.RoundToInt(bodies.Count * ratio));
+            if (room.room > 0f) want = Mathf.Max(Mathf.Min(want, Mathf.CeilToInt(CreaturePopulation.RungBodies * toW * toH / room.room)), Mathf.Min(bodies.Count, CreaturePopulation.RungBodies));
+            if (to.sim.settings.populationCaps) want = Mathf.Min(want, Mathf.Max(1, to.sim.settings.maxCreatures - to.Pop.Bodies));
+            for (int k = 0; k < want; k++)
             {
-                // Down to a smaller chunk: the bodies on the part of the ground it covers go in; the rest are its copies from now on.
-                foreach (var c in bodies)
-                {
-                    var p = c.pos;
-                    if (p.x - x0 < toW && p.y - x0 < toH) { to.Pop.MoveIn(c, from.Pop, p); rungMoves++; }
-                    else { c.dead = true; c.deathCause = CreaturePopulation.LeftCause; }
-                }
+                var src = bodies[k % bodies.Count];
+                // Where it is on its own ground, laid onto the other (wrapped into a smaller one; repeated over a bigger one).
+                var local = new Vector2(Mod(src.pos.x - fx0, fromW), Mod(src.pos.y - fx0, fromH));
+                int rep = k / bodies.Count, nx = Mathf.Max(1, Mathf.FloorToInt(toW / fromW));
+                var at = new Vector2(tx0 + Mod(local.x + (rep % nx) * fromW, toW), tx0 + Mod(local.y + (rep / nx) * fromH, toH));
+                if (k < bodies.Count) to.Pop.MoveIn(src, from.Pop, at); else to.Pop.CloneIn(src, from.Pop, at);
+                rungMoves++;
             }
-            else
-            {
-                // Up to a bigger one: the chunk's bodies laid over the whole of it, as its copies were.
-                int nx = Mathf.Max(1, Mathf.FloorToInt(toW / fromW)), nz = Mathf.Max(1, Mathf.FloorToInt(toH / fromH));
-                foreach (var c in bodies)
-                {
-                    var src = c;
-                    for (int iz = 0; iz < nz; iz++)
-                    for (int ix = 0; ix < nx; ix++)
-                    {
-                        if (ix == 0 && iz == 0) continue;
-                        var p = src.pos + new Vector2(ix * fromW, iz * fromH);
-                        if (to.Pop.Bodies >= to.sim.settings.maxCreatures) break;
-                        to.Pop.CloneIn(src, from.Pop, p);
-                    }
-                    to.Pop.MoveIn(src, from.Pop, src.pos);
-                    rungMoves++;
-                }
-            }
+            // The rest are the state of the squares from now on.
+            foreach (var c in bodies) if (!c.dead) { c.dead = true; c.deathCause = CreaturePopulation.LeftCause; }
         }
 
-        /// <summary>Step 256: a tile's copies laid again from each of its chunks' newest frame, over the whole tile.</summary>
-        void RelayCopies(Tile top)
+        /// <summary>Designer 2026-12-11: the tile's square states, from each of its chunks: its standing kg per m², how fast it grows back,
+        /// what it is made of, and how much weight each of its bodies takes before it is crushed.</summary>
+        void SetSquares(Tile top)
         {
-            top.Pop.ClearCopies();
             top.lastCopyDay = top.sim.Day;
-            var tw = top.sim.world;
-            float W = tw.activeW * tw.cellSize, H = tw.activeH * tw.cellSize, x0 = -tw.extent * 0.5f;
+            var layers = new List<EvolutionSim.SquareLayer>();
             foreach (var r in top.rungs)
             {
-                var frame = r.saved.Newest;
-                if (frame == null) { RecordFrame(r); frame = r.saved.Newest; }
-                var rw = r.sim.world;
-                float cw = rw.activeW * rw.cellSize, ch = rw.activeH * rw.cellSize;
-                int nx = Mathf.CeilToInt(W / cw), nz = Mathf.CeilToInt(H / ch);
-                foreach (var e in frame)
+                var l = new EvolutionSim.SquareLayer { source = r, food = new float[CreatureNutrition.Count] };
+                float kg = 0f, area = Mathf.Max(1e-12f, ActiveArea(r)), regrow = 0f, rn = 0f;
+                var crush = new List<(float m, float kg)>();
+                foreach (var c in r.Pop.creatures)
                 {
-                    if (e.body == null || e.body.form == null) continue;
-                    float regrow = r.saved.regrow.TryGetValue(e.body.form, out var g) ? g : DefaultRegrow;
-                    for (int iz = 0; iz < nz; iz++)
-                    for (int ix = 0; ix < nx; ix++)
-                    {
-                        // The chunk's own square (ix = iz = 0) is the part of the tile it covers; the rest are copies of it.
-                        var p = e.pos + new Vector2(ix * cw, iz * ch);
-                        if (p.x - x0 >= W || p.y - x0 >= H) continue;
-                        var copy = top.Pop.AddCopy(e.body, r.Pop, p, regrow);
-                        copy.growth = copy.copyGrowth = e.growth; copy.heading = e.heading;
-                    }
+                    if (c.dead) continue;
+                    float m = c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+                    if (m <= 0f) continue;
+                    kg += m;
+                    var f = CreatureNutrition.MeatFood(c.form);
+                    for (int i = 0; i < l.food.Length && i < f.Length; i++) l.food[i] += f[i] * m;
+                    l.energyPerKg += CreatureNutrition.MeatEnergyPerKg(c.form) * m;
+                    l.hardness += c.form.body.OuterHardness * m;
+                    crush.Add(((c.form.ability?.crushMass ?? 0f) * Mathf.Max(0.05f, c.growth), m));
+                    if (r.saved.regrow.TryGetValue(c.form, out var g)) { regrow += g * m; rn += m; }
                 }
+                if (kg <= 0f) continue;
+                for (int i = 0; i < l.food.Length; i++) l.food[i] /= kg;
+                l.energyPerKg /= kg; l.hardness /= kg;
+                l.capPerM2 = kg / area;
+                l.regrowPerDay = rn > 0f ? regrow / rn : DefaultRegrow;
+                crush.Sort((a, b) => a.m.CompareTo(b.m));
+                foreach (var (m, k) in crush) l.crush.Add((m, k / kg));
+                layers.Add(l);
             }
+            top.sim.SetSquareLayers(layers);
         }
-
         /// <summary>Step 256: the chunk's bodies now, kept as the frame of this month; how fast they grew back since the last frame.</summary>
         void RecordFrame(Tile r)
         {
@@ -223,27 +293,37 @@ namespace Evolution.Sim
             sv.lastFrame = month;
         }
 
-        /// <summary>Step 257: what the tile's bodies did to its copies today, handed down to each chunk as kg and kills per m² a day.</summary>
+        /// <summary>Step 257, designer 2026-12-11: what the tile's bodies did to its square states since the last pass (kg grazed, and
+        /// bodies crushed underfoot), handed down to each chunk as an average per m² a day over its forms by their mass.</summary>
         void HandDown(Tile top, float days)
         {
             if (top.rungs.Count == 0 || days <= 0f) return;
-            var p = top.Pop;
             float area = ActiveArea(top);
-            foreach (var r in top.rungs) { r.saved.kgPerM2Day.Clear(); r.saved.killsPerM2Day.Clear(); }
-            void Give(Dictionary<CreatureForm, float> got, bool kills)
+            foreach (var r in top.rungs)
             {
-                foreach (var kv in got)
+                r.saved.kgPerM2Day.Clear(); r.saved.killsPerM2Day.Clear();
+                var l = top.sim.squareLayers.FirstOrDefault(x => x.source == r);
+                if (l == null || (l.eaten <= 0f && l.crushed <= 0f)) continue;
+                var mass = new Dictionary<CreatureForm, (float kg, int n)>();
+                float total = 0f;
+                foreach (var c in r.Pop.creatures)
                 {
-                    var src = p.MirrorOf(kv.Key);
-                    var r = top.rungs.FirstOrDefault(x => src != null && x.Pop.forms.Contains(src));
-                    if (r == null) continue;
-                    var d = kills ? r.saved.killsPerM2Day : r.saved.kgPerM2Day;
-                    d[src] = (d.TryGetValue(src, out var o) ? o : 0f) + kv.Value / area / days;
+                    if (c.dead) continue;
+                    float m = c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+                    if (m <= 0f) continue;
+                    (float kg, int n) v = mass.TryGetValue(c.form, out var o) ? o : (0f, 0);
+                    mass[c.form] = (v.kg + m, v.n + 1);
+                    total += m;
                 }
-                got.Clear();
+                if (total <= 0f) { l.eaten = l.crushed = 0f; continue; }
+                foreach (var kv in mass)
+                {
+                    float share = kv.Value.kg / total, each = kv.Value.kg / kv.Value.n;
+                    if (l.eaten > 0f) r.saved.kgPerM2Day[kv.Key] = l.eaten * share / area / days;
+                    if (l.crushed > 0f) r.saved.killsPerM2Day[kv.Key] = l.crushed * share / Mathf.Max(1e-6f, each) / area / days;
+                }
+                l.eaten = l.crushed = 0f;
             }
-            Give(p.copyKgEaten, false);
-            Give(p.copyKilled, true);
         }
 
         /// <summary>Step 258: before a chunk's day, the average body above does to it what the bodies above did to its copies.</summary>
@@ -301,11 +381,11 @@ namespace Evolution.Sim
             if (Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) != m0 || r.saved.Newest == null) RecordFrame(r);
         }
 
-        /// <summary>A tile's copies are laid again once a month (step 256).</summary>
+        /// <summary>A tile's square states are set again from its chunks once a month (step 256).</summary>
         void MaybeRelay(Tile top)
         {
-            if (top.rungs.Count == 0) return;
-            if (top.sim.Day - top.lastCopyDay >= CopyRelayDays || top.Pop.copyCount == 0) RelayCopies(top);
+            if (top.rungs.Count == 0) { if (top.sim.squareLayers.Count > 0) top.sim.SetSquareLayers(new List<EvolutionSim.SquareLayer>()); return; }
+            if (top.sim.Day - top.lastCopyDay >= CopyRelayDays || top.sim.squareLayers.Count == 0) SetSquares(top);
         }
     }
 }

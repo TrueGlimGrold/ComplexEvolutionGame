@@ -15,7 +15,14 @@ namespace Evolution.Sim
     /// </summary>
     public partial class TiledWorld
     {
+        /// <remarks>Designer 2026-12-11: a tile has no largest or smallest size, and the painted world (display only) sets no limit. Its ground
+        /// starts at <see cref="TileCells"/>, it grows a strip at a time while its life runs short of room or food, and its ground is made
+        /// twice as big when it fills it; <see cref="MaxSquares"/>
+        /// is only how big the founders' tile may start.</remarks>
         public const int SquareCells = 8, MaxSquares = 4;
+
+        /// <summary>The side of a new tile's ground, in cells (it is made twice as big each time its life fills it).</summary>
+        int TileCells => SquareCells * MaxSquares;
 
         public class Tile
         {
@@ -129,7 +136,7 @@ namespace Evolution.Sim
             {
                 int w2 = founderTile.squaresW, h2 = founderTile.squaresH;
                 if (w2 <= h2) w2++; else h2++;
-                if (tiles.Sum(o => o.Squares) - founderTile.Squares + w2 * h2 > SquareBudget) break;   // within the whole world's ground
+
                 founderTile.squaresW = w2; founderTile.squaresH = h2;
             }
             founderTile.sim.world.SetTile(founderTile.squaresW * SquareCells, founderTile.squaresH * SquareCells);
@@ -150,8 +157,8 @@ namespace Evolution.Sim
             var ts = JsonUtility.FromJson<SimSettings>(JsonUtility.ToJson(settings));
             ts.regions = null;
             ts.biome = biome;
-            ts.worldCells = SquareCells * MaxSquares;
-            ts.chunkCells = ts.worldCells;
+            ts.worldCells = TileCells;
+            ts.chunkCells = SquareCells * MaxSquares;   // (soil chunks: ground outside a small tile stays idle)
             ts.plantFounders = false;
             ts.creatureReturnYears = 0f;   // an empty tile waits for immigrants; only the founders' tile is ever replanted
             // As many bodies on a square as the whole world holds on that much ground (tiles stand for the world, so they hold no more life).
@@ -254,12 +261,13 @@ namespace Evolution.Sim
             {
                 float d = Mathf.Min(1f, days);
                 DayOf(tiles, d, false);
+                RegrowGrounds();   // (tiles that outgrew their ground: designer 2026-12-11)
                 Day += d;
                 if (Mathf.FloorToInt(Day / EvolutionSim.DaysPerYear) != Mathf.FloorToInt((Day - d) / EvolutionSim.DaysPerYear)) BiomeYear();
                 days -= d;
                 Migrate(d, tiles, false);
                 ReturnVisitors(tiles, false);
-                if (Mathf.FloorToInt(Day) % 30 == 0 && Mathf.FloorToInt(Day - d) % 30 != 0) foreach (var t in tiles) MaybeGrow(t);
+                if (Mathf.FloorToInt(Day) % 30 == 0 && Mathf.FloorToInt(Day - d) % 30 != 0) foreach (var t in tiles.ToList()) MaybeGrow(t);
                 foreach (var t in tiles) { t.Pop.RemoveDead(); foreach (var c in t.rungs) c.Pop.RemoveDead(); }
             }
         }
@@ -327,12 +335,13 @@ namespace Evolution.Sim
                 float d = Mathf.Min(1f, Mathf.Min(span - _turnDone, _owed * B));
                 if (d <= 1e-5f) break;
                 DayOf(list, d, true);
+                RegrowGrounds();   // (tiles that outgrew their ground: designer 2026-12-11)
                 Migrate(d, list, true);
                 ReturnVisitors(list, true);
                 foreach (var t in list) { t.Pop.RemoveDead(); foreach (var c in t.rungs) c.Pop.RemoveDead(); }
                 float before = _turnDone;
                 _turnDone += d; _owed -= d / B;
-                if (Mathf.FloorToInt(_turnDone) / 30 != Mathf.FloorToInt(before) / 30) foreach (var t in list) MaybeGrow(t);
+                if (Mathf.FloorToInt(_turnDone) / 30 != Mathf.FloorToInt(before) / 30) foreach (var t in list.ToList()) MaybeGrow(t);
                 if (_turnDone >= span - 1e-4f)
                 {
                     EndTurn(biome, list);
@@ -491,13 +500,9 @@ namespace Evolution.Sim
         /// Step 204: a tile whose life ran short of room (births lost to a full tile) or of food (many starved) over the last month gets
         /// another strip of squares on its narrower side.
         /// </summary>
-        /// <summary>How many tile squares (8 × 8 cells) the whole world's ground would fill.</summary>
-        /// <remarks>Phase 31: a biome split into tiles by its kinds of ground uses no more ground than one tile of it (its extra tiles are free).</remarks>
-        int SquareBudget => Mathf.Max(tiles.Count, settings.worldCells * settings.worldCells / (SquareCells * SquareCells) + tiles.Count - tiles.Select(t => t.biome).Distinct().Count());
-
         void MaybeGrow(Tile t)
         {
-            if (t.asleep) return;
+            if (t.asleep || settings.scaleLadder) return;   // (with the ladder, each tile is sized by its scales: designer 2026-12-11)
             var p = t.Pop;
             // Only bodies that move ask for more room (designer: "when a creature needs more room or food"); still bodies filling
             // their tile is the tile working, not a reason to grow it.
@@ -508,19 +513,29 @@ namespace Evolution.Sim
             bool crowded = lost > Mathf.Max(1, movers / 4);
             bool hungry = starved > Mathf.Max(1, movers / 4);
             if (!crowded && !hungry) return;
-            // Up to the largest tile (a biome painted on one square can still need more room than one square holds), while all the
-            // tiles together cover no more ground than the whole world: tiles never hold more life than the world would.
-            int used = tiles.Sum(o => o.Squares);
-            if (used >= SquareBudget) return;
-            int room = MaxSquares * MaxSquares;
-            if (t.squaresW <= t.squaresH && t.squaresW < MaxSquares && (t.squaresW + 1) * t.squaresH <= room && used + t.squaresH <= SquareBudget) t.squaresW++;
-            else if (t.squaresH < MaxSquares && t.squaresW * (t.squaresH + 1) <= room && used + t.squaresW <= SquareBudget) t.squaresH++;
+            // Designer 2026-12-11: no largest tile, and no limit from the painted world (it is only for display: each biome is
+            // simulated apart, at the size its life needs). A tile that has filled its ground gets ground twice as big.
+            int most = t.sim.world.size / SquareCells;
+            if (Mathf.Min(t.squaresW, t.squaresH) >= most)
+            {
+                int i = tiles.IndexOf(t);
+                if (i < 0) return;
+                t = RemakeTile(i, t.sim.world.size * 2);
+                MeasureNow();
+                groundsGrown++;
+                most = t.sim.world.size / SquareCells;
+            }
+            if (t.squaresW <= t.squaresH && t.squaresW < most) t.squaresW++;
+            else if (t.squaresH < most) t.squaresH++;
             else return;
             t.sim.world.SetTile(t.squaresW * SquareCells, t.squaresH * SquareCells);
             t.sim.settings.maxCreatures = t.sim.settings.bodiesPerSquare * t.Squares;
             grown++;
             SetStandsFor(t);
         }
+
+        /// <summary>Tiles whose ground was made again, bigger (designer 2026-12-11).</summary>
+        public int groundsGrown;
 
         /// <summary>
         /// Step 207g: at the end of each year an awake tile notes its bodies and new forms. Steady for <see cref="SimSettings.tileStableYears"/>

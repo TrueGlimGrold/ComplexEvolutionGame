@@ -40,6 +40,18 @@ namespace Evolution.Creatures
     {
         public const int RungBodies = 20;
         public const float RungSpan = 10f;
+        /// <summary>Designer 2026-12-11: the ladder's scales go up by tens from 1 mm (1 mm, 1 cm, 10 cm, 1 m, 10 m, 100 m, ...), with no top.</summary>
+        public const float SmallestSide = 0.001f;
+
+        /// <summary>The scale (side of a square chunk, m) whose ground holds a room: the smallest power of ten from 1 mm that is at least
+        /// as wide. (Room is the ground its bodies used, for 20 of them: a few bodies spread over all the ground already ask for more.)</summary>
+        public static float ScaleFor(float room, bool fillsWorld)
+        {
+            float side = Mathf.Sqrt(Mathf.Max(room, SmallestSide * SmallestSide));
+            int k = Mathf.CeilToInt(Mathf.Log10(side) - 1e-4f);
+            // (No step up for filling the ground: a crowd fills any ground it has; few bodies spread over it ask for more by their room.)
+            return Mathf.Max(SmallestSide, Mathf.Pow(10f, k));
+        }
 
         /// <summary>The rooms measured at the end of the last year, smallest first.</summary>
         public readonly List<SpeciesRoom> rooms = new List<SpeciesRoom>();
@@ -81,6 +93,8 @@ namespace Evolution.Creatures
                 _roomMark++;
                 if (_roomMark == int.MaxValue) { System.Array.Clear(_roomStamp, 0, n); _roomMark = 1; }
                 int cells = 0;
+                float ranges = 0f;   // (the ranges added up: finer than a cell, for life smaller than one)
+                foreach (var c in kv.Value) ranges += RangeArea(c);
                 foreach (var c in kv.Value)
                 {
                     // The cells of its range, laid round where it is now (its own trail does not wrap; the ground does).
@@ -100,7 +114,7 @@ namespace Evolution.Creatures
                         cells++;
                     }
                 }
-                float used = cells * cellArea;
+                float used = Mathf.Min(cells * cellArea, ranges);
                 int count = kv.Value.Count;
                 rooms.Add(new SpeciesRoom
                 {
@@ -119,18 +133,26 @@ namespace Evolution.Creatures
         {
             var sorted = new List<SpeciesRoom>(rooms);
             sorted.Sort((a, b) => a.room.CompareTo(b.room));
+            // Designer 2026-12-11: one rung per scale (1 mm, 1 cm, ... by tens) that has 20 bodies of some species living on it;
+            // scales without one are skipped. Species that never had 20 bodies make the top rung, on the biggest scale.
             var ladder = new List<Rung>();
-            Rung rung = null, top = null;
+            Rung top = null;
             foreach (var r in sorted)
             {
                 if (r.peak < RungBodies) { top ??= new Rung { top = true }; top.members.Add(r); continue; }
-                if (rung == null || r.room > rung.members[0].room * RungSpan) { rung = new Rung(); ladder.Add(rung); }
+                float side = ScaleFor(r.room, r.fillsWorld);
+                var rung = ladder.Find(g => Mathf.Approximately(g.side, side));
+                if (rung == null) { rung = new Rung { side = side }; ladder.Add(rung); }
                 rung.members.Add(r);
             }
-            if (top != null) ladder.Add(top);
-            float biggest = 0f;
-            foreach (var g in ladder) { g.side = Mathf.Sqrt(g.MaxRoom); biggest = Mathf.Max(biggest, g.side); }
-            if (top != null) top.side = Mathf.Max(top.side, biggest);
+            ladder.Sort((a, b) => a.side.CompareTo(b.side));
+            if (top != null)
+            {
+                float own = 0f;
+                foreach (var r in top.members) own = Mathf.Max(own, ScaleFor(r.room, r.fillsWorld));
+                top.side = Mathf.Max(own, ladder.Count > 0 ? ladder[ladder.Count - 1].side : SmallestSide);
+                ladder.Add(top);
+            }
             return ladder;
         }
 
@@ -223,7 +245,7 @@ namespace Evolution.Creatures
         }
 
         /// <summary>A copy of a lower chunk's body, at a place here.</summary>
-        public Creature AddCopy(Creature src, CreaturePopulation srcPop, Vector2 pos, float regrowPerDay)
+        public Creature AddCopy(Creature src, CreaturePopulation srcPop, Vector2 pos, float regrowPerDay, long block = 0)
         {
             var f = MirrorForm(src.form, srcPop);
             EnsureReserves(f);
@@ -231,7 +253,7 @@ namespace Evolution.Creatures
             c.stores = new float[CreatureNutrition.Count];
             for (int i = 0; i < c.stores.Length; i++) c.stores[i] = f.storeCapacity[i];
             c.growth = c.copyGrowth = src.growth; c.age = src.age; c.health = src.health;
-            c.copy = true; c.copyRegrow = regrowPerDay;
+            c.copy = true; c.copyRegrow = regrowPerDay; c.copyBlock = block;
             creatures.Add(c);
             c.slot = creatures.Count - 1;
             f.alive++;
@@ -239,6 +261,13 @@ namespace Evolution.Creatures
             if (sp != null) { sp.alive++; if (sp.Extinct) sp.extinctYear = -1f; }
             copyCount++;
             return c;
+        }
+
+        /// <summary>Takes out the copies laid on patches that are no longer wanted.</summary>
+        public void DropCopies(System.Func<long, bool> gone)
+        {
+            if (copyCount == 0) return;
+            foreach (var c in creatures) if (c.copy && !c.dead && gone(c.copyBlock)) { c.dead = true; c.deathCause = LeftCause; }
         }
 
         /// <summary>Takes every copy out (they are laid again from the chunk's newest state).</summary>

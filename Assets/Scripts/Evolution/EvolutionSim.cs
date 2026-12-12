@@ -170,6 +170,7 @@ namespace Evolution.Sim
             world.CarryNutrients(dt);   // step 168: currents carry what is dissolved in the water
             SimProfiler.Stop(SimProfiler.Section.Soil, tp); tp = SimProfiler.Start();
 
+            GrowSquareLayers(dt);   // (the lower rungs' life on this ground)
             if (settings.creatureCaves && creatures != null) { EnsureCaveFilm(); GrowCaveFilm(dt); }   // food on cave floors
             AgeFood(dt);
             SimProfiler.Stop(SimProfiler.Section.FoodAge, tp);
