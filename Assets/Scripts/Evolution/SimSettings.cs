@@ -44,7 +44,7 @@ namespace Evolution.Sim
         [Tooltip("Phase 31: each kind of ground's tile keeps its smaller rungs on chunks of their own, standing on the tile as copies.")]
         public bool scaleLadder = true;
         [Tooltip("Phase 31 (step 264): the old caps on bodies (maxCreatures, the birth waiting list, bodies per square). Off: crowding comes only from food, room and upkeep.")]
-        public bool populationCaps = true;
+        public bool populationCaps = true;   // (off: rooted bodies pack without limit until seeds need room to take root)
         [Tooltip("Phase 31 (step 263): a birth on a tile stands for every birth of the ground the tile stands for, so mutants come at the whole population's rate.")]
         public bool wholePopulationMutants = true;
         [Tooltip("Phase 31 (step 259): each biome gets a tile for each kind of ground it has enough of (off: one tile per 4 squares, as before).")]

@@ -40,6 +40,8 @@ namespace Evolution.Sim
             public float lastCopyDay = -999f;
             /// <summary>Days since its copies' damage was last handed down; its record as text while its biome waits for its turn (step 260).</summary>
             public float pressureDays;
+            /// <summary>Designer 2026-12-12: its bodies (and its chunks') when its ladder was last checked; double that and it is checked again.</summary>
+            public int checkedBodies;
             public string heldText;
             public EvolutionSim sim;
             public int squaresW = 1, squaresH = 1;
@@ -301,7 +303,18 @@ namespace Evolution.Sim
             {
                 var t = _awake[i];
                 t.pressureDays += d;
-                if (Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear) == _yearBefore[i]) continue;
+                if (Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear) == _yearBefore[i])
+                {
+                    // A crowd checks its ladder at once (designer 2026-12-12): its bodies doubled since the last check.
+                    if (settings.scaleLadder && t.checkedBodies > 0 && LadderBodies(t) >= 2 * t.checkedBodies)
+                    {
+                        t.Pop.MeasureRooms();
+                        foreach (var r in t.rungs) r.Pop.MeasureRooms();
+                        UpdateLadder(t);
+                        crowdChecks++;
+                    }
+                    continue;
+                }
                 YearEnd(t);
                 UpdateLadder(t);
                 if (ownYears && (i == 0 || _awake[i - 1].biome != t.biome)) BiomeYear(t.biome);
@@ -309,6 +322,11 @@ namespace Evolution.Sim
         }
 
         readonly List<int> _yearBefore = new List<int>();
+
+        /// <summary>Living bodies of a tile and its chunks.</summary>
+        static int LadderBodies(Tile t) => t.Pop.Bodies + t.rungs.Sum(r => r.Pop.Bodies);
+        /// <summary>Ladders checked early because their bodies doubled.</summary>
+        public int crowdChecks;
         readonly List<Tile> _chunks = new List<Tile>();
         /// <summary>Sleeping tiles woken by a mutant (step 263).</summary>
         public int mutantsWoken;

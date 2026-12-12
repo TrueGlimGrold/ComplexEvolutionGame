@@ -126,14 +126,19 @@ namespace Evolution.Sim
                 if (!top.rungs.Contains(c)) top.rungs.Add(c);
                 chunkOf[g] = c; keep.Add(c);
             }
-            // (A chunk still home to species that stay there is kept.)
-            foreach (var (room, on) in rooms) if (on != top && !keep.Contains(on) && ladder.Any(x => x.top && x.members.Contains(room))) keep.Add(on);
             foreach (var (room, on) in rooms)
             {
                 var g = ladder.FirstOrDefault(x => x.members.Contains(room));
-                // A species that has not had 20 bodies yet (a new one, a mutant) stays where it lives until its room can be measured.
-                Tile want = g == null || g.top ? on : chunkOf.TryGetValue(g, out var c) ? c : top;
-                if (want != on) MoveSpecies(room, on, want, top);
+                // A species that has not had 20 bodies yet (a new one, a mutant): the smallest piece whose ground holds its bodies as they
+                // are now (designer 2026-12-12); it moves up as it grows.
+                Tile want;
+                if (g == null || g.top)
+                {
+                    float s = CreaturePopulation.ScaleFor(room.used, false);
+                    want = chunkOf.Values.Where(x => SideOf(x) >= s * 0.999f).OrderBy(SideOf).FirstOrDefault() ?? top;
+                }
+                else want = chunkOf.TryGetValue(g, out var c) ? c : top;
+                if (want != on) MoveSpecies(room, on, want, top, g == null || g.top);
             }
             // Chunks no scale needs any more give their bodies back to the tile.
             foreach (var c in top.rungs.Where(x => !keep.Contains(x)).ToList())
@@ -149,6 +154,7 @@ namespace Evolution.Sim
             foreach (var c in top.rungs) c.Pop.RemoveDead();
             SetStandsFor(top);
             SetSquares(top);
+            top.checkedBodies = Mathf.Max(10, LadderBodies(top));
         }
 
         /// <summary>The tile as big as the biggest scale needs (no largest or smallest: designer 2026-12-11). Ground too small, or cells
@@ -204,7 +210,7 @@ namespace Evolution.Sim
         }
 
         /// <summary>Moves a species' living bodies from one piece of a ladder to another.</summary>
-        void MoveSpecies(SpeciesRoom room, Tile from, Tile to, Tile top)
+        void MoveSpecies(SpeciesRoom room, Tile from, Tile to, Tile top, bool asTheyAre = false)
         {
             var sp = room.species;
             var bodies = from.Pop.creatures.Where(c => !c.dead && !c.copy && from.Pop.SpeciesOf(c.form) == sp).ToList();
@@ -217,6 +223,7 @@ namespace Evolution.Sim
             // As many as live on that much ground at their density now, and at least the 20 its room says it holds there.
             int want = Mathf.Max(1, Mathf.RoundToInt(bodies.Count * ratio));
             if (room.room > 0f) want = Mathf.Max(Mathf.Min(want, Mathf.CeilToInt(CreaturePopulation.RungBodies * toW * toH / room.room)), Mathf.Min(bodies.Count, CreaturePopulation.RungBodies));
+            if (asTheyAre) want = bodies.Count;   // (a species of few bodies moves as it is)
             if (to.sim.settings.populationCaps) want = Mathf.Min(want, Mathf.Max(1, to.sim.settings.maxCreatures - to.Pop.Bodies));
             for (int k = 0; k < want; k++)
             {
