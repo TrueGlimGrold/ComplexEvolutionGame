@@ -183,6 +183,7 @@ namespace Evolution.Creatures
         int TickEvery(Creature c)
         {
             var s = _sim.settings;
+            if (s.eventTime && !OnTimer(c)) return Mathf.Max(1, Mathf.FloorToInt(EventDays(c)));   // (designer 2026-12-12: its pace from its lifespan)
             if (!s.tickBySpeed || OnTimer(c) || c.growth < 1f || creatures.Count < s.tickBySpeedMinBodies) return 1;   // a small world follows every body daily
             float speed = c.form.SpeedPerDay(s.crawlSecondsPerDay);
             if (speed <= 1e-4f) return CrowdAsleep(c) ? Mathf.Max(1, s.crowdTickDays) : Mathf.Max(1, s.stillTickDays);

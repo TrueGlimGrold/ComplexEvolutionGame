@@ -16,6 +16,17 @@ namespace Evolution.Creatures
         /// <summary>Days a form takes to grow from birth to full size.</summary>
         public float MaturityDays(CreatureForm f) => Mathf.Max(1f, f.Lifespan * _sim.settings.maturityFraction);
 
+        /// <summary>Designer 2026-12-12: days between a body's events: its lifespan over the events every life gets.</summary>
+        public float EventDays(Creature c) => Mathf.Max(1e-4f, c.form.Lifespan / Mathf.Max(1, _sim.settings.eventsPerLife));
+
+        /// <summary>The shortest gap between events of any living body here (days): how finely this piece of ground must step.</summary>
+        public float ShortestEventDays()
+        {
+            float m = float.MaxValue;
+            foreach (var c in creatures) if (!c.dead && !c.copy) m = Mathf.Min(m, EventDays(c));
+            return m;
+        }
+
         /// <summary>Grown up: it has reached full size, or is old enough to have (a grazed adult is smaller until it grows back, but
         /// it is still grown up and can still reproduce).</summary>
         /// <remarks>Designer 2026-12-12: a body becomes an adult by age only, whatever its size; as an adult it must keep up an adult's upkeep (<see cref="UpkeepShare"/>).</remarks>

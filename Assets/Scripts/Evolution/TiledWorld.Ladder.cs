@@ -384,7 +384,7 @@ namespace Evolution.Sim
             ApplyPressure(r, d);
             r.Pop.RemoveDead();
             int m0 = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f));
-            r.sim.Advance(d);
+            AdvanceAtPace(r, d);
             if (Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) != m0 || r.saved.Newest == null) RecordFrame(r);
         }
 

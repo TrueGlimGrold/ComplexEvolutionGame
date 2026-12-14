@@ -53,6 +53,9 @@ namespace Evolution.Sim
         public bool decideOnAllCores = true;
         [Tooltip("Designer 2026-12-14: every biome is a shifting biome: each tries a small change for 20 years and keeps it if its diversity (species, counted by how different they are) rose more than the other biomes' did, otherwise goes back. Off: the hardening biomes and one Shifting biome.")]
         public bool allShifting = true;
+        [Tooltip("Designer 2026-12-12: event time: every body acts at a pace set by its lifespan (this many events per life), and each scale of the ladder steps as finely as its shortest-lived body needs. Off: every body daily (slower ones less often by speed).")]
+        public bool eventTime = true;
+        [Range(50, 5000)] public int eventsPerLife = 1000;
         [Tooltip("Phase 32 (step 267): how many trials run at once in one shared physics world (0 or 1: one at a time). The same trials give the same cards every time, but not exactly the cards they get one at a time.")]
         [Range(0, 8)] public int trialsTogether = 0;
         [Tooltip("Step 229c: every trial runs again on each body's wounded body, and a body 50% or more of the way to dead goes by that wounded card.")]

@@ -275,6 +275,16 @@ namespace Evolution.Sim
             }
         }
 
+
+        /// <summary>Designer 2026-12-12: a piece of ground (a tile or a chunk) runs a day in steps as short as its shortest-lived body
+        /// needs (at most 1,000 a day), so small fast lives get as many events as long slow ones.</summary>
+        void AdvanceAtPace(Tile t, float d)
+        {
+            if (!settings.eventTime) { t.sim.Advance(d); return; }
+            float step = t.Pop.ShortestEventDays();
+            int k = step >= d || step == float.MaxValue ? 1 : Mathf.Min(1000, Mathf.CeilToInt(d / step));
+            for (int i = 0; i < k; i++) t.sim.Advance(d / k);
+        }
         /// <summary>One day of some tiles (and their rung chunks first: step 258's passes), with their year ends.</summary>
         void DayOf(List<Tile> list, float d, bool ownYears)
         {
@@ -299,7 +309,7 @@ namespace Evolution.Sim
             foreach (var t in _awake) _chunks.AddRange(t.rungs);
             if (_chunks.Count > 0) RunAll(_chunks, r => ChunkDay(r, d), d);
             foreach (var t in _awake) MaybeRelay(t);
-            RunAll(_awake, t => t.sim.Advance(d), d);
+            RunAll(_awake, t => AdvanceAtPace(t, d), d);
             for (int i = 0; i < _awake.Count; i++)
             {
                 var t = _awake[i];
