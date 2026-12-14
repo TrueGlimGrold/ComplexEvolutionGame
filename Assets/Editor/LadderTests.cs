@@ -62,7 +62,7 @@ namespace Evolution.EditorTools
                 Check(Mathf.Approximately(t.rangeMax.x, 10f) && Mathf.Approximately(t.rangeMax.y, 2f), "a body's range follows where it went, not where the ground wraps");
 
                 // ---- 259: a tile for each kind of ground of a biome ----
-                var ws = new SimSettings { worldCells = 64, maxCreatures = 300, initialCreatures = 10, keepBiomeLevels = false, tilesByGround = true };
+                var ws = new SimSettings { worldCells = 64, maxCreatures = 300, initialCreatures = 10, keepBiomeLevels = false, tilesByGround = true, allShifting = false };   // (hardening is checked here; every biome shifting is checked in the long runs)
                 Evolution.World.BiomeLibrary.List();
                 ws.regions = TiledWorld.BiomesWorld();
                 var tw = new TiledWorld(ws, ws.regions, 5);

@@ -185,11 +185,15 @@ namespace Evolution.World
         };
 
         /// <summary>A random change to the Shifting biome: one of its numbers set to a new value (temperatures moved by degrees, the rest scaled).</summary>
-        public static string RandomShift(BiomeLevel lv, System.Random rng)
+        /// <summary>Changes that shape nothing on ground built from blocks (no sea, rivers, cliffs or peaks there): not tried.</summary>
+        static readonly string[] NotOnBlocks = { "oceanFraction", "riverFraction", "cliffs", "peaks" };
+
+        public static string RandomShift(BiomeLevel lv, System.Random rng, bool blocks = false)
         {
             var climate = new Climate();
             var now = SettingsAt(lv, climate);
-            string field = ShiftFields[rng.Next(ShiftFields.Length)];
+            var fields = blocks ? Array.FindAll(ShiftFields, f => Array.IndexOf(NotOnBlocks, f) < 0) : ShiftFields;
+            string field = fields[rng.Next(fields.Length)];
             float g = (float)(Math.Sqrt(-2.0 * Math.Log(1.0 - rng.NextDouble())) * Math.Cos(2.0 * Math.PI * rng.NextDouble()));
             float v;
             if (field == "latitude") v = Mathf.Clamp(climate.latitude + g * 15f, 0f, 89f);

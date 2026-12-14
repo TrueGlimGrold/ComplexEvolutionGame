@@ -50,6 +50,7 @@ namespace Evolution.Sim
         {
             if (!settings.evolvingBiomes) return;
             if (biomeLog.Count > 200) biomeLog.RemoveRange(0, biomeLog.Count - 200);
+            if (settings.allShifting) { ShiftAllYear(only); return; }   // (designer 2026-12-14: every biome shifts; none hardens)
             foreach (var biome in tiles.Select(t => t.biome).Distinct().ToList())
             {
                 if (only != null && biome != only) continue;   // (step 260: a biome's own year, in its turn)
@@ -86,6 +87,88 @@ namespace Evolution.Sim
             return what;
         }
 
+
+        // ---- Designer 2026-12-14: every biome is a shifting biome ----
+
+        /// <summary>How long each change is tried before it is judged (years).</summary>
+        public const int ShiftCycleYears = 20;
+        /// <summary>Per biome: its last kept version, the years into its current try, and its diversity when the try began.</summary>
+        readonly Dictionary<string, (BiomeLevel kept, int years, float start)> _tries = new Dictionary<string, (BiomeLevel, int, float)>();
+
+        /// <summary>
+        /// Every biome tries a small change for <see cref="ShiftCycleYears"/> years, then it is judged against the other biomes running:
+        /// kept if its diversity rose by more than theirs did on average over the same years, otherwise the biome goes back to its
+        /// last kept version. Then the next small change.
+        /// </summary>
+        void ShiftAllYear(string only)
+        {
+            var biomes = tiles.Select(t => t.biome).Distinct().Where(b => only == null || b == only).ToList();
+            var due = new List<string>();
+            foreach (var b in biomes)
+            {
+                var lv = LevelOf(b);
+                if (lv == null) continue;
+                if (!_tries.TryGetValue(b, out var st)) { _tries[b] = (lv.Clone(), 0, Diversity(b)); StartTry(b, lv); continue; }
+                st.years++;
+                _tries[b] = st;
+                if (st.years >= ShiftCycleYears) due.Add(b);
+            }
+            if (due.Count == 0) return;
+            var rise = new Dictionary<string, float>();
+            foreach (var kv in _tries) rise[kv.Key] = Diversity(kv.Key) - kv.Value.start;
+            foreach (var b in due)
+            {
+                var st = _tries[b];
+                var lv = LevelOf(b);
+                float mine = rise[b];
+                var others = rise.Where(kv => kv.Key != b).Select(kv => kv.Value).ToList();
+                float typical = others.Count > 0 ? others.Average() : 0f;
+                if (mine > 0f && mine >= typical)
+                {
+                    shiftsKept++;
+                    biomeLog.Add($"Year {Years:0}: {b} kept {lv.shifts.LastOrDefault()} (diversity +{mine:0.00}; the others +{typical:0.00} on average).");
+                    st.kept = lv.Clone();
+                    KeepLevel(b);
+                }
+                else
+                {
+                    shiftsUndone++;
+                    biomeLog.Add($"Year {Years:0}: {b} undid {lv.shifts.LastOrDefault()} (diversity {mine:+0.00;-0.00}; the others {typical:+0.00;-0.00} on average).");
+                    levels[b] = lv = st.kept.Clone();
+                }
+                _tries[b] = (st.kept, 0, Diversity(b));
+                StartTry(b, lv);
+            }
+        }
+
+        void StartTry(string biome, BiomeLevel lv)
+        {
+            string change = EvolvingBiomes.RandomShift(lv, _rng, true);
+            biomeLog.Add($"Year {Years:0}: {biome} tries {change}.");
+            Reground(biome);
+        }
+
+        /// <summary>
+        /// A biome's diversity: for each of its species (by its most common form), how unlike it is to the most alike other species
+        /// living in the biome (1 = unlike all of them), added up. More species count, but only as far as they differ.
+        /// </summary>
+        public float Diversity(string biome)
+        {
+            float crawl = settings.crawlSecondsPerDay;
+            var forms = new List<CreatureForm>();
+            foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
+                foreach (var pop in new[] { t.Pop }.Concat(t.rungs.Select(r => r.Pop)))
+                    foreach (var g in pop.creatures.Where(c => !c.dead && !c.copy).GroupBy(c => pop.SpeciesOf(c.form)))
+                        if (g.Key != null) forms.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
+            float sum = 0f;
+            for (int i = 0; i < forms.Count; i++)
+            {
+                float closest = 0f;
+                for (int j = 0; j < forms.Count; j++) if (j != i) { closest = Mathf.Max(closest, CreaturePopulation.Likeness(forms[i], forms[j], crawl)); if (closest >= 0.999f) break; }
+                sum += 1f - closest;
+            }
+            return sum;
+        }
         /// <summary>Step 213c: every so often Shifting's change is judged; it stays only if Shifting is now the most unique biome.</summary>
         void ShiftingYear()
         {
