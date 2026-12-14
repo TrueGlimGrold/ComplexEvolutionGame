@@ -48,7 +48,7 @@ namespace Evolution.Creatures
             c.age += days;
             // A young creature's smaller body costs less to keep (upkeep scales with its mass); resting costs least.
             float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : Dormant(c) ? s.dormantUpkeep : 1f) * Crowding(c);   // step 213a: being different pays
-            c.energy -= (upkeep + c.form.BrainEnergyPerDay(s)) * days * c.growth;
+            c.energy -= (upkeep + c.form.BrainEnergyPerDay(s)) * days * UpkeepShare(c);   // (an adult keeps up an adult's upkeep, whatever its size)
             if (c.growth < 1f) Grow(c);
             CheckAim(c);
 

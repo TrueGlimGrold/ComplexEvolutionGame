@@ -553,7 +553,7 @@ namespace Evolution.Creatures
             int worstI = -1;
             for (int i = 0; i < CreatureNutrition.Count; i++)
             {
-                float daily = f.dailyNeeds[i] * c.growth;   // a young, small body needs less
+                float daily = f.dailyNeeds[i] * UpkeepShare(c);   // a young, small body needs less; an adult needs an adult's
                 if (daily <= 0f) continue;
                 if (i == CreatureNutrition.OxygenIndex)
                 {

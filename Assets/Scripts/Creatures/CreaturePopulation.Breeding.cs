@@ -18,7 +18,11 @@ namespace Evolution.Creatures
 
         /// <summary>Grown up: it has reached full size, or is old enough to have (a grazed adult is smaller until it grows back, but
         /// it is still grown up and can still reproduce).</summary>
-        public bool Grown(Creature c) => c.growth >= 0.999f || c.age >= MaturityDays(c.form);
+        /// <remarks>Designer 2026-12-12: a body becomes an adult by age only, whatever its size; as an adult it must keep up an adult's upkeep (<see cref="UpkeepShare"/>).</remarks>
+        public bool Grown(Creature c) => c.age >= MaturityDays(c.form);
+
+        /// <summary>The share of its adult form's upkeep and daily needs a body pays: its size while young, all of it once an adult.</summary>
+        public float UpkeepShare(Creature c) => Grown(c) ? 1f : c.growth;
 
         public CreatureStage Stage(Creature c)
         {
