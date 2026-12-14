@@ -141,18 +141,20 @@ namespace Evolution.World
             public void Run()
             {
                 Terrain();
-                Cliffs();
+                if (s.blockGround) BlockTerrain(); else Cliffs();
                 Oceans();
                 if (mk != null) MatchHeights();   // designed biome: the design's spread of heights
                 Slopes();
                 Temperature();
                 Rainfall();
+                if (s.blockGround) EvenClimate();
                 FillAndDrain();
                 Geology();
                 Surface();
                 if (mk != null) ApplyKinds();     // designed biome: its cell kinds, in a new layout
                 SoilWater();
                 Nutrients();
+                if (s.blockGround) BlockNutrients();
                 if (mk != null) ApplyPools();     // designed biome: its pools and gases per kind
             }
 
@@ -302,6 +304,61 @@ namespace Evolution.World
                 m.seaLevel = Mathf.Max(0f, sea) * s.reliefMetres;
             }
 
+
+            // ---------- Designer 2026-12-14: ground built from 1 mm blocks ----------
+
+            BlockBiome _blocks;
+            float[] _conc;
+
+            /// <summary>Heights from the blocks: read down the scales at each cell, scaled to the biome's relief. No sea: water lies
+            /// where the rain collects in the low ground.</summary>
+            void BlockTerrain()
+            {
+                _blocks = new BlockBiome(m.seed, GroundMaterialLibrary.Elements.Length);
+                _blocks.BuildUpTo(size * m.cellSize);
+                _conc = new float[n * _blocks.substances.Count];
+                var c1 = new float[_blocks.substances.Count];
+                float lo = float.MaxValue, hi = float.MinValue;
+                var raw = new float[n];
+                for (int z = 0; z < size; z++)
+                for (int x = 0; x < size; x++)
+                {
+                    int c = z * size + x;
+                    raw[c] = _blocks.Sample((x + 0.5f) * m.cellSize, (z + 0.5f) * m.cellSize, m.cellSize, c1);
+                    System.Array.Copy(c1, 0, _conc, c * c1.Length, c1.Length);
+                    lo = Mathf.Min(lo, raw[c]); hi = Mathf.Max(hi, raw[c]);
+                }
+                for (int c = 0; c < n; c++) v[c] = hi > lo ? (raw[c] - lo) / (hi - lo) : 0.5f;
+                sea = -1f;
+                for (int c = 0; c < n; c++) m.height[c] = v[c] * s.reliefMetres;
+                m.seaLevel = 0f;
+            }
+
+            /// <summary>The same climate over the whole biome: its mean temperature and mean rain everywhere.</summary>
+            void EvenClimate()
+            {
+                float t = 0f, r = 0f;
+                for (int c = 0; c < n; c++) { t += m.temperature[c]; r += m.rainfall[c]; }
+                t /= n; r /= n;
+                for (int c = 0; c < n; c++) { m.temperature[c] = t; m.rainfall[c] = r; }
+            }
+
+            /// <summary>Each substance holds one nutrient: where a cell has more of it, the ground holds and gives up more of that nutrient
+            /// (soft substances give it up faster).</summary>
+            void BlockNutrients()
+            {
+                if (_blocks == null) return;
+                int S = _blocks.substances.Count;
+                for (int c = 0; c < n; c++)
+                for (int si = 0; si < S; si++)
+                {
+                    var sb = _blocks.substances[si];
+                    float k = _conc[c * S + si];
+                    int i = sb.slot * n + c;
+                    m.available[i] *= 1f + sb.amount * k * S;
+                    m.release[i] *= 1f + sb.amount * k * S * (1f - sb.hardness);
+                }
+            }
             // ---------- 1b. Cliffs, canyons and peaks (roadmap step 166) ----------
             // All in the 0..1 height units of v, before the sea is used: land never sinks to the sea, so the coast stays put.
 

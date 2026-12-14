@@ -177,10 +177,11 @@ namespace Evolution.Sim
         }
 
         /// <summary>The ground of a tile: a map of its biome made from a seed, from inside the biome (not its coast).</summary>
-        static WorldMap TileGround(SimSettings ts, string biome, int mapSeed)
+        static WorldMap TileGround(SimSettings ts, string biome, int mapSeed, bool blocks = true)
         {
             var ws = SimWorld.WorldSettingsFor(ts, biome);
             ws.edgeFalloff = 0f;
+            ws.blockGround = blocks;   // designer 2026-12-14: a biome's ground is built from 1 mm blocks, its climate the same everywhere
             return WorldGenerator.Generate(ws, mapSeed);
         }
 

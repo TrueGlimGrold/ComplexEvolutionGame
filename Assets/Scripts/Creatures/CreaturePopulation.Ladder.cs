@@ -48,9 +48,10 @@ namespace Evolution.Creatures
         public static float ScaleFor(float room, bool fillsWorld)
         {
             float side = Mathf.Sqrt(Mathf.Max(room, SmallestSide * SmallestSide));
-            int k = Mathf.CeilToInt(Mathf.Log10(side) - 1e-4f);
+            // Designer 2026-12-14: scales by eights from 1 mm (8 × 8 grids of the scale below).
+            int k = Mathf.CeilToInt(Mathf.Log(side / SmallestSide, 8f) - 1e-4f);
             // (No step up for filling the ground: a crowd fills any ground it has; few bodies spread over it ask for more by their room.)
-            return Mathf.Max(SmallestSide, Mathf.Pow(10f, k));
+            return SmallestSide * Mathf.Pow(8f, Mathf.Max(0, k));
         }
 
         /// <summary>The rooms measured at the end of the last year, smallest first.</summary>

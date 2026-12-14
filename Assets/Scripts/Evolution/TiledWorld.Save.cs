@@ -77,7 +77,7 @@ namespace Evolution.Sim
             var ts = TileSettings(r.biome);
             ts.worldCells = r.groundCells > 0 ? r.groundCells : SquareCells * MaxSquares;   // (its ground as big as when it was saved)
             if (r.cellSize > 0f) ts.cellSize = r.cellSize;
-            ts.mapOverride = TileGround(ts, r.biome, r.mapSeed);
+            ts.mapOverride = TileGround(ts, r.biome, r.mapSeed, r.groundCells > 0);   // (a save from before keeps its old ground)
             var ps = JsonUtility.FromJson<PopulationSave>(r.sim);
             {
                 // Its ground as the record says (made again bigger, or with other cells, it differs from the population's own save).
