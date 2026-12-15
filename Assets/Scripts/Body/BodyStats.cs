@@ -517,26 +517,36 @@ namespace Evolution.Body
 
         static void Heat(BodyGraph g, BodyStats st, float[] perSection = null)
         {
+            // Designer 2026-12-15: every tissue makes heat, by how much of it there is; the heat made in a layer crosses half of that layer
+            // and every layer outside it (each by its thickness, how solid it is and how well it insulates). A section's heat flow goes
+            // by the mean of those paths, weighted by where the heat is made: an inner core under insulating layers holds its heat.
             for (int si = 0; si < g.sections.Count; si++)
             {
                 var s = g.sections[si];
                 if (s.layers.Count == 0) continue;
                 Shell(s, s.Length, 0f, 1f, out _, out float area);
-                int core = 0;
-                for (int k = 0; k < s.layers.Count; k++) if (g.tissues[s.layers[k].tissue].Pull > 0f) core = k;
-                float resistance = 1f / LayerStats.ConvectionCoefficient;
-                float R = s.MaxRadius, inner = s.layers[core].outer;
-                if (core == s.layers.Count - 1)   // the pulling (or only) layer is the surface: half of it insulates
-                    resistance += Mathf.Max(0.002f, R * 0.5f * s.layers[core].fill * (1f - (core > 0 ? s.layers[core - 1].outer : 0f))) / Mathf.Max(0.01f, g.tissues[s.layers[core].tissue].EffectiveConductivity);
-                for (int k = core + 1; k < s.layers.Count; k++)
+                float R = s.MaxRadius;
+                int n = s.layers.Count;
+                var own = new float[n];
+                for (int k = 0; k < n; k++)
                 {
                     var l = s.layers[k];
-                    resistance += Mathf.Max(0.002f, R * l.fill * (l.outer - inner)) / Mathf.Max(0.01f, g.tissues[l.tissue].EffectiveConductivity);
-                    inner = l.outer;
+                    float inner = k > 0 ? s.layers[k - 1].outer : 0f;
+                    own[k] = Mathf.Max(0.002f, R * l.fill * (l.outer - inner)) / Mathf.Max(0.01f, g.tissues[l.tissue].EffectiveConductivity);
                 }
-                var outer = s.layers[s.layers.Count - 1];
-                // A porous layer (fill below 1) is thin sheets with air between: heat crosses only its sheets' thickness (above), from
-                // the whole surface.
+                float weighted = 0f, made = 0f, outside = 0f;
+                for (int k = n - 1; k >= 0; k--)
+                {
+                    var l = s.layers[k];
+                    float inner = k > 0 ? s.layers[k - 1].outer : 0f;
+                    float w = Mathf.Max(1e-9f, l.fill * (l.outer * l.outer - inner * inner));   // how much tissue (by cross-section)
+                    float path = 1f / LayerStats.ConvectionCoefficient + outside + 0.5f * own[k];
+                    weighted += w * path; made += w;
+                    outside += own[k];
+                }
+                float resistance = weighted / Mathf.Max(1e-9f, made);
+                var outer = s.layers[n - 1];
+                // A porous layer (fill below 1) is thin sheets with air between: heat crosses only its sheets' thickness, from the whole surface.
                 st.heatConductance += area * outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier / resistance;
                 if (perSection != null) perSection[si] = outer.cover * g.tissues[outer.tissue].surfaceAreaMultiplier / resistance;
             }

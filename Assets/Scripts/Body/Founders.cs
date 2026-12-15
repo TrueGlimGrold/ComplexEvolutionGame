@@ -14,6 +14,8 @@ namespace Evolution.Body
     {
         /// <summary>Settings of the rooted founder (tests and tuning change them; the defaults are the founder).</summary>
         public static float RootedRadius = 0.9f, RootedCentre = 0.55f, RootedFill = 0.004f, RootedSurface = 2.5f;
+        /// <summary>Designer 2026-12-15: the rooted founder's solid core (how far out it reaches, of the radius) and how well it insulates.</summary>
+        public static float RootedCoreOuter = 0.14f, RootedCoreInsulation = 1f;
         /// <summary>The moving founder's size next to the old default creature it takes its shape from (lengths; mass goes with the cube).
         /// 0.46 makes it about 8 kg, the rooted founder's size, instead of the old creature's 81 kg.</summary>
         public static float MoverScale = 0.46f;
@@ -43,11 +45,21 @@ namespace Evolution.Body
             t.RecalculateDerived();
             var g = new BodyGraph { name = "Rooted founder" };
             g.tissues.Add(t);
+            // Designer 2026-12-15: a solid, insulated core that holds its heat (every body aims for a 37 C core) inside the light-catching sheets.
+            var core = t.Clone();
+            core.name = "Founder core";
+            core.insulation = RootedCoreInsulation;
+            core.RecalculateDerived();
+            g.tissues.Add(core);
             g.sections.Add(new Section
             {
                 parent = -1, shape = SectionShape.Blob, a = new Vector3(0f, RootedCentre - 0.01f, 0f), b = new Vector3(0f, RootedCentre, 0f),
                 r0 = RootedRadius, r1 = RootedRadius, label = "body",
-                layers = new List<SectionLayer> { new SectionLayer { tissue = 0, outer = 1f, fill = RootedFill, cover = 1f } },
+                layers = new List<SectionLayer>
+                {
+                    new SectionLayer { tissue = 1, outer = RootedCoreOuter, fill = 1f, cover = 1f },
+                    new SectionLayer { tissue = 0, outer = 1f, fill = RootedFill, cover = 1f },
+                },
             });
             g.features.Add(new BodyFeature { kind = FeatureKind.Offspring, section = 0, size = 3f });
             return g;
