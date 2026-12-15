@@ -117,7 +117,7 @@ namespace Evolution.World
                 size = 128, cellSize = 1f, reliefMetres = 6f, featureSize = 40f,
                 oceanFraction = water ? 0.2f : 0f, edgeFalloff = water ? 0.4f : 0f,
                 cliffs = 0.05f, cliffHeight = 2f, canyons = 0.1f, canyonDepth = 2f, peaks = 0.1f, caves = 0.3f,
-                mineralRichness = 1.5f, coldEdgeTemperature = 20f, warmEdgeTemperature = 28f, altitudeCooling = 4f, temperatureVariation = 2f,
+                mineralRichness = 1.5f, coldEdgeTemperature = 37f, warmEdgeTemperature = 37f, altitudeCooling = 0f, temperatureVariation = 0f,   /* designer 2026-12-14: paradise is 37 C, the core every body aims for */
                 minRainfall = 900f, maxRainfall = 2000f,
                 riverFraction = water ? 0.03f : 0f, lakeMinDepth = water ? 0.004f : 100f, tideRange = water ? 1f : 0f,
                 bareRockSlope = 45f, rootZoneDepth = 1.2f, nitrogenDeposition = 0.0003f, weatheringSpeed = 1.2f, sunlight = 1f,
@@ -134,7 +134,7 @@ namespace Evolution.World
             if (Hardens(b) && Conditions.TryGetValue(b, out var conds))
                 for (int i = 0; i < conds.Length && i < lv.steps.Length; i++)
                     if (lv.steps[i] > 0) conds[i].apply(w, climate, lv.steps[i]);
-            if (b == Shifting && lv != null)
+            if (lv != null)   // (designer 2026-12-14: every biome shifts, so every biome's kept changes apply)
                 foreach (var s in lv.shifts) ApplyShift(w, climate, s);
             return w;
         }
