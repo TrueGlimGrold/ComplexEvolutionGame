@@ -62,7 +62,7 @@ namespace Evolution.EditorTools
                 Check(Mathf.Approximately(t.rangeMax.x, 10f) && Mathf.Approximately(t.rangeMax.y, 2f), "a body's range follows where it went, not where the ground wraps");
 
                 // ---- 259: a tile for each kind of ground of a biome ----
-                var ws = new SimSettings { worldCells = 64, maxCreatures = 300, initialCreatures = 10, keepBiomeLevels = false, tilesByGround = true, allShifting = false };   // (hardening is checked here; every biome shifting is checked in the long runs)
+                var ws = new SimSettings { worldCells = 64, maxCreatures = 300, initialCreatures = 10, keepBiomeLevels = false, tilesByGround = true, allShifting = false, crowdDown = false };   // (hardening and the room ladder are checked here; crowds moving down below)
                 Evolution.World.BiomeLibrary.List();
                 ws.regions = TiledWorld.BiomesWorld();
                 var tw = new TiledWorld(ws, ws.regions, 5);
@@ -173,6 +173,31 @@ namespace Evolution.EditorTools
                     Check(ft.rungs.Count == 0 && ft.sim.squareLayers.Count == 0 && realTop >= Mathf.Min(inChunk, CreaturePopulation.RungBodies), $"a ladder of one scale needs no chunk: its {inChunk} bodies back on the tile ({realTop} there, the tile {ft.sim.world.activeW * ft.sim.world.cellSize:0.#} m)");
                 }
 
+
+                // ---- Designer 2026-12-14: a species past 20 bodies on a piece moves down a scale at once ----
+                {
+                    var cs = new SimSettings { worldCells = 64, maxCreatures = 300, initialCreatures = 10, keepBiomeLevels = false, allShifting = false };
+                    cs.regions = TiledWorld.BiomesWorld();
+                    var cw = new TiledWorld(cs, cs.regions, 11);
+                    var ct = cw.founderTile;
+                    foreach (var c in ct.Pop.creatures) c.dead = true;
+                    ct.Pop.RemoveDead();
+                    ct.sim.settings.maxCreatures = 2000;
+                    var cww = ct.sim.world;
+                    float cx0 = -cww.extent * 0.5f;
+                    var small = ct.Pop.Place(Founders.RootedForm(), new Vector2(cx0 + 2f, cx0 + 2f), 40, true, true);
+                    var cr = new System.Random(3);
+                    foreach (var c in small) { c.pos = new Vector2(cx0 + 0.5f + (float)cr.NextDouble() * (cww.activeW * cww.cellSize - 1f), cx0 + 0.5f + (float)cr.NextDouble() * (cww.activeH * cww.cellSize - 1f)); c.growth = 0.05f; }
+                    var csp = ct.Pop.SpeciesOf(small[0].form);
+                    int before = ct.Pop.creatures.Count(c => !c.dead && ct.Pop.SpeciesOf(c.form) == csp);
+                    cw.Advance(1f);
+                    ct = cw.founderTile;
+                    int onTile = ct.Pop.creatures.Count(c => !c.dead && !c.copy && ct.Pop.SpeciesOf(c.form) == csp);
+                    var down = ct.rungs.FirstOrDefault();
+                    int inDown = down?.Pop.creatures.Count(c => !c.dead) ?? 0;
+                    Check(before > CreaturePopulation.RungBodies && onTile == 0 && down != null && inDown == CreaturePopulation.RungBodies && cw.crowdMoves > 0,
+                          $"a species past 20 bodies on the tile ({before}) moves down a scale at once: {inDown} on a {(down != null ? down.sim.world.activeW * down.sim.world.cellSize : 0f):0.##} m chunk, {onTile} left on the {ct.sim.world.activeW * ct.sim.world.cellSize:0.#} m tile");
+                }
                 // ---- 261: a biome hardens once it held 20 bodies of one species for 20 years on one of its chunks ----
                 var hb = tw.tiles.First(x => Evolution.World.EvolvingBiomes.Hardens(x.biome));
                 foreach (var c in hb.Pop.creatures) c.dead = true;

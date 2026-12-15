@@ -44,7 +44,7 @@ namespace Evolution.Sim
         [Tooltip("Phase 31: each kind of ground's tile keeps its smaller rungs on chunks of their own, standing on the tile as copies.")]
         public bool scaleLadder = true;
         [Tooltip("Phase 31 (step 264): the old caps on bodies (maxCreatures, the birth waiting list, bodies per square). Off: crowding comes only from food, room and upkeep.")]
-        public bool populationCaps = true;   // (off: rooted bodies pack without limit until seeds need room to take root)
+        public bool populationCaps = false;   // (designer: never cap bodies; the ladder keeps each species to 20 simulated bodies per piece)
         [Tooltip("Phase 31 (step 263): a birth on a tile stands for every birth of the ground the tile stands for, so mutants come at the whole population's rate.")]
         public bool wholePopulationMutants = true;
         [Tooltip("Phase 31 (step 259): each biome gets a tile for each kind of ground it has enough of (off: one tile per 4 squares, as before).")]
@@ -53,6 +53,8 @@ namespace Evolution.Sim
         public bool decideOnAllCores = true;
         [Tooltip("Designer 2026-12-14: every biome is a shifting biome: each tries a small change for 20 years and keeps it if its diversity (species, counted by how different they are) rose more than the other biomes' did, otherwise goes back. Off: the hardening biomes and one Shifting biome.")]
         public bool allShifting = true;
+        [Tooltip("Designer 2026-12-14: a species with more than 20 bodies on a piece of the ladder moves down a scale at once (20 go on, the rest are the squares' state).")]
+        public bool crowdDown = true;
         [Tooltip("Designer 2026-12-12: event time: every body acts at a pace set by its lifespan (this many events per life), and each scale of the ladder steps as finely as its shortest-lived body needs. Off: every body daily (slower ones less often by speed).")]
         public bool eventTime = true;
         [Range(50, 5000)] public int eventsPerLife = 1000;

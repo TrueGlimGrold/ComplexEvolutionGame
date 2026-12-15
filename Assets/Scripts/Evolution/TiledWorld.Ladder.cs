@@ -157,6 +157,64 @@ namespace Evolution.Sim
             top.checkedBodies = Mathf.Max(10, LadderBodies(top));
         }
 
+
+        /// <summary>Bodies moved down a scale because their species passed 20 on a piece (designer 2026-12-14).</summary>
+        public int crowdMoves;
+
+        /// <summary>
+        /// Designer 2026-12-14: as soon as a species has more than 20 bodies on a piece of a ladder (the tile or a chunk), it moves down
+        /// a scale (a chunk an eighth the side): 20 of its bodies go on it, the rest are the state of the squares. Never onto ground
+        /// smaller than twice its bodies' length.
+        /// </summary>
+        void CrowdDown(Tile top)
+        {
+            if (!settings.scaleLadder || !settings.crowdDown || top.rung >= 0) return;
+            bool moved = false;
+            foreach (var piece in new[] { top }.Concat(top.rungs).ToList())
+            {
+                float small = SideOf(piece) / CreaturePopulation.ScaleStep;
+                bool smallest = small < CreaturePopulation.SmallestSide * 0.999f;
+                var crowds = piece.Pop.creatures.Where(c => !c.dead && !c.copy).GroupBy(c => piece.Pop.SpeciesOf(c.form))
+                                  .Where(g => g.Key != null && g.Count() > CreaturePopulation.RungBodies).ToList();
+                foreach (var g in crowds)
+                {
+                    float len = g.Max(c => c.form.Length * CreaturePopulation.LengthScale(c));
+                    if (smallest) { StandFor(piece, g.ToList()); moved = true; continue; }
+                    if (small < 2f * len) { StandFor(piece, g.ToList()); moved = true; continue; }   // (too big for a smaller scale: 20 simulated, the rest stood for)
+                    var chunk = top.rungs.FirstOrDefault(x => Mathf.Abs(SideOf(x) - small) < 0.01f * small);
+                    if (chunk == null) { chunk = MakeChunk(top, small); top.rungs.Add(chunk); }
+                    MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunk, top);
+                    crowdMoves++;
+                    moved = true;
+                }
+            }
+            if (!moved) return;
+            top.rungs.Sort((a, b) => SideOf(a).CompareTo(SideOf(b)));
+            for (int i = 0; i < top.rungs.Count; i++) top.rungs[i].rung = i;
+            top.Pop.RemoveDead();
+            foreach (var c in top.rungs) c.Pop.RemoveDead();
+            SetStandsFor(top);
+            SetSquares(top);
+        }
+
+        /// <summary>Bodies no longer simulated because their species had more than 20 on its smallest scale (designer 2026-12-14).</summary>
+        public int stoodFor;
+
+        /// <summary>
+        /// A species past 20 bodies that can't go down a scale (its bodies are too big for one, or it is at 1 mm): 20 stay simulated
+        /// and the rest are the population they stand for, not simulated (the piece's births already mutate at that whole
+        /// population's rate). Designer: never simulate 300 of a creature.
+        /// </summary>
+        void StandFor(Tile piece, List<Creature> bodies)
+        {
+            for (int i = CreaturePopulation.RungBodies; i < bodies.Count; i++)
+            {
+                var c = bodies[i];
+                if (c.dead) continue;
+                c.dead = true; c.deathCause = CreaturePopulation.LeftCause;
+                stoodFor++;
+            }
+        }
         /// <summary>The tile as big as the biggest scale needs (no largest or smallest: designer 2026-12-11). Ground too small, or cells
         /// too coarse for it, is made again (after the day).</summary>
         void ResizeTile(Tile t, float side)

@@ -42,6 +42,8 @@ namespace Evolution.Creatures
         public const float RungSpan = 10f;
         /// <summary>Designer 2026-12-11: the ladder's scales go up by tens from 1 mm (1 mm, 1 cm, 10 cm, 1 m, 10 m, 100 m, ...), with no top.</summary>
         public const float SmallestSide = 0.001f;
+        /// <summary>Each scale is this many times the side of the one below (8 × 8 grids).</summary>
+        public const float ScaleStep = 8f;
 
         /// <summary>The scale (side of a square chunk, m) whose ground holds a room: the smallest power of ten from 1 mm that is at least
         /// as wide. (Room is the ground its bodies used, for 20 of them: a few bodies spread over all the ground already ask for more.)</summary>
@@ -200,6 +202,9 @@ namespace Evolution.Creatures
         /// <summary>Step 263: how many copies of this chunk the world holds (its kind of ground over the land it stands for). Each birth
         /// here stands for that many births, so mutants come at the whole population's rate.</summary>
         public float standsFor = 1f;
+        /// <summary>The living bodies of this piece's whole ladder (a tile and its chunks; set by the tiled world each day): what the
+        /// movers' arrival counts, since crowds live on the smaller scales.</summary>
+        public int ladderBodies;
         /// <summary>A birth's chance of being a mutant: the chance that any of the births it stands for is one.</summary>
         public float MutationChance => 1f - Mathf.Pow(1f - Mathf.Clamp01(_sim.settings.creatureMutationChance), _sim.settings.wholePopulationMutants ? Mathf.Max(1f, standsFor) : 1f);
         /// <summary>Step 257: kg bitten off copies, and copies killed, per form, since the tile last handed them down.</summary>

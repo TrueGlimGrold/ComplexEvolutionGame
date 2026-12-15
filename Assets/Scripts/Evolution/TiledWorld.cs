@@ -314,6 +314,8 @@ namespace Evolution.Sim
             {
                 var t = _awake[i];
                 t.pressureDays += d;
+                CrowdDown(t);   // (a species past 20 on a piece moves down a scale at once)
+                t.Pop.ladderBodies = LadderBodies(t);
                 if (Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear) == _yearBefore[i])
                 {
                     // A crowd checks its ladder at once (designer 2026-12-12): its bodies doubled since the last check.

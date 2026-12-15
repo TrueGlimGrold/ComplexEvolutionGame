@@ -106,7 +106,7 @@ namespace Evolution.EditorTools
                     r.years = year;
                     if (sw.Elapsed.TotalMinutes > minutes) { r.timedOut = true; sb.AppendLine($"[LongRun] {tag}: TIMED OUT after {minutes:0} minutes in year {year} (the limit for this check)"); break; }
                     var pop = sim.creatures;
-                    var bodies = tw != null ? tw.AllBodies.ToList() : pop.creatures;
+                    var bodies = tw != null ? tw.LivingBodies.ToList() : pop.creatures;   // (chunks too: crowds live on the smaller scales)
                     int trees = bodies.Count(c => c.form.lightCapture > 0f), cr = bodies.Count(c => c.form.body.biteRate > 0f);   // "trees": bodies that catch light; "creatures": bodies that eat
                     treeSum += trees; creatureSum += cr;
                     if (year > 20) { r.minTrees = Math.Min(r.minTrees, trees); r.maxTrees = Math.Max(r.maxTrees, trees); }
