@@ -42,6 +42,8 @@ namespace Evolution.Sim
             public float pressureDays;
             /// <summary>Designer 2026-12-12: its bodies (and its chunks') when its ladder was last checked; double that and it is checked again.</summary>
             public int checkedBodies;
+            /// <summary>Designer 2026-12-14: the day each species last had more than 20 bodies here; it may climb only 20 years after.</summary>
+            public Dictionary<Species, float> crowdedDay = new Dictionary<Species, float>();
             public string heldText;
             public EvolutionSim sim;
             public int squaresW = 1, squaresH = 1;
@@ -308,7 +310,7 @@ namespace Evolution.Sim
             _chunks.Clear();
             foreach (var t in _awake) _chunks.AddRange(t.rungs);
             if (_chunks.Count > 0) RunAll(_chunks, r => ChunkDay(r, d), d);
-            foreach (var t in _awake) MaybeRelay(t);
+            foreach (var t in _awake) { MaybeRelay(t); HandUp(t, d); }
             RunAll(_awake, t => AdvanceAtPace(t, d), d);
             for (int i = 0; i < _awake.Count; i++)
             {

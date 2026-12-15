@@ -168,8 +168,9 @@ namespace Evolution.Creatures
             {
                 pos = mf.rooted ? mother.pos + Dir(Rand(0f, 360f)) * Reach(mother) * Rand(0.5f, 1f)
                                 : mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * mf.Length * 0.6f;
-                found = w.InBounds(pos) && CanLiveAt(mf, w.CellOf(pos));
+                found = w.InBounds(pos) && CanLiveAt(mf, w.CellOf(pos)) && (!s.bodiesTakeGround || FreeGround(pos, FootprintRadius(mf), mother));
             }
+            if (!found && s.bodiesTakeGround && !InCave(mother)) { birthsNoGround++; LoseBirth(new WaitingBirth { parentForm = mf }); return; }   // (designer 2026-12-14: no free ground for it)
             if (!found) pos = mother.pos;
             if (InCave(mother)) pos = mother.pos;   // born on the same cave floor
             // The parent pays for the offspring's stores now, whether it enters the world now or waits.
@@ -185,6 +186,38 @@ namespace Evolution.Creatures
             else { int k = _rng.Next(waiting.Count); LoseBirth(waiting[k]); waiting[k] = b; }
         }
 
+
+        /// <summary>Births that found no free ground for their footprint (designer 2026-12-14).</summary>
+        public int birthsNoGround;
+
+        /// <summary>Designer 2026-12-14: the radius of ground a body of this form covers when grown: a rooted body its base section, a
+        /// moving one half its width (its widest section).</summary>
+        public static float FootprintRadius(CreatureForm f)
+        {
+            var g = f?.graph;
+            if (g == null || g.sections.Count == 0) return 0.05f;
+            if (f.rooted) return Mathf.Max(0.005f, g.sections[0].MaxRadius);
+            float r = 0f;
+            foreach (var s in g.sections) r = Mathf.Max(r, s.MaxRadius);
+            return Mathf.Max(0.005f, r);
+        }
+
+        /// <summary>Designer 2026-12-14: bodies take up ground: true if a footprint of this radius at this spot overlaps no living body's
+        /// (each taken at its grown size, so a crowd can't grow into the same ground later).</summary>
+        bool FreeGround(Vector2 p, float radius, Creature ignore = null)
+        {
+            CreaturesNear(p, radius + 2f, _groundNear);
+            foreach (int i in _groundNear)
+            {
+                if (i < 0 || i >= creatures.Count) continue;
+                var o = creatures[i];
+                if (o == ignore || o.dead || o.copy) continue;
+                float r = radius + FootprintRadius(o.form);
+                if (_sim.world.Delta(o.pos, p).sqrMagnitude < r * r) return false;
+            }
+            return true;
+        }
+        readonly List<int> _groundNear = new List<int>();
         /// <summary>A birth that is waiting for room in a full world (not saved: a loaded world starts with an empty list).</summary>
         public struct WaitingBirth
         {

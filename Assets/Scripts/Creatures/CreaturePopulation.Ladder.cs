@@ -43,17 +43,17 @@ namespace Evolution.Creatures
         /// <summary>Designer 2026-12-11: the ladder's scales go up by tens from 1 mm (1 mm, 1 cm, 10 cm, 1 m, 10 m, 100 m, ...), with no top.</summary>
         public const float SmallestSide = 0.001f;
         /// <summary>Each scale is this many times the side of the one below (8 × 8 grids).</summary>
-        public const float ScaleStep = 8f;
+        public const float ScaleStep = 2f;   // (designer 2026-12-14: by twos from 1 mm, 2 × 2 grids)
 
         /// <summary>The scale (side of a square chunk, m) whose ground holds a room: the smallest power of ten from 1 mm that is at least
         /// as wide. (Room is the ground its bodies used, for 20 of them: a few bodies spread over all the ground already ask for more.)</summary>
         public static float ScaleFor(float room, bool fillsWorld)
         {
             float side = Mathf.Sqrt(Mathf.Max(room, SmallestSide * SmallestSide));
-            // Designer 2026-12-14: scales by eights from 1 mm (8 × 8 grids of the scale below).
-            int k = Mathf.CeilToInt(Mathf.Log(side / SmallestSide, 8f) - 1e-4f);
+            // Designer 2026-12-14: scales by twos from 1 mm (2 × 2 grids of the scale below).
+            int k = Mathf.CeilToInt(Mathf.Log(side / SmallestSide, ScaleStep) - 1e-4f);
             // (No step up for filling the ground: a crowd fills any ground it has; few bodies spread over it ask for more by their room.)
-            return SmallestSide * Mathf.Pow(8f, Mathf.Max(0, k));
+            return SmallestSide * Mathf.Pow(ScaleStep, Mathf.Max(0, k));
         }
 
         /// <summary>The rooms measured at the end of the last year, smallest first.</summary>
@@ -117,7 +117,10 @@ namespace Evolution.Creatures
                         cells++;
                     }
                 }
-                float used = Mathf.Min(cells * cellArea, ranges);
+                // Designer 2026-12-14: bodies that range past the edges of their ground (followed across its wrapping edge) show the room
+                // they really need; otherwise the ground they covered (finer than a cell, for life smaller than one).
+                bool beyond = cells * cellArea >= worldArea * 0.95f && ranges > worldArea;
+                float used = beyond ? ranges : Mathf.Min(cells * cellArea, ranges);
                 int count = kv.Value.Count;
                 rooms.Add(new SpeciesRoom
                 {
@@ -205,6 +208,8 @@ namespace Evolution.Creatures
         /// <summary>The living bodies of this piece's whole ladder (a tile and its chunks; set by the tiled world each day): what the
         /// movers' arrival counts, since crowds live on the smaller scales.</summary>
         public int ladderBodies;
+        /// <summary>Designer 2026-12-14: light the smaller scales' leaves take (0 to 1), up to the height they stand (m).</summary>
+        public float groundShade, groundShadeHeight;
         /// <summary>A birth's chance of being a mutant: the chance that any of the births it stands for is one.</summary>
         public float MutationChance => 1f - Mathf.Pow(1f - Mathf.Clamp01(_sim.settings.creatureMutationChance), _sim.settings.wholePopulationMutants ? Mathf.Max(1f, standsFor) : 1f);
         /// <summary>Step 257: kg bitten off copies, and copies killed, per form, since the tile last handed them down.</summary>

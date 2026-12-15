@@ -196,6 +196,7 @@ namespace Evolution.Creatures
                 float sun = w.SunFactor * (cell >= 0 ? w.CloudLight(cell, day) : 1f);
                 // Where its crown overlaps others, it gets what the higher leaves leave it; beyond that, the cast shadows of the bodies round it.
                 float crown = _crownOpen[b] > 0f ? _crownGot[b] / _crownOpen[b] : 1f;
+                if (groundShade > 0f && HeightNow(c) < groundShadeHeight) crown *= 1f - groundShade;   // (the smaller scales' leaves above it: designer 2026-12-14)
                 float income = Soil.EnergyPerAbsorbedM2 * c.sunGot * crown * sun * wet * (cell >= 0 ? w.CarbonFactor(cell) : 1f) * st.lightEnergy;
                 c.lightShare = c.sunOpen > 0f ? Mathf.Clamp01(crown * c.sunGot / c.sunOpen) : 0f;
                 c.lightGained = income;

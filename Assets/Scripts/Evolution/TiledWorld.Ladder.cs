@@ -37,6 +37,10 @@ namespace Evolution.Sim
             /// <summary>Step 257: what the bodies above did to its copies, per form: kg bitten and bodies killed per m² a day.</summary>
             public readonly Dictionary<CreatureForm, float> kgPerM2Day = new Dictionary<CreatureForm, float>(), killsPerM2Day = new Dictionary<CreatureForm, float>();
             public float bittenKg, killed;   // handed down so far (for the tests and the log)
+            /// <summary>Designer 2026-12-14, handed UP: per m² a day, the soil nutrients its rooted bodies take (by ground element), the
+            /// kg its bodies bite off living bodies; and how much of the ground its light-catching bodies cover, and how tall they stand.</summary>
+            public float[] upSoil;
+            public float upBite, upCover, upHeight, lastBitten;
             public List<Entry> Newest => lastFrame >= 0 ? frames[lastFrame] : null;
         }
 
@@ -138,6 +142,8 @@ namespace Evolution.Sim
                     want = chunkOf.Values.Where(x => SideOf(x) >= s * 0.999f).OrderBy(SideOf).FirstOrDefault() ?? top;
                 }
                 else want = chunkOf.TryGetValue(g, out var c) ? c : top;
+                // Designer 2026-12-14: it climbs only after 20 years here without reaching 20 (coming down is at once).
+                if (want != on && SideOf(want) > SideOf(on) && on.crowdedDay.TryGetValue(room.species, out var crowded) && on.sim.Day - crowded < StayYears * EvolutionSim.DaysPerYear) want = on;
                 if (want != on) MoveSpecies(room, on, want, top, g == null || g.top);
             }
             // Chunks no scale needs any more give their bodies back to the tile.
@@ -160,6 +166,8 @@ namespace Evolution.Sim
 
         /// <summary>Bodies moved down a scale because their species passed 20 on a piece (designer 2026-12-14).</summary>
         public int crowdMoves;
+        /// <summary>Designer 2026-12-14: years a species must spend on its piece without reaching 20 before it may climb.</summary>
+        public const float StayYears = 20f;
 
         /// <summary>
         /// Designer 2026-12-14: as soon as a species has more than 20 bodies on a piece of a ladder (the tile or a chunk), it moves down
@@ -180,9 +188,10 @@ namespace Evolution.Sim
                 {
                     float len = g.Max(c => c.form.Length * CreaturePopulation.LengthScale(c));
                     if (smallest) { StandFor(piece, g.ToList()); moved = true; continue; }
-                    if (small < 2f * len) { StandFor(piece, g.ToList()); moved = true; continue; }   // (too big for a smaller scale: 20 simulated, the rest stood for)
+                    if (small < 2f * len) { piece.crowdedDay[g.Key] = piece.sim.Day; StandFor(piece, g.ToList()); moved = true; continue; }   // (too big for a smaller scale: 20 simulated, the rest stood for)
                     var chunk = top.rungs.FirstOrDefault(x => Mathf.Abs(SideOf(x) - small) < 0.01f * small);
                     if (chunk == null) { chunk = MakeChunk(top, small); top.rungs.Add(chunk); }
+                    piece.crowdedDay[g.Key] = piece.sim.Day; chunk.crowdedDay[g.Key] = chunk.sim.Day;
                     MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunk, top);
                     crowdMoves++;
                     moved = true;
@@ -436,6 +445,81 @@ namespace Evolution.Sim
             }
         }
 
+
+        /// <summary>Designer 2026-12-14: what a chunk's bodies do to the life above them, measured after its day (per m² a day).</summary>
+        void MeasureUp(Tile r, float d)
+        {
+            var sv = r.saved;
+            var els = Evolution.World.GroundMaterialLibrary.Elements;
+            sv.upSoil ??= new float[els.Length];
+            System.Array.Clear(sv.upSoil, 0, sv.upSoil.Length);
+            float area = Mathf.Max(1e-9f, ActiveArea(r)), cover = 0f, tall = 0f;
+            foreach (var c in r.Pop.creatures)
+            {
+                if (c.dead || c.copy) continue;
+                if (c.form.rooted && c.form.dailyNeeds != null)
+                {
+                    float share = r.Pop.UpkeepShare(c);
+                    for (int e = 0; e < els.Length; e++)
+                    {
+                        int i = CreatureNutrition.IndexOf(els[e]);
+                        if (i >= 0 && i < c.form.dailyNeeds.Length) sv.upSoil[e] += c.form.dailyNeeds[i] * share / area;
+                    }
+                }
+                if (c.form.lightCapture > 0f) { cover += c.form.lightCapture * CreaturePopulation.Toughness(c); tall = Mathf.Max(tall, CreaturePopulation.HeightNow(c)); }
+            }
+            sv.upCover = Mathf.Clamp(cover / area, 0f, 0.95f);
+            sv.upHeight = tall;
+            float bitten = r.Pop.killedKgEaten;
+            sv.upBite = d > 0f ? Mathf.Max(0f, bitten - sv.lastBitten) / area / d : 0f;
+            sv.lastBitten = bitten;
+        }
+
+        /// <summary>
+        /// Designer 2026-12-14: the average of what the smaller scales' bodies did, handed up to the tile before its day: their roots take
+        /// nutrients from its soil, their leaves shade its bodies lower than they stand, and their bites come off its bodies (by mass).
+        /// </summary>
+        void HandUp(Tile top, float d)
+        {
+            var p = top.Pop;
+            p.groundShade = 0f; p.groundShadeHeight = 0f;
+            if (top.rungs.Count == 0 || d <= 0f) return;
+            var w = top.sim.world;
+            var els = Evolution.World.GroundMaterialLibrary.Elements;
+            float through = 1f, bite = 0f;
+            foreach (var r in top.rungs)
+            {
+                var sv = r.saved;
+                if (sv.upSoil != null)
+                    for (int e = 0; e < els.Length; e++)
+                    {
+                        float take = sv.upSoil[e] * d;
+                        if (take <= 0f) continue;
+                        for (int z = 0; z < w.activeH; z++)
+                        for (int x = 0; x < w.activeW; x++) { int cell = z * w.size + x; if (!w.blocked[cell]) w.Take(cell, els[e], take); }
+                    }
+                through *= 1f - sv.upCover;
+                p.groundShadeHeight = Mathf.Max(p.groundShadeHeight, sv.upHeight);
+                bite += sv.upBite;
+            }
+            p.groundShade = 1f - through;
+            float kg = bite * ActiveArea(top) * d;
+            if (kg <= 0f) return;
+            float mass = 0f;
+            foreach (var c in p.creatures) if (!c.dead && !c.copy) mass += c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+            if (mass <= 0f) return;
+            foreach (var c in p.creatures)
+            {
+                if (c.dead || c.copy) continue;
+                float m = c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+                float take = Mathf.Min(m * 0.25f, kg * m / mass);   // (at most a quarter of what it has above ground in a day)
+                c.growth -= take / Mathf.Max(1e-3f, c.form.body.mass);
+                bittenFromBelow += take;
+            }
+        }
+
+        /// <summary>Kg the smaller scales' bodies bit off the tiles' bodies so far.</summary>
+        public float bittenFromBelow;
         /// <summary>One day of a ladder's chunks (before their tiles run), and its frames.</summary>
         void ChunkDay(Tile r, float d)
         {
@@ -443,6 +527,7 @@ namespace Evolution.Sim
             r.Pop.RemoveDead();
             int m0 = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f));
             AdvanceAtPace(r, d);
+            MeasureUp(r, d);   // (designer 2026-12-14: what it did to the life above, handed up)
             if (Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) != m0 || r.saved.Newest == null) RecordFrame(r);
         }
 

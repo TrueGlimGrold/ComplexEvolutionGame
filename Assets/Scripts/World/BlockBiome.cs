@@ -15,7 +15,7 @@ namespace Evolution.World
     /// </summary>
     public class BlockBiome
     {
-        public const int Grid = 8, Varieties = 4;
+        public const int Grid = 2, Varieties = 4;   // (designer 2026-12-14: 2 × 2 grids, scales by twos)
         public const float SmallestSide = 0.001f;
 
         public class Substance
