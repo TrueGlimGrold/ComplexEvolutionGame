@@ -63,7 +63,7 @@ namespace Evolution.Sim
         public bool eventTime = true;
         [Range(50, 5000)] public int eventsPerLife = 1000;
         [Tooltip("Phase 32 (step 267): how many trials run at once in one shared physics world (0 or 1: one at a time). The same trials give the same cards every time, but not exactly the cards they get one at a time.")]
-        [Range(0, 8)] public int trialsTogether = 0;
+        [Range(0, 8)] public int trialsTogether = 4;   // (designer 2026-12-11: trials share one physics world)
         [Tooltip("Step 229c: every trial runs again on each body's wounded body, and a body 50% or more of the way to dead goes by that wounded card.")]
         public bool woundedCards = true;
         [Tooltip("Phase 31 (step 260): days each biome runs in its turn; every biome's turn is as long. 1: the biomes take one day each in turn.")]
