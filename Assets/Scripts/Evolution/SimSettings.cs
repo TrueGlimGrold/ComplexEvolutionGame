@@ -137,7 +137,11 @@ namespace Evolution.Sim
         [Tooltip("A creature's body hotter than this (C) loses extra energy, faster the hotter it is (it takes no damage from heat).")]
         public float creatureHeatLimit = 42f;
         [Tooltip("Designer 2026-12-11: every body's core aims for this temperature (C): each degree its body (the air plus the heat its tissues keep in) is below or above it costs energy at the rate its temperature trial measured. 0: the old comfortable range (creatureColdLimit to creatureHeatLimit).")]
-        public float coreTemperature = 0f;   // (37 kills every body even in 37 C paradise: the day's swing above 37 costs; see the roadmap)
+        public float coreTemperature = 0f;   // (37 with the heat balance: founders die of cold at night even in 37 C paradise; see the roadmap)
+        [Tooltip("Energy (game units, close to MJ) a kg of a body takes to warm one degree (water: 0.0042).")]
+        public float heatCapacityPerKg = 0.0035f;
+        [Tooltip("Energy (game units, close to MJ) a kg of water carries off as it is given off to cool a body (water: 2.4).")]
+        public float evaporationEnergyPerKg = 2.4f;
         [Tooltip("Too hot or too cold (2026-12-07): every this many degrees outside the comfortable range costs its upkeep again, growing with the square (x + x²), so the loss climbs quickly. 12 matches the old cost of shivering just outside the range (a default body runs 12 °C above the air).")]
         public float creatureTemperatureCostDegrees = 12f;
         [Tooltip("Phase 25: each body pays its own temperature curve from its temperature trial (off: every body pays the default body's curve).")]

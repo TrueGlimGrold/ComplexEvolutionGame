@@ -184,6 +184,8 @@ namespace Evolution.Creatures
         public int suffocated;
         public int trampled, storesTaken, storesHidden, fights, flights, standoffs, huntsEnded, rests, dormancies, births, poisoned, thorned, chasedOff, gaveWay;
         public float killedKgEaten, scavengedKg, thornDamage;
+        /// <summary>Kg of water bodies gave off to cool down (designer 2026-12-14).</summary>
+        public float waterShed;
         public float hpHealed;
         /// <summary>Malnutrition deaths per tracked nutrient.</summary>
         public readonly int[] malnutritionDeaths = new int[CreatureNutrition.Count];
@@ -1082,18 +1084,33 @@ namespace Evolution.Creatures
             float swing = InCave(c) || inWater ? 0f : s.dailyTemperatureSwing;
             var tcard = s.temperatureTrials ? f.TemperatureOf(s) : null;
             float coldCost = 0f, heatCost = 0f;
-            if (s.coreTemperature > 0f && tcard != null)
+            if (s.coreTemperature > 0f)
             {
-                // Designer 2026-12-11/14: every core aims for the same temperature; heat flows out through its tissues (its temperature
-                // trial's rate) from the core to the air; the energy it already burns for its upkeep is heat that warms it, and only
-                // what it loses beyond that costs it (hotter than its core: shedding the heat costs, as its trial measured).
-                float made = f.body.energyUpkeep * UpkeepShare(c);   // energy a day its upkeep turns to heat
+                // Designer 2026-12-11/14: every core aims for the same temperature. Heat flows between core and air at the body's
+                // conductance (its surface over how well its layers insulate: surface over mass, since its upkeep goes with its mass).
+                // Its upkeep is heat that warms it. Short of heat, the gap costs energy; with heat to spare, it gives off water from its
+                // stores to shed it (only once its water runs out does the rest cost energy). Its mass soaks up the day's swing: the
+                // bigger it is for its heat flow, the less of the swing reaches its core.
+                float made = f.body.energyUpkeep * UpkeepShare(c);                                  // energy a day its upkeep turns to heat
+                float g = Mathf.Max(1e-6f, f.body.heatConductance * Toughness(c));                 // energy a day per degree (surface: mass^(2/3))
+                float capacity = s.heatCapacityPerKg * f.body.mass * Mathf.Max(0.05f, c.growth); // energy per degree
+                float tau = capacity / g;                                                           // days for its core to follow the air
+                float felt = swing / Mathf.Sqrt(1f + 4f * Mathf.PI * Mathf.PI * tau * tau);        // the part of the day's swing that reaches it
+                int wi = CreatureNutrition.WaterIndex;
                 foreach (float phase in DayPhases)
                 {
-                    float a = air + swing * phase;
-                    float below = s.coreTemperature - a, above = a - s.coreTemperature;
-                    if (below > 0f) coldCost += 0.25f * days * Mathf.Max(0f, tcard.ColdLoss(below) * c.growth - made);
-                    else if (above > 0f) heatCost += 0.25f * days * tcard.HotLoss(above) * c.growth;
+                    float a = air + felt * phase;
+                    float net = made - g * (s.coreTemperature - a);                                 // heat a day it must shed (+) or is short of (-)
+                    if (net < 0f) { coldCost += 0.25f * days * -net; continue; }
+                    float shed = 0.25f * days * net;
+                    if (s.creatureNutrition && c.stores != null && wi >= 0 && s.evaporationEnergyPerKg > 0f)
+                    {
+                        float water = Mathf.Min(c.stores[wi], shed / s.evaporationEnergyPerKg);
+                        c.stores[wi] -= water;
+                        waterShed += water;
+                        shed -= water * s.evaporationEnergyPerKg;
+                    }
+                    if (shed > 0f) heatCost += shed;
                 }
                 body = s.coreTemperature;
             }
