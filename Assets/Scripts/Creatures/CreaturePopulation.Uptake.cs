@@ -116,7 +116,7 @@ namespace Evolution.Creatures
         }
 
         /// <summary>Height of a body now (it grows into its full height).</summary>
-        public static float HeightNow(Creature c) => c.form.height * LengthScale(c);
+        public static float HeightNow(Creature c) => c.form.height * LengthScale(c) + (c.host != null && !c.host.dead && c.host != c ? HeightNow(c.host) : 0f);   // (on a host: from the host's top)
 
         void Light(float days)
         {

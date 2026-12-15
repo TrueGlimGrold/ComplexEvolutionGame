@@ -483,7 +483,7 @@ namespace Evolution.Sim
         {
             var p = top.Pop;
             p.groundShade = 0f; p.groundShadeHeight = 0f;
-            if (top.rungs.Count == 0 || d <= 0f) return;
+            if (top.rungs.Count == 0 || d <= 0f || !settings.handUp) return;
             var w = top.sim.world;
             var els = Evolution.World.GroundMaterialLibrary.Elements;
             float through = 1f, bite = 0f;

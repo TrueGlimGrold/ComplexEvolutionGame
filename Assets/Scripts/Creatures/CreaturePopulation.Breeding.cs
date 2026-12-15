@@ -170,13 +170,15 @@ namespace Evolution.Creatures
                                 : mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * mf.Length * 0.6f;
                 found = w.InBounds(pos) && CanLiveAt(mf, w.CellOf(pos)) && (!s.bodiesTakeGround || FreeGround(pos, FootprintRadius(mf), mother));
             }
+            Creature hostFor = null;
+            if (!found && s.bodiesTakeGround && !InCave(mother)) { hostFor = HostFor(mf, mother); if (hostFor != null) { pos = hostFor.pos; found = true; } }   // (designer 2026-12-14: on another body)
             if (!found && s.bodiesTakeGround && !InCave(mother)) { birthsNoGround++; LoseBirth(new WaitingBirth { parentForm = mf }); return; }   // (designer 2026-12-14: no free ground for it)
             if (!found) pos = mother.pos;
             if (InCave(mother)) pos = mother.pos;   // born on the same cave floor
             // The parent pays for the offspring's stores now, whether it enters the world now or waits.
             if (s.creatureNutrition)
                 for (int i = 0; i < mother.stores.Length; i++) mother.stores[i] = Mathf.Max(0f, mother.stores[i] - mf.storeCapacity[i] * fill * birth);
-            var b = new WaitingBirth { parentForm = mf, pos = pos, caveY = mother.caveY, motherId = mother.id, energy = body.cost * 2f * birth,
+            var b = new WaitingBirth { parentForm = mf, pos = pos, host = hostFor, caveY = mother.caveY, motherId = mother.id, energy = body.cost * 2f * birth,
                                        fill = fill, growth = birth, heading = mother.heading + Rand(-90f, 90f), day = _sim.Day };
             if (!Full) { Enter(b, mother); return; }
             // The world is full (step 190, designer 2026-12-07): the birth waits for room. The list has a fixed size and a new
@@ -187,6 +189,33 @@ namespace Evolution.Creatures
         }
 
 
+
+        /// <summary>Bodies born onto another body because there was no free ground (designer 2026-12-14).</summary>
+        public int onHosts;
+
+        /// <summary>
+        /// Designer 2026-12-14: a rooted body with no free ground may grow on another body near its parent instead: if its grip (its grip
+        /// trial's hold) bears its own weight, the host bears it too (its crush mass), and the host's crown has free surface for it.
+        /// </summary>
+        Creature HostFor(CreatureForm f, Creature mother)
+        {
+            if (f == null || !f.rooted || f.ability == null || f.ability.hold < f.body.mass * 9.81f) return null;
+            float need = Mathf.PI * FootprintRadius(f) * FootprintRadius(f);
+            CreaturesNear(mother.pos, Reach(mother) * 2f, _groundNear);
+            Creature best = null; float bestD = float.MaxValue;
+            foreach (int i in _groundNear)
+            {
+                if (i < 0 || i >= creatures.Count) continue;
+                var o = creatures[i];
+                if (o.dead || o.copy || !o.form.rooted || o.form.ability == null) continue;
+                if (o.form.ability.crushMass * Mathf.Max(0.05f, o.growth) < f.body.mass) continue;
+                float crown = o.form.spread * LengthScale(o);
+                if (Mathf.PI * crown * crown - o.carried < need) continue;
+                float d = _sim.world.Delta(o.pos, mother.pos).sqrMagnitude;
+                if (d < bestD) { bestD = d; best = o; }
+            }
+            return best;
+        }
         /// <summary>Births that found no free ground for their footprint (designer 2026-12-14).</summary>
         public int birthsNoGround;
 
@@ -211,7 +240,7 @@ namespace Evolution.Creatures
             {
                 if (i < 0 || i >= creatures.Count) continue;
                 var o = creatures[i];
-                if (o == ignore || o.dead || o.copy) continue;
+                if (o == ignore || o.dead || o.copy || (o.host != null && !o.host.dead)) continue;   // (a body on a host takes no ground)
                 float r = radius + FootprintRadius(o.form);
                 if (_sim.world.Delta(o.pos, p).sqrMagnitude < r * r) return false;
             }
@@ -222,6 +251,7 @@ namespace Evolution.Creatures
         public struct WaitingBirth
         {
             public CreatureForm parentForm;
+            public Creature host;   // (designer 2026-12-14: the body it grows on, if it found no ground)
             public Vector2 pos;
             public float caveY, energy, fill, growth, heading, day;
             public int motherId;
@@ -263,6 +293,7 @@ namespace Evolution.Creatures
                 foreach (var o in creatures) if ((o.pos - b.pos).sqrMagnitude <= _sim.settings.similarRadius * _sim.settings.similarRadius) o.touchedDay = _sim.Day;
             baby.caveY = b.caveY;
             baby.motherId = b.motherId;
+            if (b.host != null && !b.host.dead) { baby.host = b.host; b.host.carried += Mathf.PI * FootprintRadius(form) * FootprintRadius(form); onHosts++; }
             if (mother != null) InheritMemories(baby, mother);   // it knows the lines its parent knew
             CreatureHistory.Add(baby, LifeEvent.Born, _sim.Day, mother);
             baby.growth = b.growth;

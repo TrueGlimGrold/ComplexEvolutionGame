@@ -97,6 +97,9 @@ namespace Evolution.Creatures
         [System.NonSerialized] public bool copy;
         /// <summary>Designer 2026-12-11: the patch of ground (a chunk-sized square round a bigger body) a copy was laid on.</summary>
         [System.NonSerialized] public long copyBlock;
+        /// <summary>Designer 2026-12-14: the body it grows on (null: on the ground), and the surface (m²) of its own the bodies growing on it take up.</summary>
+        [System.NonSerialized] public Creature host;
+        [System.NonSerialized] public float carried;
         /// <summary>Phase 32: a decision waiting to be started, and how many decisions it has made (its own random numbers).</summary>
         /// <summary>Step 229c: 50% or more of the way to dead: it goes by its wounded card.</summary>
         public bool Wounded => health <= 0.5f;

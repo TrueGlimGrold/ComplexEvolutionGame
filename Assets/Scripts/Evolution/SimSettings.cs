@@ -57,6 +57,8 @@ namespace Evolution.Sim
         public bool crowdDown = true;
         [Tooltip("Designer 2026-12-14: bodies take up ground: a birth needs a free spot for its grown footprint near its parent, or it fails.")]
         public bool bodiesTakeGround = true;
+        [Tooltip("Designer 2026-12-14: what the smaller scales' bodies do (soil taken, light taken, bites) is handed up to the bigger scale each pass.")]
+        public bool handUp = true;
         [Tooltip("Designer 2026-12-12: event time: every body acts at a pace set by its lifespan (this many events per life), and each scale of the ladder steps as finely as its shortest-lived body needs. Off: every body daily (slower ones less often by speed).")]
         public bool eventTime = true;
         [Range(50, 5000)] public int eventsPerLife = 1000;
