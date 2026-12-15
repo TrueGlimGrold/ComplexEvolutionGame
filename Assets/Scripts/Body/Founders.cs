@@ -69,7 +69,12 @@ namespace Evolution.Body
         /// Two sections joined by one hinge, each with the old default creature's layers (gut inside, muscle, skin), a mouth,
         /// eyes, a nose and a brain on the front one and a heart on the back one. It moves and eats.
         /// </summary>
-        public static BodyGraph Mover()
+        /// <summary>Tuning only (designer 2026-12-15): how far the moving founder's body is blended toward the rooted founder's (0: not at all).</summary>
+        public static float MoverTowardRooted = 0.6f;   // (tuned 2026-12-15: the least blend where grazers and plants both last)
+
+        public static BodyGraph Mover() => MoverTowardRooted > 0f ? BodyGenome.Blend(MoverBody(), Rooted(), MoverTowardRooted) ?? MoverBody() : MoverBody();
+
+        static BodyGraph MoverBody()
         {
             var old = BodyConvert.DefaultCreature();
             var mid = old.sections[old.sections.Count / 2];

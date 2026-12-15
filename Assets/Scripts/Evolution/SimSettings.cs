@@ -60,7 +60,7 @@ namespace Evolution.Sim
         [Tooltip("Designer 2026-12-14: what the smaller scales' bodies do (soil taken, light taken, bites) is handed up to the bigger scale each pass.")]
         public bool handUp = true;
         [Tooltip("Designer 2026-12-15: a biome whose rooted bodies are all grazed away goes back to its last good point (saved every 10 years), with its grazers a step slower each time, until a run where both last.")]
-        public bool rewindGrazedBare = true;
+        public bool rewindGrazedBare = false;   // (designer 2026-12-15: a tuning aid only, never part of the game)
         [Tooltip("Designer 2026-12-12: event time: every body acts at a pace set by its lifespan (this many events per life), and each scale of the ladder steps as finely as its shortest-lived body needs. Off: every body daily (slower ones less often by speed).")]
         public bool eventTime = true;
         [Range(50, 5000)] public int eventsPerLife = 1000;

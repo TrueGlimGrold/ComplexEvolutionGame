@@ -66,6 +66,7 @@ namespace Evolution.EditorTools
             // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
             if (Environment.GetCommandLineArgs().Contains("-nolifemass")) CreatureForm.LifespanByMass = false;   // step 207c off (for comparisons)
             if (Environment.GetCommandLineArgs().Contains("-nocaps")) settings.populationCaps = false;   // Phase 31 (step 264): no caps on bodies
+            if (Arg("-moverblend") != null && float.TryParse(Arg("-moverblend"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float moverBlend)) Evolution.Body.Founders.MoverTowardRooted = moverBlend;   // (tuning the moving founder)
             if (Environment.GetCommandLineArgs().Contains("-noladder")) settings.scaleLadder = false;   // (for comparisons)
             if (Arg("-turndays") != null && float.TryParse(Arg("-turndays"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float td)) settings.biomeTurnDays = td;
             { var fr = Evolution.Body.Founders.RootedForm(); var fm = CreatureForm.FromGraph(Evolution.Body.Founders.Mover()); sb.AppendLine($"  founders: still {fr.body.mass:0.###} kg, tissues live {fr.body.lifespanDays:0} days, lives {fr.Lifespan:0}; mover {fm.body.mass:0.###} kg, tissues live {fm.body.lifespanDays:0} days, lives {fm.Lifespan:0}"); }

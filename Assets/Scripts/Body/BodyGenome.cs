@@ -73,6 +73,28 @@ namespace Evolution.Body
             return new BodyGenome { genes = x, names = names };
         }
 
+
+        /// <summary>
+        /// Designer 2026-12-15, for tuning the founders only (not a rule of the game): a body made a share of the way more like another:
+        /// every number of its body genes the other body also has moves that share toward it (counts, indices and kinds stay).
+        /// Null if the blend can't be built.
+        /// </summary>
+        public static BodyGraph Blend(BodyGraph from, BodyGraph toward, float share)
+        {
+            if (from == null || toward == null) return null;
+            if (share <= 0f) return from;
+            var a = Of(from); var b = Of(toward);
+            var x = a.genes.Clone();
+            foreach (var k in a.genes.Keys)
+            {
+                if (!b.genes.Has(k) || k == "seed" || k.EndsWith(".parent") || k.EndsWith(".shape") || k.EndsWith(".joint") || k.EndsWith(".n")
+                    || k.EndsWith(".t") || k.EndsWith(".stage") || k.EndsWith(".label") || k.EndsWith(".limp")) continue;
+                float va = a.genes.F(k, 0f), vb = b.genes.F(k, va);
+                x.Put(k, Mathf.Lerp(va, vb, Mathf.Clamp01(share)));
+            }
+            try { var g = new BodyGenome { genes = x, names = a.names }.ToGraph(); return g != null && g.Problem(false) == null ? g : null; }
+            catch { return null; }
+        }
         public BodyGraph ToGraph()
         {
             var x = genes;
