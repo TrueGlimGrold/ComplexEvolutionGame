@@ -1085,7 +1085,7 @@ namespace Evolution.Creatures
             foreach (float phase in DayPhases)
             {
                 float t = body + swing * phase;
-                float below = s.creatureColdLimit - t, above = t - s.creatureHeatLimit;
+                float below = (s.coreTemperature > 0f ? s.coreTemperature : s.creatureColdLimit) - t, above = t - (s.coreTemperature > 0f ? s.coreTemperature : s.creatureHeatLimit);   // (designer 2026-12-11: one core temperature for every body)
                 float x = Mathf.Max(below, above) / Mathf.Max(0.1f, s.creatureTemperatureCostDegrees);
                 if (x <= 0f) continue;
                 // Phase 25 (step 222): its own curve from its temperature trial (the old rule is the default body's curve).
@@ -1099,12 +1099,12 @@ namespace Evolution.Creatures
                 float lost = coldCost + heatCost;
                 c.energy -= lost;
                 heat = heatCost; cold = coldCost;
-                if (coldCost > 0f && body < s.creatureColdLimit)
+                if (coldCost > 0f && body < (s.coreTemperature > 0f ? s.coreTemperature : s.creatureColdLimit))
                 {
                     // The energy it burns against the cold warms it (as shivering did), up to MaxShiver × its upkeep a day:
                     // just outside the range it feels fine, far outside it still feels cold (what its brain reads as warmth).
                     float perEnergy = warmth / Mathf.Max(1e-3f, f.body.energyUpkeep);
-                    body = Mathf.Min(s.creatureColdLimit, body + Mathf.Min(coldCost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
+                    body = Mathf.Min(s.coreTemperature > 0f ? s.coreTemperature : s.creatureColdLimit, body + Mathf.Min(coldCost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
                 }
             }
             c.bodyTemperature = body;
