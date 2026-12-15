@@ -69,6 +69,8 @@ namespace Evolution.Sim
                 else
                 {
                     var ws = WorldSettingsFor(s);
+                    if (ws.daySwing >= 0f) s.dailyTemperatureSwing = ws.daySwing;   // (designer 2026-12-15: the biome's own swings)
+                    if (ws.seasonSwing >= 0f) s.seasonTemperatureSwing = ws.seasonSwing;
                     map = WorldGenerator.Generate(ws, seed);
                 }
             }

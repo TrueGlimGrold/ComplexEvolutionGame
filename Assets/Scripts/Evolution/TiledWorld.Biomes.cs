@@ -52,6 +52,7 @@ namespace Evolution.Sim
         {
             if (!settings.evolvingBiomes) return;
             if (biomeLog.Count > 200) biomeLog.RemoveRange(0, biomeLog.Count - 200);
+            if (settings.rewindGrazedBare) foreach (var b in tiles.Select(t => t.biome).Distinct().Where(b => only == null || b == only).ToList()) GrazingYear(b);   // (designer 2026-12-15)
             if (settings.allShifting) { ShiftAllYear(only); return; }   // (designer 2026-12-14: every biome shifts; none hardens)
             foreach (var biome in tiles.Select(t => t.biome).Distinct().ToList())
             {
@@ -90,6 +91,70 @@ namespace Evolution.Sim
         }
 
 
+
+        // ---- Designer 2026-12-15: a biome grazed bare goes back, with slower grazers ----
+
+        /// <summary>How much slower a biome's grazers get each time it is rewound for being grazed bare.</summary>
+        public const float GrazerStep = 0.2f;
+        /// <summary>Per biome: its tiles as saved every 10 years while rooted bodies lived there, and how slow its grazers are now.</summary>
+        readonly Dictionary<string, List<string>> _goodPoint = new Dictionary<string, List<string>>();
+        readonly Dictionary<string, float> _grazerSlow = new Dictionary<string, float>();
+        public int rewinds;
+
+        /// <summary>
+        /// Once a year for each biome: while rooted bodies live in it, every 10 years its tiles are saved (its last good point). If its
+        /// rooted bodies are all gone while bodies that move still live there (grazed bare), it goes back to its last good point and
+        /// its grazers become a step slower and smaller-bited (more like the rooted bodies), until a run where both last.
+        /// </summary>
+        void GrazingYear(string biome)
+        {
+            var mine = tiles.Where(t => t.biome == biome && t.sim != null).ToList();
+            if (mine.Count == 0) return;
+            var bodies = mine.SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.copy)).ToList();
+            int rooted = bodies.Count(c => c.form.rooted), movers = bodies.Count - rooted;
+            if (rooted > 0)
+            {
+                if (Mathf.FloorToInt(Years) % 10 == 0 || !_goodPoint.ContainsKey(biome)) _goodPoint[biome] = mine.Select(t => JsonUtility.ToJson(SaveTile(t))).ToList();
+                return;
+            }
+            if (movers == 0 || !_goodPoint.TryGetValue(biome, out var saved)) return;
+            float slow = Mathf.Min(0.95f, (_grazerSlow.TryGetValue(biome, out var s0) ? s0 : 0f) + GrazerStep);
+            _grazerSlow[biome] = slow;
+            int k = 0;
+            for (int i = 0; i < tiles.Count && k < saved.Count; i++)
+            {
+                if (tiles[i].biome != biome) continue;
+                var old = tiles[i];
+                var t = LoadTile(JsonUtility.FromJson<TileSave>(saved[k++]));
+                t.Pop.ShareTrials(old.Pop);
+                foreach (var c in t.rungs) c.Pop.ShareTrials(old.Pop);
+                t.Pop.pumpTrials = old.Pop.pumpTrials;
+                if (old == founderTile) { founderTile = t; t.Pop.moversArrive = old.Pop.moversArrive; }
+                _visits.RemoveAll(v => v.at == old || v.home == old);
+                tiles[i] = t;
+                SetStandsFor(t);
+            }
+            // Its grazers are made that share more like the rooted founder, in body (designer 2026-12-15).
+            int blended = 0;
+            var rootedBody = Evolution.Body.Founders.Rooted();
+            foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
+                foreach (var pc in t.rungs.Prepend(t)) blended += pc.Pop.BlendGrazers(rootedBody, slow);
+            rewinds++;
+            biomeLog.Add($"Year {Years:0}: {biome} was grazed bare; it goes back to its last good point, its {blended} grazers made {slow:P0} more like the rooted founder.");
+            MeasureNow();
+        }
+
+        /// <summary>Every piece of a biome's ladders gets the biome's grazer slowing.</summary>
+        void ApplyGrazerSlow()
+        {
+            foreach (var t in tiles)
+            {
+                if (t.sim == null) continue;
+                float slow = _grazerSlow.TryGetValue(t.biome, out var v) ? v : 0f;
+                t.Pop.grazerSlow = slow;
+                foreach (var r in t.rungs) r.Pop.grazerSlow = slow;
+            }
+        }
         // ---- Designer 2026-12-14: every biome is a shifting biome ----
 
         /// <summary>How long each change is tried before it is judged (years).</summary>

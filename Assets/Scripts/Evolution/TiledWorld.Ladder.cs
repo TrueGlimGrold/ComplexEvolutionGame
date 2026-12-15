@@ -224,6 +224,7 @@ namespace Evolution.Sim
                 stoodFor++;
             }
         }
+
         /// <summary>The tile as big as the biggest scale needs (no largest or smallest: designer 2026-12-11). Ground too small, or cells
         /// too coarse for it, is made again (after the day).</summary>
         void ResizeTile(Tile t, float side)

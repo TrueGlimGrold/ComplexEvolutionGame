@@ -302,6 +302,51 @@ namespace Evolution.Creatures
         }
 
         /// <summary>Gives a new form its id, its trials (moving like its parent meanwhile) and its species.</summary>
+
+        /// <summary>
+        /// Designer 2026-12-15: a body made a share of the way more like another (a grazer toward the rooted founder): every number of
+        /// its body genes that the other body also has moves that share toward it (counts, indices and kinds stay as they are). It is
+        /// a new form, measured by its trials like any other. Null if the blend can't be built.
+        /// </summary>
+        public CreatureForm BlendedForm(CreatureForm f, Body.BodyGraph toward, float share)
+        {
+            if (f?.graph == null || toward == null || share <= 0f) return null;
+            var a = Body.BodyGenome.Of(f.graph);
+            var b = Body.BodyGenome.Of(toward);
+            var x = a.genes.Clone();
+            foreach (var k in a.genes.Keys)
+            {
+                if (!b.genes.Has(k) || k == "seed" || k.EndsWith(".parent") || k.EndsWith(".shape") || k.EndsWith(".joint") || k.EndsWith(".n")
+                    || k.EndsWith(".t") || k.EndsWith(".stage") || k.EndsWith(".label") || k.EndsWith(".limp")) continue;
+                float va = a.genes.F(k, 0f), vb = b.genes.F(k, va);
+                x.Put(k, Mathf.Lerp(va, vb, Mathf.Clamp01(share)));
+            }
+            Body.BodyGraph g;
+            try { g = new Body.BodyGenome { genes = x, names = a.names }.ToGraph(); } catch { return null; }
+            if (g == null || g.Problem(false) != null) return null;
+            var nf = RegisterForm(CreatureForm.FromGraph(g, f.brain.Clone()), f, $"made {share:P0} more like the rooted founder (its biome was grazed bare)");
+            return nf;
+        }
+
+        /// <summary>Designer 2026-12-15: every body that moves here takes the blended form of its own (one per form).</summary>
+        public int BlendGrazers(Body.BodyGraph toward, float share)
+        {
+            var made = new Dictionary<CreatureForm, CreatureForm>();
+            int n = 0;
+            foreach (var c in creatures)
+            {
+                if (c.dead || c.copy || c.form.rooted) continue;
+                if (!made.TryGetValue(c.form, out var nf)) made[c.form] = nf = BlendedForm(c.form, toward, share);
+                if (nf == null) continue;
+                var old = c.form;
+                old.alive--; var os = SpeciesOf(old); if (os != null) os.alive--;
+                c.form = nf;
+                nf.alive++; var ns = SpeciesOf(nf); if (ns != null) ns.alive++;
+                EnsureReserves(nf);
+                n++;
+            }
+            return n;
+        }
         CreatureForm RegisterForm(CreatureForm f, CreatureForm parent, string mutation)
         {
             f.mutation = mutation;

@@ -210,6 +210,9 @@ namespace Evolution.Creatures
         public int ladderBodies;
         /// <summary>Designer 2026-12-14: light the smaller scales' leaves take (0 to 1), up to the height they stand (m).</summary>
         public float groundShade, groundShadeHeight;
+        /// <summary>Designer 2026-12-15: how much slower (and smaller-bited) the bodies that move are here, after this biome was rewound
+        /// for being grazed bare (0 to 0.95): its grazers made more like its rooted bodies, run after run, until both last.</summary>
+        public float grazerSlow;
         /// <summary>A birth's chance of being a mutant: the chance that any of the births it stands for is one.</summary>
         public float MutationChance => 1f - Mathf.Pow(1f - Mathf.Clamp01(_sim.settings.creatureMutationChance), _sim.settings.wholePopulationMutants ? Mathf.Max(1f, standsFor) : 1f);
         /// <summary>Step 257: kg bitten off copies, and copies killed, per form, since the tile last handed them down.</summary>

@@ -21,7 +21,7 @@ namespace Evolution.Sim
         [Tooltip("Build the world with the procedural generator (hills, ponds, rivers, rock with nutrients, a climate). Off = the old flat noise world.")]
         public bool useGeneratedWorld = true;
         [Tooltip("Name of a saved biome (Biomes folder) to generate the world from. Empty = a small temperate landscape.")]
-        public string biome = "";
+        public string biome = "Paradise (water)";   // (designer 2026-12-15: a world starts in paradise)
         /// <summary>Tests and tools: generate the world from these settings instead of the biome (not saved).</summary>
         [System.NonSerialized] public Evolution.World.WorldSettings worldOverride;
         /// <summary>Biomes kept in a loaded save: used instead of the biome files, so the world comes back the same (not saved here).</summary>
@@ -59,6 +59,8 @@ namespace Evolution.Sim
         public bool bodiesTakeGround = true;
         [Tooltip("Designer 2026-12-14: what the smaller scales' bodies do (soil taken, light taken, bites) is handed up to the bigger scale each pass.")]
         public bool handUp = true;
+        [Tooltip("Designer 2026-12-15: a biome whose rooted bodies are all grazed away goes back to its last good point (saved every 10 years), with its grazers a step slower each time, until a run where both last.")]
+        public bool rewindGrazedBare = true;
         [Tooltip("Designer 2026-12-12: event time: every body acts at a pace set by its lifespan (this many events per life), and each scale of the ladder steps as finely as its shortest-lived body needs. Off: every body daily (slower ones less often by speed).")]
         public bool eventTime = true;
         [Range(50, 5000)] public int eventsPerLife = 1000;
