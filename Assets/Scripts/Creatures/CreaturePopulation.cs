@@ -1092,7 +1092,9 @@ namespace Evolution.Creatures
                 // stores to shed it (only once its water runs out does the rest cost energy). Its mass soaks up the day's swing: the
                 // bigger it is for its heat flow, the less of the swing reaches its core.
                 float made = f.body.energyUpkeep * UpkeepShare(c);                                  // energy a day its upkeep turns to heat
-                float g = Mathf.Max(1e-6f, f.body.heatConductance * Toughness(c));                 // energy a day per degree (surface: mass^(2/3))
+                // Energy a day per degree: its upkeep over its warmth (the degrees its own heat keeps it above the air, from its tissues: surface
+                // over insulation, on the game's scale where the default body runs creatureWarmth degrees warm); surface: mass^(2/3).
+                float g = Mathf.Max(1e-6f, f.body.energyUpkeep / Mathf.Max(1e-3f, f.Warmth(s)) * Toughness(c));
                 float capacity = s.heatCapacityPerKg * f.body.mass * Mathf.Max(0.05f, c.growth); // energy per degree
                 float tau = capacity / g;                                                           // days for its core to follow the air
                 float felt = swing / Mathf.Sqrt(1f + 4f * Mathf.PI * Mathf.PI * tau * tau);        // the part of the day's swing that reaches it

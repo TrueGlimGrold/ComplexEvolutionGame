@@ -43,6 +43,8 @@ namespace Evolution.Sim
             ts.embeddedBiomes[biome] = ws;
             ts.latitude = climate.latitude;
             ts.windSpeed = climate.wind;   // step 227b
+            if (ws.daySwing >= 0f) ts.dailyTemperatureSwing = ws.daySwing;   // (designer 2026-12-15: each biome's own swings)
+            if (ws.seasonSwing >= 0f) ts.seasonTemperatureSwing = ws.seasonSwing;
         }
 
         /// <summary>Once a year: each evolving biome notes its bodies, and hardens or tries a change when its time has come.</summary>

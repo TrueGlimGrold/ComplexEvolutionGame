@@ -21,6 +21,9 @@ namespace Evolution.World
         /// <summary>Designer 2026-12-14: the ground is built bottom-up from 1 mm blocks of the biome's substances (<see cref="BlockBiome"/>), and
         /// its climate (temperature, rain) is the same everywhere. Off: the landscape generator's ground and climate.</summary>
         public bool blockGround;
+        /// <summary>Designer 2026-12-15: how far the air swings between day and night, and between summer and winter (C); -1: the
+        /// simulation's own. Paradise starts very mild; a biome changing (shifting) is what makes them harsher.</summary>
+        public float daySwing = -1f, seasonSwing = -1f;
 
         [Header("Terrain")]
         [Tooltip("Typical width of hills and valleys, in cells.")]

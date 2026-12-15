@@ -117,7 +117,7 @@ namespace Evolution.World
                 size = 128, cellSize = 1f, reliefMetres = 6f, featureSize = 40f,
                 oceanFraction = water ? 0.2f : 0f, edgeFalloff = water ? 0.4f : 0f,
                 cliffs = 0.05f, cliffHeight = 2f, canyons = 0.1f, canyonDepth = 2f, peaks = 0.1f, caves = 0.3f,
-                mineralRichness = 1.5f, coldEdgeTemperature = 37f, warmEdgeTemperature = 37f, altitudeCooling = 0f, temperatureVariation = 0f,   /* designer 2026-12-14: paradise is 37 C, the core every body aims for */
+                mineralRichness = 1.5f, coldEdgeTemperature = 37f, warmEdgeTemperature = 37f, altitudeCooling = 0f, temperatureVariation = 0f, daySwing = 1f, seasonSwing = 1f,   /* designer 2026-12-14/15: paradise is 37 C, the core every body aims for, with very mild days and winters */
                 minRainfall = 900f, maxRainfall = 2000f,
                 riverFraction = water ? 0.03f : 0f, lakeMinDepth = water ? 0.004f : 100f, tideRange = water ? 1f : 0f,
                 bareRockSlope = 45f, rootZoneDepth = 1.2f, nitrogenDeposition = 0.0003f, weatheringSpeed = 1.2f, sunlight = 1f,
@@ -179,7 +179,7 @@ namespace Evolution.World
         /// <summary>The numbers Shifting may change, any of them by any amount.</summary>
         static readonly string[] ShiftFields =
         {
-            "coldEdgeTemperature", "warmEdgeTemperature", "sunlight", "minRainfall", "maxRainfall", "mineralRichness", "nitrogenDeposition",
+            "coldEdgeTemperature", "warmEdgeTemperature", "daySwing", "seasonSwing", "sunlight", "minRainfall", "maxRainfall", "mineralRichness", "nitrogenDeposition",
             "oceanFraction", "reliefMetres", "cliffs", "peaks", "caves", "riverFraction", "bareRockSlope", "rootZoneDepth", "aridRainfall",
             "tideRange", "weatheringSpeed", "oxygen", "carbonDioxide", "latitude",
         };
