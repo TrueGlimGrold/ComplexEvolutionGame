@@ -1082,6 +1082,22 @@ namespace Evolution.Creatures
             float swing = InCave(c) || inWater ? 0f : s.dailyTemperatureSwing;
             var tcard = s.temperatureTrials ? f.TemperatureOf(s) : null;
             float coldCost = 0f, heatCost = 0f;
+            if (s.coreTemperature > 0f && tcard != null)
+            {
+                // Designer 2026-12-11/14: every core aims for the same temperature; heat flows out through its tissues (its temperature
+                // trial's rate) from the core to the air; the energy it already burns for its upkeep is heat that warms it, and only
+                // what it loses beyond that costs it (hotter than its core: shedding the heat costs, as its trial measured).
+                float made = f.body.energyUpkeep * UpkeepShare(c);   // energy a day its upkeep turns to heat
+                foreach (float phase in DayPhases)
+                {
+                    float a = air + swing * phase;
+                    float below = s.coreTemperature - a, above = a - s.coreTemperature;
+                    if (below > 0f) coldCost += 0.25f * days * Mathf.Max(0f, tcard.ColdLoss(below) * c.growth - made);
+                    else if (above > 0f) heatCost += 0.25f * days * tcard.HotLoss(above) * c.growth;
+                }
+                body = s.coreTemperature;
+            }
+            else
             foreach (float phase in DayPhases)
             {
                 float t = body + swing * phase;
