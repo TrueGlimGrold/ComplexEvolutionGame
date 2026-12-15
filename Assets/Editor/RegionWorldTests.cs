@@ -19,8 +19,8 @@ namespace Evolution.EditorTools
             void Check(bool c, string what) { sb.AppendLine((c ? "  PASS " : "  FAIL ") + what); ok &= c; }
             // Two test biomes (the shipped ones are the evolving biomes, which all start as paradises): one 25 C colder, one drier.
             const string Cold = "Test cold region", Dry = "Test dry region";
-            { var c = BiomeLibrary.Starting(BiomeLibrary.StarterFirst); c.name = Cold; c.settings.coldEdgeTemperature -= 25f; c.settings.warmEdgeTemperature -= 25f; BiomeLibrary.Save(c); }
-            { var d = BiomeLibrary.Starting(EvolvingBiomes.ParadiseDry); d.name = Dry; d.settings.warmEdgeTemperature += 8f; BiomeLibrary.Save(d); }
+            { var c = BiomeLibrary.Starting(BiomeLibrary.StarterFirst); c.name = Cold; c.settings.coldEdgeTemperature = -5f; c.settings.warmEdgeTemperature = 3f; BiomeLibrary.Save(c); }   // (explicit: paradise is 37 C since 2026-12-14)
+            { var d = BiomeLibrary.Starting(EvolvingBiomes.ParadiseDry); d.name = Dry; d.settings.coldEdgeTemperature = 20f; d.settings.warmEdgeTemperature = 36f; BiomeLibrary.Save(d); }
 
             var r = new RegionMap(8, "");
             for (int z = 0; z < 8; z++) for (int x = 4; x < 8; x++) r.Paint(x, z, Cold);

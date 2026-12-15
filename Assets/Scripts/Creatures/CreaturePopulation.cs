@@ -99,6 +99,8 @@ namespace Evolution.Creatures
         [System.NonSerialized] public long copyBlock;
         /// <summary>Designer 2026-12-14: the body it grows on (null: on the ground), and the surface (m²) of its own the bodies growing on it take up.</summary>
         [System.NonSerialized] public Creature host;
+        /// <summary>Designer 2026-12-15: its age (days) when it last ate.</summary>
+        [System.NonSerialized] public float ateAtAge;
         [System.NonSerialized] public float carried;
         /// <summary>Phase 32: a decision waiting to be started, and how many decisions it has made (its own random numbers).</summary>
         /// <summary>Step 229c: 50% or more of the way to dead: it goes by its wounded card.</summary>
@@ -200,7 +202,7 @@ namespace Evolution.Creatures
         public int FormsMade => _nextFormId - 1;
 
         /// <summary>A population with the built-in founders (step 187): the rooted founder is planted now; the moving founder arrives later.</summary>
-        public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.Mover()), seed) { }
+        public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.Mover(Mathf.Max(sim.settings.moverBlend, Body.Founders.MoverTowardRooted))), seed) { }
 
         /// <summary>A population whose moving founder is <paramref name="founder"/>, with the built-in rooted founder planted now.</summary>
         public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed)
@@ -537,6 +539,7 @@ namespace Evolution.Creatures
             born++;
             var sp = SpeciesOf(form);
             if (sp != null) { sp.totalBorn++; sp.alive++; if (sp.Extinct) sp.extinctYear = -1f; }
+            c.age = MaturityDays(form);   // (designer 2026-12-12: a body that appears full-grown is an adult; a birth starts its age at 0)
             return c;
         }
 
@@ -1084,7 +1087,7 @@ namespace Evolution.Creatures
             float swing = InCave(c) || inWater ? 0f : s.dailyTemperatureSwing;
             var tcard = s.temperatureTrials ? f.TemperatureOf(s) : null;
             float coldCost = 0f, heatCost = 0f;
-            if (s.coreTemperature > 0f)
+            if (s.coreTemperature > 0f && Evolution.World.EvolvingBiomes.Is(s.biome))   // (the evolving biomes: every world of the game; the plain landscape keeps the old range)
             {
                 // Designer 2026-12-11/14: every core aims for the same temperature. Heat flows between core and air at the body's
                 // conductance (its surface over how well its layers insulate: surface over mass, since its upkeep goes with its mass).
@@ -1120,7 +1123,7 @@ namespace Evolution.Creatures
             foreach (float phase in DayPhases)
             {
                 float t = body + swing * phase;
-                float below = (s.coreTemperature > 0f ? s.coreTemperature : s.creatureColdLimit) - t, above = t - (s.coreTemperature > 0f ? s.coreTemperature : s.creatureHeatLimit);   // (designer 2026-12-11: one core temperature for every body)
+                float below = s.creatureColdLimit - t, above = t - s.creatureHeatLimit;   // (designer 2026-12-11: one core temperature for every body)
                 float x = Mathf.Max(below, above) / Mathf.Max(0.1f, s.creatureTemperatureCostDegrees);
                 if (x <= 0f) continue;
                 // Phase 25 (step 222): its own curve from its temperature trial (the old rule is the default body's curve).
@@ -1134,12 +1137,12 @@ namespace Evolution.Creatures
                 float lost = coldCost + heatCost;
                 c.energy -= lost;
                 heat = heatCost; cold = coldCost;
-                if (coldCost > 0f && body < (s.coreTemperature > 0f ? s.coreTemperature : s.creatureColdLimit))
+                if (coldCost > 0f && body < s.creatureColdLimit)
                 {
                     // The energy it burns against the cold warms it (as shivering did), up to MaxShiver × its upkeep a day:
                     // just outside the range it feels fine, far outside it still feels cold (what its brain reads as warmth).
                     float perEnergy = warmth / Mathf.Max(1e-3f, f.body.energyUpkeep);
-                    body = Mathf.Min(s.coreTemperature > 0f ? s.coreTemperature : s.creatureColdLimit, body + Mathf.Min(coldCost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
+                    body = Mathf.Min(s.creatureColdLimit, body + Mathf.Min(coldCost / Mathf.Max(1e-6f, days * c.growth), MaxShiver * f.body.energyUpkeep) * perEnergy);
                 }
             }
             c.bodyTemperature = body;
@@ -1168,6 +1171,7 @@ namespace Evolution.Creatures
         static void Ate(Creature c, FoodKind kind, float kg)
         {
             c.dietKg[(int)kind] += kg;
+            if (kg > 0f) c.ateAtAge = c.age;   // (designer 2026-12-15: when it last ate, for its brain)
             c.form.dietKg[(int)kind] += kg;
         }
 

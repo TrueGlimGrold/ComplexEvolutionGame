@@ -118,6 +118,7 @@ namespace Evolution.EditorTools
                   $"a relative that saw the kill remembers the killer's line ({pop.Remembered(loserKin, winner.form):0.00})");
             // Its children are born knowing; the killer's descendants are known, other lines aren't.
             int before = pop.creatures.Count;
+            sim.settings.bodiesTakeGround = false;   // (memories are checked here, not room on the ground)
             loserKin.energy = loserKin.form.body.cost * 10f;
             pop.GiveBirth(loserKin);
             var baby = pop.creatures.Count > before ? pop.creatures[pop.creatures.Count - 1] : null;

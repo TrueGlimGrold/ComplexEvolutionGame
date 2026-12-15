@@ -207,10 +207,11 @@ namespace Evolution.EditorTools
             Check(plain.settings.makeup == null && plain.airOxygen.All(v => v == 1f), "ordinary biomes are made as before (no makeup, ordinary air)");
 
             // ---- the simulation feels the biome's sky and air ----
-            var sim = new SimWorld(new SimSettings { biome = BiomeName, worldCells = 64 }, 4);
+            var ss = new SimSettings { biome = BiomeName, worldCells = 64 };
+            var sim = new SimWorld(ss, 4);
             int o2cell = Enumerable.Range(0, sim.CellCount).First(c => !sim.openWater[c]);
             float noon = 182f + 0.6f;
-            var simPlain = new SimWorld(new SimSettings { worldCells = 64 }, 4);
+            var simPlain = new SimWorld(new SimSettings { worldCells = 64, dailyTemperatureSwing = ss.dailyTemperatureSwing }, 4);   // (the same usual swing as the biome's own)
             Check(Mathf.Abs(sim.SunFactor - 1.4f) < 1e-4f,
                   $"the simulation gets the sunlight (×{sim.SunFactor:0.0})");
             float tNoon = sim.TemperatureNow(o2cell, noon) - sim.Temperature(o2cell, noon);

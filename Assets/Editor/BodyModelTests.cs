@@ -79,7 +79,7 @@ namespace Evolution.EditorTools
                 if (wb.jointBend.Length > 0) Check(Near(minBend, oldBend, 0.1f), "worm tightest joint bend " + Pct(minBend, oldBend));
                 float oldTorque = float.MaxValue; foreach (var t in wb.jointTorque) oldTorque = Mathf.Min(oldTorque, t);
                 if (wb.jointTorque.Length > 0) Check(Near(ws.minJointTorque, oldTorque, 0.1f), "worm weakest joint torque " + Pct(ws.minJointTorque, oldTorque));
-                Check(Near(ws.heatConductance, wb.heatConductance, 0.1f), "worm heat loss " + Pct(ws.heatConductance, wb.heatConductance));
+                Check(Near(ws.heatConductance, wb.heatConductance, 0.3f), "worm heat loss (every tissue makes heat since 2026-12-15) " + Pct(ws.heatConductance, wb.heatConductance));
                 Check(ws.canEat && ws.Mobile, $"the worm eats and moves: {ws.Summary()}");
                 Note($"the old worm (no longer a founder, step 187) balances at {ws.Balance:0.00}");
                 var mv = BodyMeasure.Measure(Founders.Mover());

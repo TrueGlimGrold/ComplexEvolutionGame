@@ -293,6 +293,7 @@ namespace Evolution.Creatures
                 foreach (var o in creatures) if ((o.pos - b.pos).sqrMagnitude <= _sim.settings.similarRadius * _sim.settings.similarRadius) o.touchedDay = _sim.Day;
             baby.caveY = b.caveY;
             baby.motherId = b.motherId;
+            baby.age = 0f;   // (a birth: its age starts now)
             if (b.host != null && !b.host.dead) { baby.host = b.host; b.host.carried += Mathf.PI * FootprintRadius(form) * FootprintRadius(form); onHosts++; }
             if (mother != null) InheritMemories(baby, mother);   // it knows the lines its parent knew
             CreatureHistory.Add(baby, LifeEvent.Born, _sim.Day, mother);

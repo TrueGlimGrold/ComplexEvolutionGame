@@ -183,8 +183,8 @@ namespace Evolution.Creatures
         int TickEvery(Creature c)
         {
             var s = _sim.settings;
-            if (s.eventTime && !OnTimer(c)) return Mathf.Max(1, Mathf.FloorToInt(EventDays(c)));   // (designer 2026-12-12: its pace from its lifespan)
             if (!s.tickBySpeed || OnTimer(c) || c.growth < 1f || creatures.Count < s.tickBySpeedMinBodies) return 1;   // a small world follows every body daily
+            if (s.eventTime && !OnTimer(c)) return Mathf.Max(1, Mathf.FloorToInt(EventDays(c)));   // (designer 2026-12-12: its pace from its lifespan)
             float speed = c.form.SpeedPerDay(s.crawlSecondsPerDay);
             if (speed <= 1e-4f) return CrowdAsleep(c) ? Mathf.Max(1, s.crowdTickDays) : Mathf.Max(1, s.stillTickDays);
             return Mathf.Clamp(Mathf.FloorToInt(s.slowTickSpeed / speed), 1, Mathf.Max(1, s.stillTickDays - 1));
@@ -448,6 +448,7 @@ namespace Evolution.Creatures
             x[CreatureBrain.Age] = Mathf.Clamp01(c.age / Mathf.Max(1f, f.Lifespan));
             x[CreatureBrain.Ready] = ready ? 1f : 0f;
             x[CreatureBrain.Bias] = 1f;
+            x[CreatureBrain.SinceAte] = Mathf.Clamp01((c.age - c.ateAtAge) / 10f);   // (designer 2026-12-15: how long since it last ate)
         }
 
         static void ClearTarget(float[] x)

@@ -320,6 +320,7 @@ namespace Evolution.Creatures
             float birth = _sim.settings.creatureLifeStages ? CreatureBody.BirthSize : 1f;
             var baby = Spawn(m.pos + new Vector2(Rand(-1f, 1f), Rand(-1f, 1f)), f.body.cost * 2f * birth, f, _sim.settings.creatureNutrition ? 0.75f : 1f);
             baby.growth = birth;
+            baby.age = 0f;
             baby.motherId = m.id;
             CreatureHistory.Add(baby, LifeEvent.Born, _sim.Day, m);
             babiesBorn++;

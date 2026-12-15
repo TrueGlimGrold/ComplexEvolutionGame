@@ -65,7 +65,7 @@ namespace Evolution.EditorTools
 
                 // ---- 213b: dormancy is an activity; older brains get it as a rare option ----
                 var brain = CreatureBrain.Founder(new System.Random(1));
-                Check(Enum.GetNames(typeof(CreatureActivity)).Contains("Dormant") && CreatureBrain.Version == 4
+                Check(Enum.GetNames(typeof(CreatureActivity)).Contains("Dormant") && CreatureBrain.Version >= 4
                       && brain.direct[(int)CreatureActivity.Dormant * CreatureBrain.Inputs + CreatureBrain.Bias] <= -3f,
                       "Dormant is the ninth activity; a founder brain starts out rarely taking it");
                 Check(new SimSettings().dormantUpkeep <= 0.1f + 1e-6f, "a dormant body spends a tenth of its upkeep");
@@ -79,7 +79,7 @@ namespace Evolution.EditorTools
                 var tw = new TiledWorld(s, s.regions, 3);
                 Check(EvolvingBiomes.IsParadise(tw.founderTile.biome), $"founders start in {tw.founderTile.Name}; tiles: {string.Join(", ", tw.tiles.Select(t => t.Name))}");
                 for (int d = 0; d < 60; d++) tw.Advance(1f);
-                int bodies = tw.tiles.Sum(t => t.Pop.creatures.Count(c => !c.dead));
+                int bodies = tw.LivingBodies.Count();   // (chunks too: crowds live on the smaller scales)
                 Check(bodies > 0, $"after 60 days: {bodies} bodies");
 
                 // ---- 210/212: a biome hardens: its tiles made again, bodies kept, the level kept as a save ----

@@ -52,7 +52,7 @@ namespace Evolution.EditorTools
             {
                 Evolution.World.BiomeLibrary.List();   // writes the preset biomes the first time
                 if (!Evolution.World.BiomeLibrary.Exists(biome)) { Debug.LogError($"[LongRun] VERDICT {tag}: FAIL no biome called {biome}"); return r; }
-                settings.biome = biome;
+                settings.biome = biome ?? Evolution.World.EvolvingBiomes.ParadiseWater;   // (designer 2026-12-15: a world starts in paradise)
             }
             // Phase 21 (step 202): -painted runs a painted world of all the starter biomes.
             if (Arg("-painted") != null || Environment.GetCommandLineArgs().Contains("-painted"))

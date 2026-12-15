@@ -70,7 +70,10 @@ namespace Evolution.Body
         /// eyes, a nose and a brain on the front one and a heart on the back one. It moves and eats.
         /// </summary>
         /// <summary>Tuning only (designer 2026-12-15): how far the moving founder's body is blended toward the rooted founder's (0: not at all).</summary>
-        public static float MoverTowardRooted = 0.6f;   // (tuned 2026-12-15: the least blend where grazers and plants both last)
+        public static float MoverTowardRooted = 0f;
+
+        /// <summary>The moving founder blended that share of the way toward the rooted founder (tuning; the game uses <see cref="Sim.SimSettings.moverBlend"/>).</summary>
+        public static BodyGraph Mover(float share) => share > 0f ? BodyGenome.Blend(MoverBody(), Rooted(), share) ?? MoverBody() : MoverBody();   // (tuned 2026-12-15: the least blend where grazers and plants both last)
 
         public static BodyGraph Mover() => MoverTowardRooted > 0f ? BodyGenome.Blend(MoverBody(), Rooted(), MoverTowardRooted) ?? MoverBody() : MoverBody();
 

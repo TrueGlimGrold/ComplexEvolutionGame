@@ -64,7 +64,7 @@ namespace Evolution.Creatures
             if (!SpotFor(f, out var pos)) return null;
             float birth = _sim.settings.creatureLifeStages ? CreatureBody.BirthSize : 1f;
             var c = Spawn(pos, f.body.cost * 2f * birth, f, _sim.settings.creatureNutrition ? 0.75f : 1f);
-            c.growth = birth;
+            c.growth = birth; c.age = 0f;   // (an immigrant arrives as a young one)
             CreatureHistory.Add(c, LifeEvent.Arrived, _sim.Day);
             immigrants++;
             return c;

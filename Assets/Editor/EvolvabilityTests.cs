@@ -36,7 +36,7 @@ namespace Evolution.EditorTools
                     var saved = BodyEditSession.Load(name);
                     if (saved?.body != null) bodies.Add(("saved \"" + name + "\"", saved.body));
                 }
-                var s = new SimSettings { founderGroups = 0, creatureMutationChance = 1f };
+                var s = new SimSettings { founderGroups = 0, creatureMutationChance = 1f, bodiesTakeGround = false };   // (mutation is checked here, not room on the ground)
                 var sim = EvolutionSim.NewWorld(s, 2);
                 var pop = sim.creatures;
                 pop.moversArrive = false;

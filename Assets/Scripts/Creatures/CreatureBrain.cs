@@ -22,7 +22,7 @@ namespace Evolution.Creatures
     public class CreatureBrain
     {
         /// <summary>Layout version of the brain genes (2 = Phase 16 activity brain; 1 was the old mode brain).</summary>
-        public const int Version = 4;   // 3 (2026-12-07): adds "target's line remembered" after the bias; version 2 genes are converted; 4 (2026-12-09): adds the Dormant activity (older brains get a low bias for it)
+        public const int Version = 5;   // 5 (2026-12-15): adds "time since it last ate" at the end (older brains start it unconnected); 3 (2026-12-07): adds "target's line remembered" after the bias; version 2 genes are converted; 4 (2026-12-09): adds the Dormant activity (older brains get a low bias for it)
 
         public static readonly string[] InputNames =
         {
@@ -31,9 +31,11 @@ namespace Evolution.Creatures
             "target distance", "target coming closer", "target size", "target same species", "target kin", "target food value",
             "target danger", "target attack reaches me", "target alive", "target moving", "target anchored",
             "target warmer", "target light", "target shelter", "target oxygen", "bias",
-            "target's line remembered"
+            "target's line remembered", "time since it last ate"
         };
-        public const int Inputs = 32;            // including the constant bias input
+        public const int Inputs = 33;            // including the constant bias input
+        /// <summary>Inputs in the version 3-4 layout (before "time since it last ate"), for reading old genes.</summary>
+        public const int InputsV4 = 32;
         /// <summary>Inputs in the version 2 layout (everything up to and including the bias), for reading old genes.</summary>
         public const int InputsV2 = 31;
         public static readonly int Outputs = System.Enum.GetValues(typeof(CreatureActivity)).Length;
@@ -44,7 +46,9 @@ namespace Evolution.Creatures
         public const int Distance = 15, Closing = 16, Size = 17, SameSpecies = 18, Kin = 19, Food = 20, Danger = 21, Reaches = 22,
                          Alive = 23, Moving = 24, Anchored = 25, Warmer = 26, Light = 27, Shelter = 28, TargetOxygen = 29, Bias = 30,
                          /// <summary>How strongly its line remembers the target's line (2026-12-07; see CreaturePopulation.Memory).</summary>
-                         Remembered = 31;
+                         Remembered = 31,
+                         /// <summary>Designer 2026-12-15: how long since it last ate (0: just now, 1: ten days or more). Free, like the memory input; evolution decides what to do with it.</summary>
+                         SinceAte = 32;
         public const int SelfInputs = 15;
 
         public float[] direct;                   // Outputs x Inputs
@@ -254,7 +258,7 @@ namespace Evolution.Creatures
             int v = g.I("brain.v", 1);
             if (!g.Has("brain.hidden") || v < 2 || v > CreatureBrain.Version) return CreatureBrain.Founder(new System.Random(FounderSeed));
             // Version 2 (before 2026-12-07) had one input fewer: its rows are read with the old width, and the new input starts at 0.
-            int stride = v == 2 ? CreatureBrain.InputsV2 : CreatureBrain.Inputs;
+            int stride = v == 2 ? CreatureBrain.InputsV2 : v <= 4 ? CreatureBrain.InputsV4 : CreatureBrain.Inputs;
             var b = new CreatureBrain { direct = new float[CreatureBrain.Outputs * CreatureBrain.Inputs] };
             for (int o = 0; o < CreatureBrain.Outputs; o++)
                 for (int i = 0; i < stride; i++) b.direct[o * CreatureBrain.Inputs + i] = g.F($"brain.d.{o * stride + i}", 0f);

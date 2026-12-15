@@ -177,6 +177,7 @@ namespace Evolution.EditorTools
 
             // Reproducing is an activity: a well-fed grown creature picks it and has one offspring.
             var mother = pop.Introduce(preyForm, spot + new Vector2(-12f, 0f), 3f);
+            mother.age = pop.MaturityDays(mother.form);   // (designer 2026-12-12: an adult by age)
             mother.decisionTimer = 0f;
             int births = pop.births;
             sim.Advance(0.01f);
