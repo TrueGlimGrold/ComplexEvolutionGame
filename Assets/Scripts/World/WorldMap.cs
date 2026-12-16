@@ -44,6 +44,10 @@ namespace Evolution.World
         /// <summary>Per cell, how likely a cave system is there (0..1); null = the settings' <see cref="WorldSettings.caves"/> everywhere.
         /// Painted worlds blend their regions' chances (2026-12-07).</summary>
         public float[] caveChance;
+        /// <summary>Designer 2026-12-16, a painted world: each cell's share of each biome (blended over the border width, along the wandering
+        /// borders), by <see cref="regionBiomes"/>; null in a world of one biome. The views draw each biome's life by these shares.</summary>
+        [System.NonSerialized] public float[][] regionWeights;
+        [System.NonSerialized] public string[] regionBiomes;
 
         // Air (designer tools): the gases above each cell, compared to ordinary air (1).
         public readonly float[] airOxygen, airCO2;

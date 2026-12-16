@@ -1111,7 +1111,7 @@ namespace Evolution.Creatures
             float swing = InCave(c) || inWater ? 0f : s.dailyTemperatureSwing;
             var tcard = s.temperatureTrials ? f.TemperatureOf(s) : null;
             float coldCost = 0f, heatCost = 0f;
-            if (s.coreTemperature > 0f && Evolution.World.EvolvingBiomes.Is(s.biome))   // (the evolving biomes: every world of the game; the plain landscape keeps the old range)
+            if (s.coreTemperature > 0f && (Evolution.World.EvolvingBiomes.Is(s.biome) || s.OwnBiome(s.biome) != null))   // (the evolving biomes: every world of the game; the plain landscape keeps the old range)
             {
                 // Designer 2026-12-11/14: every core aims for the same temperature. Heat flows between core and air at the body's
                 // conductance (its surface over how well its layers insulate: surface over mass, since its upkeep goes with its mass).

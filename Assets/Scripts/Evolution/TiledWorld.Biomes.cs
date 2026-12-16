@@ -26,8 +26,11 @@ namespace Evolution.Sim
 
         public BiomeLevel LevelOf(string biome)
         {
+            if (biome != null && levels.TryGetValue(biome, out var lv)) return lv;
+            var own = settings.OwnBiome(biome);   // (designer 2026-12-16: a biome of the player's own, as it started in this world)
+            if (own != null) return levels[biome] = own.Clone();
             if (!EvolvingBiomes.Is(biome)) return null;
-            if (!levels.TryGetValue(biome, out var lv)) levels[biome] = lv = new BiomeLevel { biome = biome };
+            levels[biome] = lv = new BiomeLevel { biome = biome };
             return lv;
         }
 
@@ -194,6 +197,7 @@ namespace Evolution.Sim
                 {
                     shiftsKept++;
                     biomeLog.Add($"Year {Years:0}: {b} kept {lv.shifts.LastOrDefault()} (diversity +{mine:0.00}; the others +{typical:0.00} on average).");
+                    if (lv.Own) lv.version = NextVersion(lv.lineage);   // (designer 2026-12-16: a new version of the player's biome, N:V)
                     st.kept = lv.Clone();
                     KeepLevel(b);
                 }
@@ -344,27 +348,67 @@ namespace Evolution.Sim
             }
         }
 
-        /// <summary>Step 212: a new level is kept as a save of its own (the biome's first tile: its seed and the bodies living on it).</summary>
+        /// <summary>Step 212: a new level is kept as a save of its own (the biome's first tile: its seed and the bodies living on it).
+        /// Designer 2026-12-16: a biome of the player's own is kept as its version, "N-V" (shown N:V).</summary>
         void KeepLevel(string biome)
         {
             if (!settings.keepBiomeLevels) return;
-            var t = tiles.FirstOrDefault(x => x.biome == biome);
             var lv = LevelOf(biome);
-            if (t == null || lv == null) return;
+            if (lv == null) return;
+            WriteBiome(biome, lv.Own ? VersionFile(lv.lineage, lv.version) : BiomeLibrary.SafeFileName(lv.Name));
+        }
+
+        /// <summary>Designer 2026-12-16: saves the biome as it is now under the player's own name (any time); returns the path, or null.</summary>
+        public string SaveBiomeAs(string biome, string name)
+        {
+            var lv = LevelOf(biome);
+            if (lv == null || string.IsNullOrWhiteSpace(name)) return null;
+            if (lv.Own) lv.ownName = name.Trim();
+            return WriteBiome(biome, BiomeLibrary.SafeFileName(name));
+        }
+
+        /// <summary>One biome as a save of its own: its first tile (with its ladder and bodies) and where the biome stands.</summary>
+        string WriteBiome(string biome, string file)
+        {
+            var t = tiles.FirstOrDefault(x => x.biome == biome && x.sim != null);
+            var lv = LevelOf(biome);
+            if (t == null || lv == null) return null;
             try
             {
                 string folder = LevelFolder;
                 Directory.CreateDirectory(folder);
-                string path = Path.Combine(folder, BiomeLibrary.SafeFileName(lv.Name) + ".json");
+                string path = Path.Combine(folder, file + ".json");
                 var one = new TiledSave { settings = JsonUtility.ToJson(settings), day = Day, seed = t.seed, founderTile = 0 };
                 var r = SaveTile(t);
                 r.squares = new[] { 0 };
                 one.tiles.Add(r);
                 one.levels.Add(lv.Clone());
                 PopulationFile.Save(t.sim, path, d => d.tiles = one);
+                return path;
             }
-            catch (Exception e) { Debug.LogWarning($"Could not keep {lv.Name}: {e.Message}"); }
+            catch (Exception e) { Debug.LogWarning($"Could not keep {lv.Name}: {e.Message}"); return null; }
         }
+
+        /// <summary>The file a version of a lineage is kept in ("1-2": shown 1:2).</summary>
+        public static string VersionFile(int lineage, int version) => $"{lineage}-{version}";
+
+        /// <summary>A kept biome's name as shown: "1-2" is version 1:2; any other name as it is.</summary>
+        public static string ShownName(string file) =>
+            System.Text.RegularExpressions.Regex.IsMatch(file ?? "", @"^\d+-\d+$") ? file.Replace('-', ':') : file;
+
+        static IEnumerable<(int n, int v)> KeptVersions() =>
+            KeptLevels().Select(f => System.Text.RegularExpressions.Regex.Match(f, @"^(\d+)-(\d+)$")).Where(m => m.Success)
+                        .Select(m => (int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)));
+
+        /// <summary>The next version of a lineage not kept yet (a branch from an older version never writes over a newer one).</summary>
+        public static int NextVersion(int lineage) => KeptVersions().Where(x => x.n == lineage).Select(x => x.v).DefaultIfEmpty(1).Max() + 1;
+
+        /// <summary>The next lineage not used yet (a new biome from the paradise is N:1).</summary>
+        public static int NextLineage() => KeptVersions().Select(x => x.n).DefaultIfEmpty(0).Max() + 1;
+
+        /// <summary>A biome of the player's own, new from the paradise with water: version N:1 of a new lineage, under the key <paramref name="key"/>.</summary>
+        public static BiomeLevel NewOwnBiome(string key, int lineage) =>
+            new BiomeLevel { biome = key, baseBiome = EvolvingBiomes.ParadiseWater, lineage = lineage, version = 1 };
 
         /// <summary>Where kept levels go: "Levels" in the saves folder.</summary>
         public static string LevelFolder => levelFolderOverride ?? Path.Combine(PopulationFile.Folder, "Levels");

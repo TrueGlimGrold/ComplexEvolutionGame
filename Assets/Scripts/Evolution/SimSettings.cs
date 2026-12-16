@@ -82,6 +82,11 @@ namespace Evolution.Sim
         public bool biomesAsText = false;
         [Tooltip("Phase 23: evolving biomes on a world run as tiles harden (or, Shifting, change) when their time comes.")]
         public bool evolvingBiomes = true;
+        /// <summary>Designer 2026-12-16: the biomes of the player's own in this world (the evolution scene's one, or the saved ones painted in
+        /// the world scene), each by its key (<see cref="BiomeLevel.biome"/>).</summary>
+        public System.Collections.Generic.List<Evolution.World.BiomeLevel> ownBiomes = new System.Collections.Generic.List<Evolution.World.BiomeLevel>();
+
+        public Evolution.World.BiomeLevel OwnBiome(string biome) => string.IsNullOrEmpty(biome) || ownBiomes == null ? null : ownBiomes.Find(l => l != null && l.biome == biome);
         [Tooltip("Step 210 (Phase 31, step 261): years a hardening biome must hold 20 bodies of one species on one of its chunks before one of its conditions gets 10% harsher.")]
         [Range(2f, 200f)] public float hardenSteadyYears = 20f;
         [Tooltip("Step 213c: years Shifting lives with a change before it is judged.")]

@@ -22,9 +22,21 @@ namespace Evolution.World
         /// <summary>Shifting: how biologically unique it was when this version was kept.</summary>
         public float score;
 
-        public BiomeLevel Clone() => new BiomeLevel { biome = biome, level = level, steps = (int[])steps.Clone(), shifts = new List<string>(shifts), score = score };
+        /// <summary>Designer 2026-12-16, a biome of the player's own (the evolution scene): the biome it started as (the paradise with water),
+        /// its lineage (the N of N:V) and version (the V: one more each time the ground kept a change), and the name the player saved it
+        /// under (empty: none). Null base: one of the built-in evolving biomes.</summary>
+        public string baseBiome, ownName;
+        public int lineage, version = 1;
 
-        public string Name => level > 0 ? $"{biome} {level}" : biome;
+        public bool Own => !string.IsNullOrEmpty(baseBiome);
+
+        public BiomeLevel Clone() => new BiomeLevel { biome = biome, level = level, steps = (int[])steps.Clone(), shifts = new List<string>(shifts), score = score,
+                                                      baseBiome = baseBiome, ownName = ownName, lineage = lineage, version = version };
+
+        /// <summary>Its version as the player sees it: N:V for a biome of their own.</summary>
+        public string Version => $"{lineage}:{version}";
+
+        public string Name => Own ? (string.IsNullOrEmpty(ownName) ? Version : $"{ownName} ({Version})") : level > 0 ? $"{biome} {level}" : biome;
     }
 
     /// <summary>
@@ -128,7 +140,7 @@ namespace Evolution.World
         /// <summary>The numbers of a biome where it stands now (a Paradise or level 0: the paradise it started as).</summary>
         public static WorldSettings SettingsAt(BiomeLevel lv, Climate climate)
         {
-            string b = lv?.biome ?? ParadiseWater;
+            string b = lv == null ? ParadiseWater : lv.Own ? lv.baseBiome : lv.biome;   // (a biome of the player's own: the paradise it started as)
             var w = Paradise(b != ParadiseDry);
             if (climate != null) climate.wind = BaseWind(b);
             if (Hardens(b) && Conditions.TryGetValue(b, out var conds))
@@ -186,7 +198,7 @@ namespace Evolution.World
 
         /// <summary>A random change to the Shifting biome: one of its numbers set to a new value (temperatures moved by degrees, the rest scaled).</summary>
         /// <summary>Changes that shape nothing on ground built from blocks (no sea, rivers, cliffs or peaks there): not tried.</summary>
-        static readonly string[] NotOnBlocks = { "oceanFraction", "riverFraction", "cliffs", "peaks" };
+        static readonly string[] NotOnBlocks = { "riverFraction", "cliffs", "peaks" };   // (designer 2026-12-16: block ground has a sea by its ocean share)
 
         public static string RandomShift(BiomeLevel lv, System.Random rng, bool blocks = false)
         {

@@ -331,8 +331,17 @@ namespace Evolution.World
                 }
                 for (int c = 0; c < n; c++) v[c] = hi > lo ? (raw[c] - lo) / (hi - lo) : 0.5f;
                 sea = -1f;
+                // Designer 2026-12-16: a biome with a sea (its ocean share) has water in its lowest ground (flat ground has none).
+                if (s.oceanFraction > 0f && hi > lo)
+                {
+                    var sorted = (float[])v.Clone();
+                    System.Array.Sort(sorted);
+                    sea = sorted[Mathf.Clamp((int)(s.oceanFraction * (n - 1)), 0, n - 1)];
+                    // (ground below the line floods: if the lowest ground is all one height, the line rises past it, so there is water)
+                    if (sea <= sorted[0]) { int i = 0; while (i < n - 1 && sorted[i] <= sorted[0]) i++; sea = sorted[i] > sorted[0] ? sorted[i] : -1f; }
+                }
                 for (int c = 0; c < n; c++) m.height[c] = v[c] * s.reliefMetres;
-                m.seaLevel = 0f;
+                m.seaLevel = Mathf.Max(0f, sea) * s.reliefMetres;
             }
 
             /// <summary>The same climate over the whole biome: its mean temperature and mean rain everywhere.</summary>
@@ -447,6 +456,7 @@ namespace Evolution.World
             void Oceans()
             {
                 ocean = new bool[n];
+                if (s.blockGround) { for (int c = 0; c < n; c++) ocean[c] = v[c] < sea; return; }   // (block ground: every hollow below the sea line, not only those open to the edge; ground at the line stays dry, so many cells of one height never flood past the sea share)
                 var q = new Queue<int>();
                 for (int i = 0; i < size; i++)
                     foreach (int c in new[] { i, (size - 1) * size + i, i * size, i * size + size - 1 })

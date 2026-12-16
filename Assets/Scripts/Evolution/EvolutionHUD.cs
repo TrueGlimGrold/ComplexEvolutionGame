@@ -369,6 +369,7 @@ namespace Evolution.Sim
             GUILayout.Label("Speed: " + speed + ". Keys: Space pause, 1-5 speeds, F max.", _small);
             AheadControls();
             LadderControls();
+            OwnBiomeControls();   // (designer 2026-12-16: the evolution scene's biome)
             if (!_run.fastForward) GUILayout.Label(_run.ViewStats(), _small);
             if (_run.Sim != null)
             {

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Evolution.World
@@ -168,6 +169,8 @@ namespace Evolution.World
                     map.available[s] = md.available[s]; map.release[s] = md.release[s]; map.lossRate[s] = md.lossRate[s];
                 }
             }
+            map.regionWeights = w;   // (designer 2026-12-16: the views blend the biomes' life by the same shares)
+            map.regionBiomes = used.Select(b => b < r.biomes.Count ? r.biomes[b] : "").ToArray();
             WorldGenerator.RecomputeSlopes(map);
             return map;
         }

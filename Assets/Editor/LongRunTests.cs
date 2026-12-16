@@ -48,7 +48,7 @@ namespace Evolution.EditorTools
             var sb = new StringBuilder($"[LongRun] {tag}: {years} years, seed {seed}, biome {biome ?? "default"}\n");
             var assets = TreeSceneSetup.EnsureAssets();
             var settings = TestWorld.Small(new SimSettings());
-            bool regionsWorld = Environment.GetCommandLineArgs().Contains("-biomesworld") || Environment.GetCommandLineArgs().Contains("-painted");
+            bool regionsWorld = Environment.GetCommandLineArgs().Contains("-biomesworld") || Environment.GetCommandLineArgs().Contains("-painted") || Environment.GetCommandLineArgs().Contains("-ownbiome");
             if (!regionsWorld) biome ??= Evolution.World.EvolvingBiomes.ParadiseWater;   // a whole world is an evolving biome, as the menu offers (paradise by default); "plain" runs the old landscape
             if (biome == "plain") biome = null;
             if (!string.IsNullOrEmpty(biome))
@@ -66,6 +66,14 @@ namespace Evolution.EditorTools
             }
             // Phase 23 (step 214): -biomesworld runs the world of evolving biomes (on tiles).
             if (Environment.GetCommandLineArgs().Contains("-biomesworld")) { Evolution.World.BiomeLibrary.List(); settings.regions = TiledWorld.BiomesWorld(); sb.AppendLine("  the world of evolving biomes: " + string.Join(", ", settings.regions.biomes)); }
+            // Designer 2026-12-16: -ownbiome runs the evolution scene's world: one biome of the player's own (new, from the paradise with water) on the ladder.
+            if (Environment.GetCommandLineArgs().Contains("-ownbiome"))
+            {
+                var own = TiledWorld.NewOwnBiome("Biome 1", 1);
+                settings.ownBiomes = new List<Evolution.World.BiomeLevel> { own };
+                settings.biome = own.biome; settings.regions = new Evolution.World.RegionMap(1, own.biome); settings.biomeTiles = true; settings.keepBiomeLevels = false;
+                sb.AppendLine("  the evolution scene's world: one biome of its own (1:1) on the ladder");
+            }
             // -set name=value[,name=value...]: any simulation setting (numbers and on/off), for balance experiments.
             if (Environment.GetCommandLineArgs().Contains("-nolifemass")) CreatureForm.LifespanByMass = false;   // step 207c off (for comparisons)
             if (Environment.GetCommandLineArgs().Contains("-nocaps")) settings.populationCaps = false;   // Phase 31 (step 264): no caps on bodies
@@ -90,7 +98,7 @@ namespace Evolution.EditorTools
             if (Arg("-caves") == "on") settings.creatureCaves = true; else if (Arg("-caves") == "off") settings.creatureCaves = false;
             EvolutionSim sim = null;
             TiledWorld tw = null;   // Phase 22: -tiles runs the world as biome tiles
-            bool tiled = Environment.GetCommandLineArgs().Contains("-tiles") || Environment.GetCommandLineArgs().Contains("-biomesworld");
+            bool tiled = Environment.GetCommandLineArgs().Contains("-tiles") || Environment.GetCommandLineArgs().Contains("-biomesworld") || Environment.GetCommandLineArgs().Contains("-ownbiome");
             bool profile = Environment.GetCommandLineArgs().Contains("-profile");   // where the time goes (SimProfiler sections)
             if (profile) { SimProfiler.Reset(); SimProfiler.enabled = true; }
             var sw = System.Diagnostics.Stopwatch.StartNew();

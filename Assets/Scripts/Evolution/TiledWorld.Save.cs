@@ -122,6 +122,62 @@ namespace Evolution.Sim
             owner.trials.Pump(int.MaxValue, double.MaxValue); owner.abilityTrials.Pump(int.MaxValue, double.MaxValue);
         }
 
+
+        /// <summary>Designer 2026-12-16: keeps the biome's version as it is now (the evolution scene keeps its first version at once).</summary>
+        public void SaveVersion(string biome) => KeepLevel(biome);
+
+        /// <summary>
+        /// Designer 2026-12-16, the world scene: a world painted from kept biomes. Each painted biome (its key: the kept biome's file name)
+        /// gets one tile, made from its save: its ground, ladder and bodies as they were kept, shown on all of its squares. Their calendars
+        /// are set to the latest of them, so bodies crossing between them meet at one time of year.
+        /// </summary>
+        public static TiledWorld FromBiomeSaves(SimSettings s, RegionMap map, int seed, Dictionary<string, TiledSave> saves)
+        {
+            var tw = new TiledWorld(s, map, seed, true);
+            var byBiome = new Dictionary<string, List<int>>();
+            for (int i = 0; i < tw.map.cells.Length; i++)
+            {
+                string b = tw.map.BiomeAt(i % tw.map.size, i / tw.map.size);
+                if (!byBiome.TryGetValue(b, out var l)) byBiome[b] = l = new List<int>();
+                l.Add(i);
+            }
+            foreach (var kv in byBiome.OrderBy(kv => kv.Key))
+            {
+                if (!saves.TryGetValue(kv.Key, out var save) || save.tiles.Count == 0) continue;
+                var r = JsonUtility.FromJson<TileSave>(JsonUtility.ToJson(save.tiles[0]));   // (a copy: the save stays as it was)
+                Rename(r, kv.Key);
+                r.squares = kv.Value.ToArray();
+                var t = tw.LoadTile(r);
+                t.Pop.moversArrive = false;
+                tw.tiles.Add(t);
+            }
+            if (tw.tiles.Count == 0) throw new System.ArgumentException("None of the painted biomes could be read.");
+            float day = tw.tiles.Max(t => t.sim.Day);
+            foreach (var t in tw.tiles)
+            {
+                foreach (var c in t.rungs) c.sim.SkipDays(day - c.sim.Day);
+                t.sim.SkipDays(day - t.sim.Day);
+            }
+            tw.Day = day;
+            tw.founderTile = tw.tiles[0];
+            for (int i = 1; i < tw.tiles.Count; i++) tw.tiles[i].Pop.ShareTrials(tw.tiles[0].Pop);
+            foreach (var t in tw.tiles) { foreach (var c in t.rungs) c.Pop.ShareTrials(tw.tiles[0].Pop); tw.SetStandsFor(t); }
+            return tw;
+        }
+
+        /// <summary>A tile record (and its chunks') under another biome key.</summary>
+        static void Rename(TileSave r, string key)
+        {
+            r.biome = key;
+            if (r.rungs == null) return;
+            for (int i = 0; i < r.rungs.Length; i++)
+            {
+                var c = JsonUtility.FromJson<TileSave>(r.rungs[i]);
+                Rename(c, key);
+                r.rungs[i] = JsonUtility.ToJson(c);
+            }
+        }
+
         /// <summary>The tiles back from a save; <paramref name="worldSettings"/> receives the world's settings and is the tiles' parent.</summary>
         public static TiledWorld FromSave(TiledSave d, SimSettings worldSettings)
         {

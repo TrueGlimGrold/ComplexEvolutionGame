@@ -115,6 +115,7 @@ namespace Evolution.Sim
         {
             WorldSettings ws = useOverride ? s.worldOverride?.Clone() : null;
             if (ws == null && !string.IsNullOrEmpty(biome) && s.embeddedBiomes != null && s.embeddedBiomes.TryGetValue(biome, out var kept) && kept != null) ws = kept.Clone();
+            if (ws == null && s.OwnBiome(biome) is BiomeLevel own) ws = EvolvingBiomes.SettingsAt(own, new EvolvingBiomes.Climate());   // (designer 2026-12-16: a biome of the player's own)
             if (ws == null && EvolvingBiomes.Is(biome)) ws = EvolvingBiomes.SettingsAt(new BiomeLevel { biome = biome }, new EvolvingBiomes.Climate());   // (an evolving biome as it starts now, not an older file of it)
             if (ws == null && !string.IsNullOrEmpty(biome) && BiomeLibrary.Exists(biome)) ws = BiomeLibrary.Load(biome)?.settings?.Clone();
             if (ws == null && System.Array.IndexOf(EvolvingBiomes.All, biome) >= 0) ws = BiomeLibrary.Starting(biome).settings;   // (no file yet)

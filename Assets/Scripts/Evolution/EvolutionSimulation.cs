@@ -311,8 +311,10 @@ namespace Evolution.Sim
             Sim.creatures.moversArrive = creaturesEnabled && !tiled;
             if (tiled)
             {
-                Tiles = new TiledWorld(settings, settings.regions, UsedSeed);
-                Tiles.founderTile.Pop.moversArrive = creaturesEnabled;
+                // Designer 2026-12-16: the world scene's biomes start from their saves (bodies and all); otherwise new from the founders.
+                Tiles = _worldSaves != null ? TiledWorld.FromBiomeSaves(settings, settings.regions, UsedSeed, _worldSaves) : new TiledWorld(settings, settings.regions, UsedSeed);
+                Tiles.founderTile.Pop.moversArrive = creaturesEnabled && _worldSaves == null;
+                _worldSaves = null;
                 _tileViews = new TileViews(transform, Tiles, Sim.world, UsedSeed);
             }
             BuildLook();
@@ -350,7 +352,7 @@ namespace Evolution.Sim
         /// <summary>Replaces the running simulation with one loaded from Saves/&lt;name&gt;.json.</summary>
         public void LoadPopulation(string name = null)
         {
-            string path = PopulationFile.PathFor(string.IsNullOrEmpty(name) ? saveName : name);
+            string path = name != null && name.EndsWith(".json") ? name : PopulationFile.PathFor(string.IsNullOrEmpty(name) ? saveName : name);   // (designer 2026-12-16: a kept biome by its path)
             if (!System.IO.File.Exists(path)) { UnityEngine.Debug.LogWarning($"No save at {path}"); return; }
             Sim?.creatures?.trials.Clear();
             Log?.Dispose();
@@ -406,6 +408,7 @@ namespace Evolution.Sim
             if (_loadRequest != null)
             {
                 var n = _loadRequest; _loadRequest = null; LoadPopulation(n); InMenu = false;
+                var after = _afterLoad; _afterLoad = null; after?.Invoke();   // (designer 2026-12-16: a kept biome's toggles and inserted species)
                 if (_loadThenSimulate > 0f) { SimulateAhead(_loadThenSimulate, n); _loadThenSimulate = 0f; }
             }
             if (InMenu || Sim == null) return;
