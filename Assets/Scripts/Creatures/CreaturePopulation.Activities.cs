@@ -658,7 +658,15 @@ namespace Evolution.Creatures
                     if (c.aim.None) { c.state = CreatureState.Idle; break; }
                     if (c.state != CreatureState.Acting)
                     {
-                        if (!GoTo(c, days, speed, false)) break;
+                        // It eats for whatever of this step is left once it gets there: a body that thinks seldom (event time) walks
+                        // to its food and eats in the same step, rather than waiting for its next turn to start.
+                        var from = c.pos;
+                        if (!GoTo(c, days, speed, false))
+                        {
+                            if (c.aim.None || (c.aim.Pos - c.pos).magnitude - Contact(c, c.aim) > 0.02f) break;
+                            days -= (c.pos - from).magnitude / Mathf.Max(1e-4f, speed);
+                            if (days <= 1e-3f) break;
+                        }
                         if (!StartEating(c)) break;
                     }
                     long tEat = SimProfiler.Start(); EatAim(c, days, bite); SimProfiler.Stop(SimProfiler.Section.Eat, tEat);

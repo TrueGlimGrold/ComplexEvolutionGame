@@ -89,6 +89,8 @@ namespace Evolution.Body
             {
                 if (!b.genes.Has(k) || k == "seed" || k.EndsWith(".parent") || k.EndsWith(".shape") || k.EndsWith(".joint") || k.EndsWith(".n")
                     || k.EndsWith(".t") || k.EndsWith(".stage") || k.EndsWith(".label") || k.EndsWith(".limp")) continue;
+                // (2026-12-15 finding: tissue types blend too, by index, so the 60% founder's gut became bone and its muscle an odd
+                // protein-rich tissue, and its shape grows toward the rooted crown: 118 kg. Kept as is until the designer decides.)
                 float va = a.genes.F(k, 0f), vb = b.genes.F(k, va);
                 x.Put(k, Mathf.Lerp(va, vb, Mathf.Clamp01(share)));
             }

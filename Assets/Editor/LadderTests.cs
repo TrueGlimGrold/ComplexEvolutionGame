@@ -87,7 +87,7 @@ namespace Evolution.EditorTools
                 var trees = fp.Place(Founders.RootedForm(), corner, 24, true, true);
                 var walkers = fp.Place(OldBodies.Default(), corner, 24, true, true);
                 var r2 = new System.Random(5);
-                foreach (var c in trees) { c.pos = new Vector2(x0 + 1f + (float)r2.NextDouble() * 2f, x0 + 1f + (float)r2.NextDouble() * 2f); c.growth = 0.12f; }   // (small and packed: the 4.1 m scale)
+                foreach (var c in trees) { c.pos = new Vector2(x0 + 1f + (float)r2.NextDouble() * 2f, x0 + 1f + (float)r2.NextDouble() * 2f); c.growth = Mathf.Max(0.12f, (c.form.stats?.buriedShare ?? 0f) + 0.05f); }   // (small and packed: the 4.1 m scale; just above its buried share, so some of it stands above the ground)
                 foreach (var c in walkers) { c.pos = new Vector2(x0 + 30f, x0 + 30f); c.rangeMin = Vector2.zero; c.rangeMax = new Vector2(200f, 200f); }
                 foreach (var sp in fp.species) sp.peak = Mathf.Max(sp.peak, 24);
                 fp.MeasureRooms();

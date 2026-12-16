@@ -58,9 +58,17 @@ namespace Evolution.EditorTools
             for (int i = 0; i < one.map.CellCount; i++) if (one.map.height[i] != plain.map.height[i]) { samePlain = false; break; }
             Check(samePlain, "a map painted with one biome is the plain biome world");
 
-            var (sim, _) = VisualsTests.World(7, 10, x => { x.worldCells = 128; x.regions = r.Clone(); });
-            sb.AppendLine($"  after 10 years: {sim.creatures.creatures.Count} bodies");
-            Check(sim.creatures.creatures.Count > 20, "life runs on a painted world");
+            // Three seeds, two must thrive: since adulthood is by age with a full adult's upkeep (2026-12-12), a 10-year world often
+            // passes through a bottleneck in years 3-4, and whether one seed comes back from it is luck (DiagRegion, 2026-12-15).
+            EvolutionSim sim = null; int thriving = 0; string counts = "";
+            for (int seed = 1; seed <= 3; seed++)
+            {
+                (sim, _) = VisualsTests.World(seed, 10, x => { x.worldCells = 128; x.regions = r.Clone(); });
+                counts += $" {sim.creatures.creatures.Count}";
+                if (sim.creatures.creatures.Count > 20) thriving++;
+            }
+            sb.AppendLine($"  after 10 years (seeds 1-3):{counts} bodies");
+            Check(thriving >= 2, "life runs on a painted world (at least 2 of 3 seeds over 20 bodies)");
 
             string path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "painted_world_test.json");
             PopulationFile.Save(sim, path, null);

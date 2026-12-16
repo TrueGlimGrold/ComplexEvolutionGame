@@ -48,11 +48,14 @@ namespace Evolution.EditorTools
             var sb = new StringBuilder($"[LongRun] {tag}: {years} years, seed {seed}, biome {biome ?? "default"}\n");
             var assets = TreeSceneSetup.EnsureAssets();
             var settings = TestWorld.Small(new SimSettings());
+            bool regionsWorld = Environment.GetCommandLineArgs().Contains("-biomesworld") || Environment.GetCommandLineArgs().Contains("-painted");
+            if (!regionsWorld) biome ??= Evolution.World.EvolvingBiomes.ParadiseWater;   // a whole world is an evolving biome, as the menu offers (paradise by default); "plain" runs the old landscape
+            if (biome == "plain") biome = null;
             if (!string.IsNullOrEmpty(biome))
             {
                 Evolution.World.BiomeLibrary.List();   // writes the preset biomes the first time
                 if (!Evolution.World.BiomeLibrary.Exists(biome)) { Debug.LogError($"[LongRun] VERDICT {tag}: FAIL no biome called {biome}"); return r; }
-                settings.biome = biome ?? Evolution.World.EvolvingBiomes.ParadiseWater;   // (designer 2026-12-15: a world starts in paradise)
+                settings.biome = biome;
             }
             // Phase 21 (step 202): -painted runs a painted world of all the starter biomes.
             if (Arg("-painted") != null || Environment.GetCommandLineArgs().Contains("-painted"))
