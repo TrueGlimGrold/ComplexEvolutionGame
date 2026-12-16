@@ -18,7 +18,6 @@ namespace Evolution.Sim
         string[] _saves;
         int _founderChoice;   // 0 = default founder, 1 = from seed string, 2 = designed (customFounder)
         string _founderBody;
-        int _aheadPick = 100;
 
         void MenuGUI()
         {
@@ -66,10 +65,6 @@ namespace Evolution.Sim
             GUILayout.Label($"Saved worlds are in {PopulationFile.Folder}.", _small);
             if (!string.IsNullOrEmpty(_menuNote)) GUILayout.Label("<color=#ffd060>" + _menuNote + "</color>", _small);
             _saves ??= PopulationFile.List();
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Simulate a saved game ahead (the +years button: nothing drawn, saved back when done):", _small);
-            foreach (int y in AheadYears) if (GUILayout.Button(y + " y", _aheadPick == y ? _buttonOn : _button, GUILayout.Width(48))) _aheadPick = y;
-            GUILayout.EndHorizontal();
             _loadScroll = GUILayout.BeginScrollView(_loadScroll);
             if (_saves.Length == 0) GUILayout.Label("No saved worlds yet. In a running world, type a name and press Save (or F5).", _small);
             foreach (var name in _saves)
@@ -83,7 +78,6 @@ namespace Evolution.Sim
                       (string.IsNullOrEmpty(info.biome) ? "" : $" ({info.biome})") + $", seed {info.seed}. Saved {info.savedAt}.", _small);
                 GUILayout.EndVertical();
                 if (GUILayout.Button("Load", _button, GUILayout.Width(60), GUILayout.Height(30))) { _run.RequestLoad(name); _run.saveName = name; _menu = MenuScreen.Main; }
-                if (GUILayout.Button(new GUIContent($"+{_aheadPick} y", "Load it, simulate it this many years ahead (nothing drawn), then save it back"), _button, GUILayout.Width(64), GUILayout.Height(30))) { _run.RequestLoadAndSimulate(name, _aheadPick); _run.saveName = name; _menu = MenuScreen.Main; }
                 if (GUILayout.Button("Delete", _button, GUILayout.Width(60), GUILayout.Height(30)))
                 {
                     if (_confirmDelete == name) { PopulationFile.Delete(name); _saves = PopulationFile.List(); _confirmDelete = null; _menuNote = $"Deleted {name}."; }

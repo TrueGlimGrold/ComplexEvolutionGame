@@ -297,6 +297,7 @@ namespace Evolution.Creatures
             if (b.host != null && !b.host.dead) { baby.host = b.host; b.host.carried += Mathf.PI * FootprintRadius(form) * FootprintRadius(form); onHosts++; }
             if (mother != null) InheritMemories(baby, mother);   // it knows the lines its parent knew
             CreatureHistory.Add(baby, LifeEvent.Born, _sim.Day, mother);
+            Tally(b.parentForm, true);   // (designer 2026-12-16: counted for carrying over the time a piece run by turns did not run)
             baby.growth = b.growth;
             baby.heading = b.heading;
             babiesBorn++;

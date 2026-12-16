@@ -228,7 +228,11 @@ namespace Evolution.Sim
         public static EvolutionSim SimOf(TiledWorld tiles, Creature b)
         {
             if (tiles == null || b == null) return null;
-            foreach (var t in tiles.tiles) if (t.Pop != null && t.Pop.creatures.Contains(b)) return t.sim;
+            foreach (var t in tiles.tiles)
+            {
+                if (t.Pop != null && t.Pop.creatures.Contains(b)) return t.sim;
+                foreach (var r in t.rungs) if (r.sim != null && r.Pop != null && r.Pop.creatures.Contains(b)) return r.sim;   // (designer 2026-12-16: a body on a ladder step)
+            }
             return null;
         }
     }

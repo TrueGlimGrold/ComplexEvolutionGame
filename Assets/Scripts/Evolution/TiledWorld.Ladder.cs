@@ -424,6 +424,7 @@ namespace Evolution.Sim
                 var rp = r.Pop;
                 rp.DropStandIns();
                 float time = r.runDays > 1e-6f && topDays > 0f && topDays < 1e6f ? topDays / r.runDays : 1f;   // (a chunk run by turns ran less time than the piece above)
+                if (topDays > 0f && topDays < 1e6f) CarryOver(r, topDays, r.runDays);
                 r.runDays = 0f;
                 if (rp.standInLost.Count == 0 && rp.standInGain.Count == 0) continue;
                 float area = Mathf.Max(1e-9f, ActiveArea(r));
@@ -458,6 +459,50 @@ namespace Evolution.Sim
         /// <summary>Stand-ins handed up so far (for tests).</summary>
         public int standInsHanded;
 
+        /// <summary>Births and deaths a chunk counts before they are carried over (fewer would make chance swings into big ones).</summary>
+        public const int CarryOverEvents = 4;
+        /// <summary>How much its food from above may change between passes before a chunk catches up at full pace (a share).</summary>
+        public const float CatchUpChange = 0.25f;
+
+        /// <summary>
+        /// Designer 2026-12-16: a chunk run by turns ran fewer days than the world; its bites are handed up scaled by the time it did not
+        /// run, and its own births and deaths are carried over that time the same way: each species' net births (or deaths) counted
+        /// since the last carry-over, times the days it did not run over the days it ran, come to that many more births (or deaths).
+        /// </summary>
+        void CarryOver(Tile r, float worldDays, float runDays)
+        {
+            r.projWorldDays += worldDays; r.projRunDays += runDays;
+            var p = r.Pop;
+            // (over at least one lifetime of its longest-lived body: within a shorter run, deaths come one by one while births come in
+            // waves, and carrying a part of a lifetime over would make a chance dip or burst into a big one)
+            if (r.projRunDays < Mathf.Max(1f, p.LongestLife()) || p.TallyEvents < CarryOverEvents) return;
+            float more = r.projWorldDays / r.projRunDays - 1f;
+            if (more > 1e-3f)
+                foreach (var kv in p.tally.ToList())
+                {
+                    float extra = (kv.Value.x - kv.Value.y) * more;
+                    int n = (int)extra;
+                    if (_rng.NextDouble() < Mathf.Abs(extra - n)) n += extra > 0f ? 1 : -1;   // (the part left over, by chance)
+                    p.Project(kv.Key, n);
+                }
+            p.tally.Clear();
+            r.projWorldDays = r.projRunDays = 0f;
+        }
+
+        /// <summary>Designer 2026-12-16: the standing mass of the bodies on the scales bigger than a chunk (what its stand-ins come from).</summary>
+        float FoodAbove(Tile top, int i)
+        {
+            var r = top.rungs[i];
+            float kg = 0f;
+            foreach (var p in top.rungs.Skip(i + 1).Append(top))
+            {
+                if (SideOf(p) <= SideOf(r) * 1.01f && p != top) continue;
+                foreach (var c in p.Pop.creatures)
+                    if (!c.dead && !c.Visitor) kg += c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+            }
+            return kg;
+        }
+
         /// <summary>
         /// Designer 2026-12-15: each body of a bigger scale has the chance of being drawn into each smaller chunk that the chunk's ground
         /// is of its own (8 bodies on ground 4 times the chunk's: 2 stand-ins, on average).
@@ -469,6 +514,10 @@ namespace Evolution.Sim
             {
                 var r = top.rungs[i];
                 float area = ActiveArea(r);
+                // (designer 2026-12-16: its food from above changed a lot since the last pass: it catches up at full pace for a pass)
+                float food = FoodAbove(top, i);
+                if (r.foodAbove > 0f && Mathf.Abs(food - r.foodAbove) > CatchUpChange * r.foodAbove) r.catchUpDays = CopyRelayDays;
+                r.foodAbove = food;
                 foreach (var p in top.rungs.Skip(i + 1).Append(top))
                 {
                     if (SideOf(p) <= SideOf(r) * 1.01f && p != top) continue;   // (its own scale's other chunks are not bigger)
@@ -729,7 +778,9 @@ namespace Evolution.Sim
 
         void ChunkDay(Tile r, float d)
         {
+            float world = d;
             d *= r.turnShare;   // (designer 2026-12-15: a scale runs for turns, not time; set in DayOf)
+            if (r.catchUpDays > 0f) { d = Mathf.Max(d, Mathf.Min(world, r.catchUpDays)); r.catchUpDays -= d; }   // (designer 2026-12-16: catching up)
             r.runDays += d;
             ApplyPressure(r, d);
             r.Pop.RemoveDead();

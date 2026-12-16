@@ -2,10 +2,9 @@ using UnityEngine;
 
 namespace Evolution.Sim
 {
-    /// <summary>Designer tool 3: simulate the whole game ahead by a number of years (nothing drawn meanwhile), then pause.</summary>
+    /// <summary>Simulating ahead (started from the command line; the buttons were removed, designer 2026-12-16): its progress and a stop button.</summary>
     public partial class EvolutionHUD
     {
-        static readonly int[] AheadYears = { 10, 50, 100, 500 };
 
         void AheadControls()
         {
@@ -21,13 +20,6 @@ namespace Evolution.Sim
                 if (GUILayout.Button("Stop here", _button)) _run.StopSimulatingAhead();
                 return;
             }
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Simulate ahead", _small, GUILayout.Width(92));
-            GUI.enabled = _run.MaxAllowed;
-            foreach (int y in AheadYears)
-                if (GUILayout.Button($"{y} y", _button, GUILayout.Width(48))) _run.SimulateAhead(y);
-            GUI.enabled = true;
-            GUILayout.EndHorizontal();
         }
     }
 }

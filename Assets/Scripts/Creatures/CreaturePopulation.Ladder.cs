@@ -283,6 +283,61 @@ namespace Evolution.Creatures
         /// <summary>Designer 2026-12-15: stand-ins for bigger scales' bodies here now, and what they gained (energy digested) and lost
         /// (kg bitten off, and a dead one's standing mass) per form they stand for, since the tiled world last collected it.</summary>
         public int standInCount;
+
+        // ---- Designer 2026-12-16: a piece run by turns ran less time than the world; what its bites did is handed up scaled by the
+        // time it did not run, and so are its own births and deaths (its population answers its food in the same time) ----
+
+        /// <summary>How a body dies when its piece's deaths are carried over the time the piece did not run.</summary>
+        public const string ProjectedCause = "Died (in the time its piece did not run)";
+        /// <summary>Births (x) and deaths (y) of this piece's own bodies per species since they were last carried over (moves between
+        /// pieces and visitors are not counted).</summary>
+        public readonly Dictionary<Species, Vector2Int> tally = new Dictionary<Species, Vector2Int>();
+        /// <summary>Bodies born and died so far by carrying a piece's births and deaths over the time it did not run.</summary>
+        public int projectedBorn, projectedDied;
+
+        void Tally(CreatureForm f, bool born)
+        {
+            var sp = SpeciesOf(f);
+            if (sp == null) return;
+            tally.TryGetValue(sp, out var v);
+            if (born) v.x++; else v.y++;
+            tally[sp] = v;
+        }
+
+        /// <summary>Births and deaths counted since the last carry-over.</summary>
+        public int TallyEvents { get { int n = 0; foreach (var v in tally.Values) n += v.x + v.y; return n; } }
+
+        /// <summary>A species' births (change above 0: offspring of its bodies, as any birth) or deaths (below 0: bodies taken at random)
+        /// in the time its piece did not run.</summary>
+        public void Project(Species sp, int change)
+        {
+            if (change == 0) return;
+            var alive = new List<Creature>();
+            foreach (var c in creatures) if (!c.dead && !c.Visitor && SpeciesOf(c.form) == sp) alive.Add(c);
+            if (alive.Count == 0) return;
+            if (change < 0)
+            {
+                for (int k = 0; k < -change && alive.Count > 0; k++)
+                {
+                    int i = _rng.Next(alive.Count);
+                    var c = alive[i]; alive[i] = alive[alive.Count - 1]; alive.RemoveAt(alive.Count - 1);
+                    c.health = 0f; c.dead = true; c.deathCause = ProjectedCause;
+                }
+                return;
+            }
+            float birth = _sim.settings.creatureLifeStages ? CreatureBody.BirthSize : 1f;
+            for (int k = 0; k < change; k++)
+            {
+                var m = alive[_rng.Next(alive.Count)];
+                float spread = Mathf.Max(0.01f, m.form.Length);
+                var baby = Spawn(m.pos + new Vector2(Rand(-spread, spread), Rand(-spread, spread)), m.form.body.cost * 2f * birth, m.form, _sim.settings.creatureNutrition ? 0.75f : 1f);
+                baby.growth = birth;
+                baby.age = 0f;
+                baby.motherId = m.id;
+                babiesBorn++;
+                projectedBorn++;
+            }
+        }
         public readonly Dictionary<CreatureForm, float> standInGain = new Dictionary<CreatureForm, float>(), standInLost = new Dictionary<CreatureForm, float>();
 
         /// <summary>A stand-in here for a bigger scale's body, at a place where its form can live (null if none was found). It keeps

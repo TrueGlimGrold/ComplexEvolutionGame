@@ -240,8 +240,8 @@ namespace Evolution.Sim
                 GUILayout.BeginVertical();
                 if (UiKit.Fold(ref _foldWorld, "<b>World</b>", _label)) Header(sim);
                 if (UiKit.Fold(ref _foldControls, "<b>Controls</b>", _label)) Controls();
-                if (UiKit.Fold(ref _foldChart, "<b>Population chart</b>", _label)) Chart(_run.LifeSim ?? sim);
-                if (UiKit.Fold(ref _foldLines, "<b>Species</b>", _label)) Lines(_run.LifeSim ?? sim);
+                if (UiKit.Fold(ref _foldChart, "<b>Population chart</b>", _label)) Chart(LayerSim() ?? _run.LifeSim ?? sim);
+                if (UiKit.Fold(ref _foldLines, "<b>Species</b>", _label)) Lines(LayerSim() ?? _run.LifeSim ?? sim);
                 GUILayout.EndVertical();
                 if (Event.current.type == EventType.Repaint) _leftContent = GUILayoutUtility.GetLastRect().yMax + 26f;
                 GUILayout.EndScrollView();
@@ -264,6 +264,7 @@ namespace Evolution.Sim
                 _rightScroll = GUILayout.BeginScrollView(_rightScroll);
             if (_showHelp) Help();
             else if (_run.SelectedCreature != null && !_run.SelectedCreature.dead) CreatureInspector(_run.SelectedCreature, _run.SimOf(_run.SelectedCreature));
+            else if (_run.Tiles != null) LayerSpecies();   // (designer 2026-12-16: every species, layer by layer)
             else TopVariants(_run.LifeSim ?? sim);
                 GUILayout.EndScrollView();
                 GUILayout.EndVertical();
@@ -297,22 +298,28 @@ namespace Evolution.Sim
             var cp = sim.creatures;
             if (cp == null) return;
             // Every body, wherever it lives (in a world of biome tiles they live in the tiles, not the world's own population).
-            int alive = 0, light = 0, eat = 0, move = 0, born = 0, starved = 0, malnourished = 0, oldAge = 0, suffocated = 0, killed = 0;
-            foreach (var p in _run.Populations)
+            // Designer 2026-12-16: with the ladder on screen, the layer shown (its chunks); its own bodies only (visitors belong above).
+            int alive = 0, light = 0, eat = 0, move = 0, born = 0, starved = 0, malnourished = 0, oldAge = 0, suffocated = 0, killed = 0, eatingNow = 0, movingNow = 0;
+            var shownPops = _run.ShownPopulations;
+            foreach (var p in shownPops)
             {
                 born += p.born; starved += p.starved; malnourished += p.malnourished; oldAge += p.oldAge; suffocated += p.suffocated; killed += p.killed;
                 foreach (var c in p.creatures)
                 {
-                    if (c.dead) continue;
+                    if (c.dead || c.Visitor) continue;
                     alive++;
                     if (c.form.lightCapture > 0f) light++;
                     if (c.form.body.biteRate > 0f) eat++;
                     if (p.CanMove(c)) move++;
+                    if (c.activity == Creatures.CreatureActivity.Eat && c.state == Creatures.CreatureState.Acting && !c.form.rooted) eatingNow++;
+                    else if (c.state == Creatures.CreatureState.Moving) movingNow++;
                 }
             }
-            var life = _run.LifeSim?.creatures ?? cp;
+            var life = _run.LadderOn && shownPops.Count > 0 ? shownPops.OrderByDescending(p => p.creatures.Count).First() : _run.LifeSim?.creatures ?? cp;
+            if (_run.LadderOn) GUILayout.Label($"<b>Layer {_run.LadderStepShown + 1} of {_run.LadderSteps}</b> (the layer on screen{(shownPops.Count > 1 ? $": its {shownPops.Count} chunks" : "")})", _small);
             GUILayout.Label($"Year <b>{sim.Years:0.0}</b>   Bodies <b>{alive}</b>   " +
                             $"<color=#b8f08a>{light} catch light</color> · <color=#ffb070>{eat} eat</color> · <color=#9fd8ff>{move} move</color>", _label);
+            GUILayout.Label($"Now: {eatingNow} eating, {movingNow} on the move", _small);
             GUILayout.Label($"Born {born}   starved {starved}, malnourished {malnourished}{MainShortage(life)}, old age {oldAge}{(suffocated > 0 ? $", suffocated {suffocated}" : "")}, killed {killed}. " +
                             $"Body forms alive {life.FormsAlive} / {life.forms.Count}" + (_run.Tiles != null ? " (in the biome shown)" : "") +
                             (life.arrived || alive > 0 ? "" : $"   <color=#b9b6ff>Moving bodies arrive in year {sim.settings.creatureArrivalYear:0}</color>"), _small);

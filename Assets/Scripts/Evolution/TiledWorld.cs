@@ -46,6 +46,10 @@ namespace Evolution.Sim
             public float runDays;
             /// <summary>The share of a world day it runs this day (worked out before the chunks run side by side).</summary>
             public float turnShare = 1f;
+            /// <summary>Designer 2026-12-16: world days and days run since its births and deaths were last carried over the time it did not
+            /// run; the standing mass of the bigger scales' bodies (its food from above) when last looked at; days left it runs at full pace
+            /// to catch up after that food changed a lot.</summary>
+            public float projWorldDays, projRunDays, foodAbove = -1f, catchUpDays;
             /// <summary>Days since its copies' damage was last handed down; its record as text while its biome waits for its turn (step 260).</summary>
             public float pressureDays;
             /// <summary>Designer 2026-12-12: its bodies (and its chunks') when its ladder was last checked; double that and it is checked again.</summary>

@@ -117,6 +117,12 @@ namespace Evolution.EditorTools
                         var steps = LadderView.Steps(ft);
                         var lines = new List<string>();
                         for (int s = 0; s < steps.Count; s++) { view.Show(ft, s); view.Sync(null, 50f, 800f); lines.Add(view.Describe()); }
+                        // Designer 2026-12-16: the top is drawn as every step is, with the steps below laid over its ground and their bodies on it.
+                        view.Show(ft, steps.Count - 1); view.Sync(null, 50f, 800f);
+                        int topOwn = ft.Pop.creatures.Count(c => !c.dead && !c.Visitor), lowOwn = steps[0].Sum(t => t.Pop.creatures.Count(c => !c.dead && !c.Visitor));
+                        string topLine = view.Describe();
+                        Check(topLine.Contains("laid over") && (lowOwn == 0 || view.Drawn > topOwn),
+                              $"the top shows the steps below it as its ground's texture, their bodies drawn on it ({view.Drawn} drawn, {topOwn} its own, {lowOwn} below): {topLine}");
                         // Designer 2026-12-16: the 4 chunks of a step flow into each other: across the seams the ground is continuous.
                         view.Show(ft, 0);
                         float half = LadderView.ShownSide * 0.5f, eps = 0.05f, worst = 0f, rough = 0f;

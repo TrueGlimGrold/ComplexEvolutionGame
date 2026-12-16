@@ -51,6 +51,29 @@ namespace Evolution.Sim
             else { _ladderView?.Clear(); _groundViews?.SetVisible(true); }
         }
 
+        /// <summary>Designer 2026-12-16: the populations of what is on screen: the ladder step shown (its chunks), else every population.</summary>
+        public List<Creatures.CreaturePopulation> ShownPopulations
+        {
+            get
+            {
+                if (LadderOn && LadderTop != null)
+                {
+                    var steps = LadderView.Steps(LadderTop);
+                    return steps[Mathf.Clamp(LadderStepShown, 0, steps.Count - 1)].Where(t => t.sim != null && t.Pop != null).Select(t => t.Pop).ToList();
+                }
+                return Populations.ToList();
+            }
+        }
+
+        /// <summary>Designer 2026-12-16: shows a step of a biome's ladder (from the species list: where a species lives).</summary>
+        public void LadderGoTo(TiledWorld.Tile top, int step)
+        {
+            SetLadder(true);
+            var l = LadderTiles;
+            if (top != null && l.Contains(top)) _ladderTile = l.IndexOf(top);
+            _ladderStep = Mathf.Clamp(step, 0, Mathf.Max(0, LadderSteps - 1));
+        }
+
         /// <summary>One step down (−1, a smaller scale) or up (+1) the ladder.</summary>
         public void LadderStepBy(int d) => _ladderStep = Mathf.Clamp(LadderStepShown + d, 0, Mathf.Max(0, LadderSteps - 1));
 

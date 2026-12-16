@@ -513,6 +513,7 @@ namespace Evolution.Creatures
                 }
                 if (c.deathCause == LeftCause) continue;   // Phase 22: it went to another tile (no carcass, no death)
                 c.deathCause ??= "Unknown";
+                if (c.deathCause != ProjectedCause) Tally(c.form, false);
                 CreatureHistory.Add(c, LifeEvent.Died, _sim.Day, c.killedBy, 0f, c.deathCause);
                 fx.Add(FxKind.Death, c, _sim.Day, 0f, c.deathCause);
                 var carcass = Rot(c);
@@ -530,6 +531,7 @@ namespace Evolution.Creatures
                 else if (c.deathCause == "Poisoned") poisoned++;
                 else if (c.deathCause == "Thorns") thorned++;
                 else if (c.deathCause == "Suffocated") suffocated++;
+                else if (c.deathCause == ProjectedCause) projectedDied++;
                 else if (c.deathCause.StartsWith("Malnutrition"))
                 {
                     malnourished++;

@@ -43,6 +43,10 @@ namespace Evolution.Creatures
         public System.Func<float, float> turnHeading;
         float H(float h) => turnHeading != null ? turnHeading(h) : h;
         public System.Func<Creature, bool> show;
+        /// <summary>Designer 2026-12-16, the ladder view: offsets on screen (x, z) of the copies of this population to draw, nearest first
+        /// (null: one, where it is), and the height of the ground on screen at a point (for the copies).</summary>
+        public List<Vector2> repeats;
+        public System.Func<Vector2, float> heightAt;
         /// <summary>Designer 2026-12-15, the ladder view: how many times bigger than life bodies are drawn (a 1 mm chunk fills the screen).</summary>
         public float magnify = 1f;
 
@@ -92,14 +96,24 @@ namespace Evolution.Creatures
             foreach (var c in pop.creatures)
             {
                 if (show != null && !show(c)) continue;
-                var center = placeAt != null ? placeAt(c.pos) : pop.Pos3(c);   // on its cave floor when underground (step 172)
+                var at = placeAt != null ? placeAt(c.pos) : pop.Pos3(c);   // on its cave floor when underground (step 172)
                 float scale = CreaturePopulation.LengthScale(c) * magnify;
                 float L = c.form.Length;
-                if (cam != null)
+                int copies = repeats != null ? repeats.Count : 1;
+                for (int k = 0; k < copies; k++)
                 {
-                    float d2 = (center - camPos).sqrMagnitude;
-                    if (d2 > far2 || !Instancing.Visible(_planes, center, L * scale + 0.5f)) continue;
-                    if (d2 > near2)
+                    // (designer 2026-12-16, the ladder view: a smaller step's bodies are drawn in each copy of its chunk laid over the step
+                    // shown; the first copy is the nearest, the only one drawn as a whole body)
+                    var center = at;
+                    if (repeats != null) { var o = repeats[k]; center.x += o.x; center.z += o.y; if (heightAt != null) center.y = heightAt(new Vector2(center.x, center.z)); }
+                    bool far = k > 0;
+                    if (cam != null)
+                    {
+                        float d2 = (center - camPos).sqrMagnitude;
+                        if (d2 > far2 || !Instancing.Visible(_planes, center, L * scale + 0.5f)) continue;
+                        far |= d2 > near2;
+                    }
+                    if (far)
                     {
                         // Impostor: an ellipsoid the size of its body, turned its way, in its form's colour (paler when starving).
                         var rot = Quaternion.Euler(0f, H(c.heading), 0f);
@@ -111,13 +125,11 @@ namespace Evolution.Creatures
                         ImpostorCount++;
                         continue;
                     }
-                }
-                {
                     // Every body (step 244: old-model bodies too, from their sections): drawn as it is, posed by its trial clips
                     // through its idle pose. (A body that can't be built from sections isn't drawn.)
                     if (!_formColors.TryGetValue(c.form, out var ecol)) _formColors[c.form] = ecol = FormColor(c.form);
                     var tint = Color.Lerp(Pale, ecol, c.health); tint.a = CaveShade(pop, c, center);   // (alpha: how much light reaches it)
-                    if (_exact.Add(c, center, scale, tint, time)) { _exactForms.Add(c.form); _exactNow[c.id] = (c.form, scale, tint); continue; }
+                    if (_exact.Add(c, center, scale, tint, time)) { _exactForms.Add(c.form); _exactNow[c.id] = (c.form, scale, tint); }
                 }
             }
 
