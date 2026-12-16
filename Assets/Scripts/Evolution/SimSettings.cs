@@ -59,6 +59,8 @@ namespace Evolution.Sim
         public bool bodiesTakeGround = true;
         [Tooltip("Designer 2026-12-14: what the smaller scales' bodies do (soil taken, light taken, bites) is handed up to the bigger scale each pass.")]
         public bool handUp = true;
+        [Tooltip("Designer 2026-12-16: one soil per ladder. A chunk's soil is as drawn down as its tile's, and what its bodies take from it and give back comes off (or onto) the tile's soil.")]
+        public bool oneSoil = true;
         [Tooltip("Designer 2026-12-15: each pass, bodies of the bigger scales are drawn into each smaller one as stand-ins (by how many stand on that much ground above): they take turns but never age, grow or breed, and what the small bodies do to them (bites, kills) and what they get there (food digested) is handed up to the bodies they stand for.")]
         public bool standIns = true;
         [Tooltip("Designer 2026-12-15: each smaller scale runs for turns, not time: each day of the world, a chunk runs the share of a day that its longest life is of the longest life on its ladder, so every scale takes about the same turns (and lifetimes) per pass. What it hands up is per day, so it stays the same kind of number.")]

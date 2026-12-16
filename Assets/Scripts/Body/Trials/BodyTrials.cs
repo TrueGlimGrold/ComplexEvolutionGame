@@ -280,12 +280,19 @@ namespace Evolution.Body.Trials
         readonly int _slot = -1;
         public bool InShared => _slot >= 0;
 
-        public RigTrialArena(RigTemplate t, List<LaneSpec> specs, float seconds, int slot = -1)
+        /// <summary>Designer 2026-12-16: this arena's physics step: the step over its substeps (a small body needs finer steps, or its
+        /// contacts and joints overshoot each step and the trial reads the jitter as running).</summary>
+        public readonly float step;
+        public readonly int substeps;
+
+        public RigTrialArena(RigTemplate t, List<LaneSpec> specs, float seconds, int slot = -1, int substeps = 1)
         {
             _t = t;
             this.specs = specs;
             this.seconds = seconds;
             _slot = slot;
+            this.substeps = Mathf.Max(1, substeps);
+            step = Dt / this.substeps;
             _physics = slot >= 0 ? TrialPhysicsPool.Shared : TrialPhysicsPool.Take();
             _flags = _physics.Separate ? HideFlags.None : HideFlags.HideAndDontSave;
             _root = new GameObject("Ability arena") { hideFlags = _flags };
@@ -348,6 +355,7 @@ namespace Evolution.Body.Trials
             if (sp.targetRadius > 0f) targets[i] = HangBall(laneRoot.transform, origin + sp.targetCentre, sp.targetRadius, sp.targetMass, sp.targetFree);
             if (targets[i] != null && !sp.targetFree && groundBox != null) Physics.IgnoreCollision(targets[i].GetComponent<Collider>(), groundBox);   // (a hanging ball passes through the ground)
             var inst = new RigInstance(t, sp.env, sp.drive, laneRoot.transform, origin, sp.rotation, lift, _ground, _flags, i);
+            inst.recordEvery = RigInstance.RecordEvery * substeps;
             inst.checkEnergy = !sp.targetFree && float.IsInfinity(sp.env.waterLevel) && sp.launch == Vector3.zero && !sp.drive.impulse;
             if (sp.launch != Vector3.zero) { foreach (var rb in inst.parts) if (!rb.isKinematic) rb.linearVelocity = sp.launch; inst.Refresh(); }
             lanes.Add(inst);
@@ -439,11 +447,17 @@ namespace Evolution.Body.Trials
             SimTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }
 
-        /// <summary>Phase 32: steps the world it has to itself.</summary>
+        /// <summary>Phase 32: steps the world it has to itself. Designer 2026-12-16: a body needing a finer step takes all its
+        /// substeps here, so one trial step is always 0.01 s of its time (the muscles and the reading back run every substep).</summary>
         public void SimulateOwn()
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            _physics.Simulate(Dt);
+            for (int k = 0; k < substeps; k++)
+            {
+                if (k > 0) foreach (var l in lanes) l.PreStep(step);
+                _physics.Simulate(step);
+                if (k < substeps - 1) AfterSubstep();
+            }
             SimTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
         }
 
@@ -458,16 +472,18 @@ namespace Evolution.Body.Trials
                 if (_laneRoots[k] != null) { UnityEngine.Object.DestroyImmediate(_laneRoots[k]); _laneRoots[k] = null; lanes[k].ReleaseMaterials(); }
                 DisposeTicks += System.Diagnostics.Stopwatch.GetTimestamp() - td;
             }
-            foreach (var l in lanes) l.PreStep(Dt);
+            foreach (var l in lanes) l.PreStep(step);
         }
 
         /// <summary>Phase 32: the work after a physics step (reading the bodies back, tips, the balls).</summary>
-        public void After()
+        public void After() => AfterSubstep();
+
+        void AfterSubstep()
         {
             for (int i = 0; i < lanes.Count; i++)
             {
                 var l = lanes[i];
-                l.PostStep(Dt);
+                l.PostStep(step);
                 int ts = specs[i].trackSection;
                 if (ts >= 0 && !l.broken && !l.frozen)
                 {
@@ -478,7 +494,7 @@ namespace Evolution.Body.Trials
                 }
                 if (targets[i] != null && !l.broken && !l.frozen) WatchBall(i, l);
             }
-            Time += Dt;
+            Time += step;
         }
 
         public void Dispose()
@@ -609,7 +625,17 @@ namespace Evolution.Body.Trials
         }
 
         /// <summary>Phase 32 (step 267): its place in the shared trial world when it runs beside others (-1: a world of its own).</summary>
-        public int Slot { get; set; } = -1;
+        public int Slot { get => _slot; set => _slot = Substeps > 1 ? -1 : value; }   // (a finer step needs a world of its own)
+        int _slot = -1;
+
+        /// <summary>Designer 2026-12-16: physics steps per trial step. A small body needs a finer step: at one step its contacts and
+        /// joints overshoot, and the trial read that jitter as running (a quarter-size founder "ran" 7 m/s, 36 lengths a second).
+        /// The step shrinks with the square root of the body's size (a body's own time scale), with no limit.</summary>
+        public int Substeps => ForceSubsteps > 0 ? ForceSubsteps : Mathf.Max(1, Mathf.CeilToInt(Mathf.Sqrt(SafeSize / Mathf.Max(1e-6f, _t.size)) - 1e-3f));
+        /// <summary>The body size (m, across its bounds) that one 0.01 s step still measures truly.</summary>
+        public static float SafeSize = 0.8f;
+        /// <summary>Checks only: every trial at this many substeps (0: by size).</summary>
+        public static int ForceSubsteps;
         string _what;
 
         /// <summary>Its work before a physics step; false when this step needed none (starting, building a lane, a new wave).</summary>
@@ -688,7 +714,7 @@ namespace Evolution.Body.Trials
                     _active.Add(s);
                 }
                 if (_active.Count == 0) continue;
-                _arena = new RigTrialArena(_t, specs, longest, Slot);
+                _arena = new RigTrialArena(_t, specs, longest, Slot, Substeps);
                 return;
             }
             Finish();

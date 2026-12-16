@@ -50,6 +50,8 @@ namespace Evolution.Sim
             /// run; the standing mass of the bigger scales' bodies (its food from above) when last looked at; days left it runs at full pace
             /// to catch up after that food changed a lot.</summary>
             public float projWorldDays, projRunDays, foodAbove = -1f, catchUpDays;
+            /// <summary>Designer 2026-12-16 (one soil): how full its soil is, by element, and the day that was read (-1: read again).</summary>
+            public float[] soilFull; public float soilFullDay = -1f;
             /// <summary>Days since its copies' damage was last handed down; its record as text while its biome waits for its turn (step 260).</summary>
             public float pressureDays;
             /// <summary>Designer 2026-12-12: its bodies (and its chunks') when its ladder was last checked; double that and it is checked again.</summary>

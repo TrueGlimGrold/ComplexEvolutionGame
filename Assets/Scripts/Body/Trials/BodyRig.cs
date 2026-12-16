@@ -59,6 +59,7 @@ namespace Evolution.Body.Trials
 
         public const float MaxJointSpeed = 8f;
 
+
         public static RigTemplate From(BodyGraph g)
         {
             g.Reattach();   // the skeleton rule: no section starts away from its parent
@@ -207,7 +208,7 @@ namespace Evolution.Body.Trials
                 lo = Vector3.Min(lo, Vector3.Min(s.a, s.b) - Vector3.one * r);
                 hi = Vector3.Max(hi, Vector3.Max(s.a, s.b) + Vector3.one * r);
             }
-            t.size = Mathf.Max(0.01f, (hi - lo).magnitude);
+            t.size = Mathf.Max(1e-5f, (hi - lo).magnitude);
             t.lowest = lo.y;
             return t;
         }
@@ -382,6 +383,8 @@ namespace Evolution.Body.Trials
         public readonly List<Vector3> recPos = new List<Vector3>();
         public readonly List<Quaternion> recRot = new List<Quaternion>();
         public const int RecordEvery = 2;
+        /// <summary>Steps between recorded frames: <see cref="RecordEvery"/> times its arena's substeps, so a clip keeps its pace.</summary>
+        public int recordEvery = RecordEvery;
         int _step;
 
         public RigInstance(RigTemplate t, TrialEnv env, DriveGenome drive, Transform root, Vector3 origin, Quaternion rotation, Vector3 lift,
@@ -520,7 +523,7 @@ namespace Evolution.Body.Trials
                     if (s.outerFill < 0.5f) return null;   // a porous clump (foliage) doesn't block
                     var c = go.AddComponent<SphereCollider>();
                     c.center = b; c.radius = s.r;
-                    c.contactOffset = Mathf.Clamp(s.r * 0.2f, 0.0005f, 0.01f);   // the 1 cm default is bigger than a small body
+                    c.contactOffset = Mathf.Clamp(s.r * 0.2f, 1e-6f, 0.01f);   // the 1 cm default is bigger than a small body (no floor: bodies differ by thousands of times in size)
                     return c;
                 }
                 default:
@@ -535,9 +538,9 @@ namespace Evolution.Body.Trials
                     c.direction = 2;
                     float r = s.shape == SectionShape.Cone ? s.r * 0.5f : s.r;
                     if (s.aspect > 1f) r /= Mathf.Sqrt(s.aspect);   // thin side
-                    c.radius = Mathf.Max(0.0005f, r * 0.95f);
+                    c.radius = Mathf.Max(1e-6f, r * 0.95f);
                     c.height = Mathf.Max(L, 2f * c.radius);
-                    c.contactOffset = Mathf.Clamp(c.radius * 0.2f, 0.0005f, 0.01f);
+                    c.contactOffset = Mathf.Clamp(c.radius * 0.2f, 1e-6f, 0.01f);
                     return c;
                 }
             }
@@ -836,7 +839,7 @@ namespace Evolution.Body.Trials
                 if (_step > 1) yaw += Mathf.DeltaAngle(lastYaw, a);
                 lastYaw = a;
             }
-            if (_step % RecordEvery == 0)
+            if (_step % recordEvery == 0)
             {
                 var inv = Quaternion.Inverse(startRotation);
                 for (int p = 0; p < parts.Length; p++)

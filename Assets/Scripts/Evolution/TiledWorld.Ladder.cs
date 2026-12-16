@@ -733,7 +733,7 @@ namespace Evolution.Sim
                 float part = 1f / SharersOf(r);   // (designer 2026-12-15: each of a scale's 4 chunks lies on its share of the ground)
                 int lv = BlockLevelOf(SideOf(r));
                 scaleThrough[lv] = (scaleThrough.TryGetValue(lv, out var st) ? st : 0f) + (1f - sv.upCover) * part;
-                if (sv.upSoil != null)
+                if (sv.upSoil != null && !settings.oneSoil)   // (with one soil, SoilToTop hands what the chunk's bodies did to the soil up instead)
                     for (int e = 0; e < els.Length; e++)
                     {
                         float take = sv.upSoil[e] * d * part;
@@ -785,9 +785,49 @@ namespace Evolution.Sim
             ApplyPressure(r, d);
             r.Pop.RemoveDead();
             int m0 = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f));
+            bool oneSoil = settings.oneSoil && r.top != null && r.top.sim.world.HasNutrients && r.sim.world.HasNutrients;
+            if (oneSoil) SoilFromTop(r);
             AdvanceAtPace(r, d);
+            if (oneSoil) SoilToTop(r, world, d);
             MeasureUp(r, d);   // (designer 2026-12-14: what it did to the life above, handed up)
             if (Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) != m0 || r.saved.Newest == null) RecordFrame(r);
+        }
+
+        /// <summary>
+        /// Designer 2026-12-16 (one soil): before a chunk runs, its soil is made as drawn down as its tile's (each element's pools at the
+        /// same share of where they settle, so a richer variety stays richer), and what its bodies do to the soil is counted.
+        /// </summary>
+        void SoilFromTop(Tile r)
+        {
+            var tw = r.top.sim.world; var cw = r.sim.world;
+            int n = Evolution.World.GroundMaterialLibrary.Elements.Length;
+            if (r.top.soilFullDay != r.top.sim.Day || r.top.soilFull == null || r.top.soilFull.Length != n)
+            {
+                r.top.soilFull ??= new float[n];
+                if (r.top.soilFull.Length != n) r.top.soilFull = new float[n];
+                for (int s = 0; s < n; s++) r.top.soilFull[s] = tw.SoilFullness(s);
+                r.top.soilFullDay = r.top.sim.Day;
+            }
+            for (int s = 0; s < n; s++) if (r.top.soilFull[s] >= 0f) cw.SetSoilFullness(s, r.top.soilFull[s]);
+            if (cw.soilFlow == null || cw.soilFlow.Length != n) cw.soilFlow = new float[n];
+            System.Array.Clear(cw.soilFlow, 0, n);
+        }
+
+        /// <summary>
+        /// Designer 2026-12-16 (one soil): after a chunk ran <paramref name="ran"/> days of the <paramref name="world"/> days that passed,
+        /// what its bodies took from the soil and gave back, per m^2 of its ground, over all the time that passed, comes off (or onto) its
+        /// tile's soil, on the share of the tile's land the chunk stands for.
+        /// </summary>
+        void SoilToTop(Tile r, float world, float ran)
+        {
+            var cw = r.sim.world;
+            if (cw.soilFlow == null || ran <= 0f) return;
+            var els = Evolution.World.GroundMaterialLibrary.Elements;
+            float perM2 = Mathf.Max(1f, world / ran) / Mathf.Max(1e-9f, ActiveArea(r)) / SharersOf(r);
+            for (int s = 0; s < els.Length && s < cw.soilFlow.Length; s++)
+                if (cw.soilFlow[s] != 0f) r.top.sim.world.SpreadOnSoil(els[s], cw.soilFlow[s] * perM2);
+            System.Array.Clear(cw.soilFlow, 0, cw.soilFlow.Length);
+            r.top.soilFullDay = -1f;   // (read again: it changed)
         }
 
         /// <summary>A tile's square states are set again from its chunks once a month (step 256).</summary>

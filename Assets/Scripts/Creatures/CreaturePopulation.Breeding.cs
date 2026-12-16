@@ -161,25 +161,33 @@ namespace Evolution.Creatures
             births++;
             CreatureHistory.Add(mother, LifeEvent.GaveBirth, _sim.Day, null, 1);
             fx.Add(FxKind.Birth, mother, _sim.Day, 1);
-            // Behind a moving parent; anywhere within a rooted parent's reach. Only where the offspring can live (a few tries).
+            // Behind a moving parent; a rooted parent's seed flies anywhere within SeedFlight times its reach (designer 2026-12-16: seed
+            // spread; its reach grows with its size and its evolving spread). Only where the offspring can live (a few tries).
             var w = _sim.world;
             Vector2 pos = mother.pos; bool found = false;
             for (int t = 0; t < 6 && !found; t++)
             {
-                pos = mf.rooted ? mother.pos + Dir(Rand(0f, 360f)) * Reach(mother) * Rand(0.5f, 1f)
+                pos = mf.rooted ? w.Wrap(mother.pos + Dir(Rand(0f, 360f)) * Reach(mother) * SeedFlight * Mathf.Sqrt(Rand(0f, 1f)))
                                 : mother.pos + Dir(mother.heading + 180f + Rand(-40f, 40f)) * mf.Length * 0.6f;
                 found = w.InBounds(pos) && CanLiveAt(mf, w.CellOf(pos)) && (!s.bodiesTakeGround || FreeGround(pos, FootprintRadius(mf), mother));
             }
             Creature hostFor = null;
             if (!found && s.bodiesTakeGround && !InCave(mother)) { hostFor = HostFor(mf, mother); if (hostFor != null) { pos = hostFor.pos; found = true; } }   // (designer 2026-12-14: on another body)
-            if (!found && s.bodiesTakeGround && !InCave(mother)) { birthsNoGround++; LoseBirth(new WaitingBirth { parentForm = mf }); return; }   // (designer 2026-12-14: no free ground for it)
-            if (!found) pos = mother.pos;
+            bool dormant = false;
+            if (!found && s.bodiesTakeGround && !InCave(mother))   // (designer 2026-12-14: no free ground for it)
+            {
+                birthsNoGround++;
+                if (!w.InBounds(pos) || !CanLiveAt(mf, w.CellOf(pos))) { LoseBirth(new WaitingBirth { parentForm = mf }); return; }
+                dormant = true;   // designer 2026-12-16: it lies where it fell and waits for the ground to come free
+            }
+            if (!found && !dormant) pos = mother.pos;
             if (InCave(mother)) pos = mother.pos;   // born on the same cave floor
             // The parent pays for the offspring's stores now, whether it enters the world now or waits.
             if (s.creatureNutrition)
                 for (int i = 0; i < mother.stores.Length; i++) mother.stores[i] = Mathf.Max(0f, mother.stores[i] - mf.storeCapacity[i] * fill * birth);
             var b = new WaitingBirth { parentForm = mf, pos = pos, host = hostFor, caveY = mother.caveY, motherId = mother.id, energy = body.cost * 2f * birth,
                                        fill = fill, growth = birth, heading = mother.heading + Rand(-90f, 90f), day = _sim.Day };
+            if (dormant) { dormantSeeds.Add(b); return; }
             if (!Full) { Enter(b, mother); return; }
             // The world is full (step 190, designer 2026-12-07): the birth waits for room. The list has a fixed size and a new
             // birth takes a random place in it, so every birth has the same chance of getting in, however busy its moment was.
@@ -264,9 +272,39 @@ namespace Evolution.Creatures
         public int moverBirthsLost, moverStarved;
         void LoseBirth(WaitingBirth b) { birthsLost++; if (!b.parentForm.rooted) moverBirthsLost++; }
 
+        /// <summary>Designer 2026-12-16: how far a rooted body's seed can fly, in reaches of its parent.</summary>
+        public static float SeedFlight = 2f;
+
+        /// <summary>
+        /// Designer 2026-12-16: offspring that found no free ground. Each lies where it fell, dormant (it neither grows nor eats), and
+        /// takes root when the ground there comes free; it dies if it waits longer than its kind lives. (Not saved: a loaded world
+        /// starts with none.)
+        /// </summary>
+        public readonly List<WaitingBirth> dormantSeeds = new List<WaitingBirth>();
+        public int seedsWoke, seedsDied;
+
+        void WakeSeeds()
+        {
+            if (dormantSeeds.Count == 0) return;
+            float day = _sim.Day;
+            var w = _sim.world;
+            for (int i = dormantSeeds.Count - 1; i >= 0; i--)
+            {
+                var b = dormantSeeds[i];
+                if (b.parentForm == null) { dormantSeeds.RemoveAt(i); continue; }
+                bool gone = day - b.day > b.parentForm.Lifespan;
+                if (!gone && !FreeGround(b.pos, FootprintRadius(b.parentForm))) continue;
+                dormantSeeds[i] = dormantSeeds[dormantSeeds.Count - 1]; dormantSeeds.RemoveAt(dormantSeeds.Count - 1);
+                if (gone || !CanLiveAt(b.parentForm, w.CellOf(b.pos))) { seedsDied++; LoseBirth(b); continue; }
+                seedsWoke++;
+                Enter(b, Find(b.motherId));
+            }
+        }
+
         /// <summary>Lets waiting births into the room the dead left, chosen at random; those waiting too long are dropped.</summary>
         void ReleaseWaiting()
         {
+            WakeSeeds();
             var s = _sim.settings;
             float day = _sim.Day;
             for (int i = waiting.Count - 1; i >= 0; i--)

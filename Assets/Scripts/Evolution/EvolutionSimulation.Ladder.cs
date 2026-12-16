@@ -97,7 +97,7 @@ namespace Evolution.Sim
         void LadderShortcuts()
         {
             if (Tiles == null) return;
-            if (Input.GetKeyDown(KeyCode.K)) SetLadder(!LadderOn);
+            if (InWorldScene && Input.GetKeyDown(KeyCode.K)) SetLadder(!LadderOn);   // (designer 2026-12-16: the evolution scene is always the ladder)
             if (!LadderOn) return;
             if (Input.GetKeyDown(KeyCode.PageUp)) LadderStepBy(1);
             if (Input.GetKeyDown(KeyCode.PageDown)) LadderStepBy(-1);
@@ -107,6 +107,7 @@ namespace Evolution.Sim
         bool SyncLadder(Camera cam)
         {
             if (LadderOn && (Tiles == null || LadderTop == null)) SetLadder(false);
+            if (!LadderOn && !InWorldScene && Tiles != null && LadderTop != null) SetLadder(true);   // (designer 2026-12-16: the evolution scene starts in the ladder, and stays there)
             if (Tiles != null) Tiles.watched = LadderOn ? LadderTop : null;   // (designer 2026-12-16: a ladder on screen never sleeps)
             if (!LadderOn) return false;
             _ladderView ??= new LadderView(transform);

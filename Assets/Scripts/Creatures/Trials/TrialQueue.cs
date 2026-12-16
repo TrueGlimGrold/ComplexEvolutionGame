@@ -140,7 +140,7 @@ namespace Evolution.Creatures.Trials
                 {
                     var t = TakeNext();
                     if (t == null) break;
-                    if (t is IBatchedTrial b) _together.Add(b);
+                    if (t is IBatchedTrial b && b.Slot >= 0) _together.Add(b);   // (one that needs a finer step runs in a world of its own)
                     else { t.Begin(); while (!t.Done) t.Step(); _current = t; FinishCurrent(); }
                 }
                 if (_together.Count == 0) break;

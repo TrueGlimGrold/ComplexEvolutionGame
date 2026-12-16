@@ -321,8 +321,72 @@ namespace Evolution.Sim
 
         /// <summary>Nutrient pool of a cell, kg per m^2 (0 without a generated world).</summary>
         public float Available(int cell, Nutrient n) { if (map == null) return 0f; CatchUp(cell); return map.Available(cell, n); }
-        public float Take(int cell, Nutrient n, float kgPerM2) { if (map == null) return 0f; CatchUp(cell); return map.Take(cell, n, kgPerM2); }
-        public void Add(int cell, Nutrient n, float kgPerM2) { if (map != null && cell >= 0) { CatchUp(cell); map.Add(cell, n, kgPerM2); } }
+        public float Take(int cell, Nutrient n, float kgPerM2)
+        {
+            if (map == null) return 0f;
+            CatchUp(cell);
+            float got = map.Take(cell, n, kgPerM2);
+            if (soilFlow != null) { int s = GroundMaterialLibrary.SlotOf(n); if (s >= 0) soilFlow[s] -= got * CellArea; }
+            return got;
+        }
+        public void Add(int cell, Nutrient n, float kgPerM2)
+        {
+            if (map == null || cell < 0) return;
+            CatchUp(cell);
+            map.Add(cell, n, kgPerM2);
+            if (soilFlow != null && kgPerM2 > 0f) { int s = GroundMaterialLibrary.SlotOf(n); if (s >= 0) soilFlow[s] += kgPerM2 * CellArea; }
+        }
+
+        /// <summary>Designer 2026-12-16 (one soil): kg of each ground element its bodies have put into the soil (less what they took)
+        /// since it was last cleared; null = not counted.</summary>
+        public float[] soilFlow;
+
+        /// <summary>Designer 2026-12-16 (one soil): how full the soil of open land is, for one element: its pools over the pools they
+        /// settle at (1 = settled, below 1 = drawn down); -1 if nothing there settles (no wash-out).</summary>
+        public float SoilFullness(int slot)
+        {
+            if (map == null) return -1f;
+            CatchUpAll();
+            int n = map.CellCount;
+            float have = 0f, settle = 0f;
+            for (int z = 0; z < activeH; z++)
+            for (int x = 0; x < activeW; x++)
+            {
+                int c = z * size + x, i = slot * n + c;
+                if (blocked[c] || map.lossRate[i] <= 0f) continue;
+                have += map.available[i]; settle += map.release[i] * _s.soilNutrientFactor / map.lossRate[i];
+            }
+            return settle > 0f ? have / settle : -1f;
+        }
+
+        /// <summary>Designer 2026-12-16 (one soil): sets every open cell's pool of one element to this share of the pool it settles at.</summary>
+        public void SetSoilFullness(int slot, float share)
+        {
+            if (map == null || share < 0f) return;
+            CatchUpAll();
+            int n = map.CellCount;
+            for (int z = 0; z < activeH; z++)
+            for (int x = 0; x < activeW; x++)
+            {
+                int c = z * size + x, i = slot * n + c;
+                if (blocked[c] || map.lossRate[i] <= 0f) continue;
+                map.available[i] = map.release[i] * _s.soilNutrientFactor / map.lossRate[i] * share;
+            }
+        }
+
+        /// <summary>Designer 2026-12-16 (one soil): adds (or, if negative, takes) this many kg per m^2 of one element on every open cell.</summary>
+        public void SpreadOnSoil(Nutrient n, float kgPerM2)
+        {
+            if (map == null || kgPerM2 == 0f) return;
+            CatchUpAll();
+            for (int z = 0; z < activeH; z++)
+            for (int x = 0; x < activeW; x++)
+            {
+                int c = z * size + x;
+                if (blocked[c]) continue;
+                if (kgPerM2 > 0f) map.Add(c, n, kgPerM2); else map.Take(c, n, -kgPerM2);
+            }
+        }
         /// <summary>Weathering refills the pools, rain washes them out (every chunk, every time: the old way).</summary>
         public void StepSoil(float days) { CatchUpAll(); map?.Step(days, _s.soilNutrientFactor); }
 

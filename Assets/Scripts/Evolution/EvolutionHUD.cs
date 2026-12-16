@@ -336,7 +336,7 @@ namespace Evolution.Sim
         {
             if (_run.Tiles == null) return;
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Ladder view (K)", _run.LadderOn ? _buttonOn : _button)) _run.SetLadder(!_run.LadderOn);
+            if (EvolutionSimulation.InWorldScene && GUILayout.Button("Ladder view (K)", _run.LadderOn ? _buttonOn : _button)) _run.SetLadder(!_run.LadderOn);   // (designer 2026-12-16: the evolution scene is always the ladder)
             if (_run.LadderOn)
             {
                 GUI.enabled = _run.LadderStepShown > 0;
@@ -344,8 +344,8 @@ namespace Evolution.Sim
                 GUI.enabled = _run.LadderStepShown < _run.LadderSteps - 1;
                 if (GUILayout.Button("▲ bigger (PgUp)", _button)) _run.LadderStepBy(1);
                 GUI.enabled = true;
-                if (GUILayout.Button("◀ biome", _button)) _run.LadderTileBy(-1);
-                if (GUILayout.Button("biome ▶", _button)) _run.LadderTileBy(1);
+                if (EvolutionSimulation.InWorldScene && GUILayout.Button("◀ biome", _button)) _run.LadderTileBy(-1);
+                if (EvolutionSimulation.InWorldScene && GUILayout.Button("biome ▶", _button)) _run.LadderTileBy(1);
             }
             GUILayout.EndHorizontal();
             if (_run.LadderOn) GUILayout.Label(_run.LadderInfo(), _small);
