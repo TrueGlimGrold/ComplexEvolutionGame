@@ -59,13 +59,19 @@ namespace Evolution.Sim
         public bool bodiesTakeGround = true;
         [Tooltip("Designer 2026-12-14: what the smaller scales' bodies do (soil taken, light taken, bites) is handed up to the bigger scale each pass.")]
         public bool handUp = true;
+        [Tooltip("Designer 2026-12-15: each pass, bodies of the bigger scales are drawn into each smaller one as stand-ins (by how many stand on that much ground above): they take turns but never age, grow or breed, and what the small bodies do to them (bites, kills) and what they get there (food digested) is handed up to the bodies they stand for.")]
+        public bool standIns = true;
+        [Tooltip("Designer 2026-12-15: each smaller scale runs for turns, not time: each day of the world, a chunk runs the share of a day that its longest life is of the longest life on its ladder, so every scale takes about the same turns (and lifetimes) per pass. What it hands up is per day, so it stays the same kind of number.")]
+        public bool rungsByTurns = true;
         [Tooltip("Designer 2026-12-15: a biome whose rooted bodies are all grazed away goes back to its last good point (saved every 10 years), with its grazers a step slower each time, until a run where both last.")]
         public bool rewindGrazedBare = false;   // (designer 2026-12-15: a tuning aid only, never part of the game)
         [Tooltip("Designer 2026-12-15, tuned: the moving founder of a world is blended this share toward the rooted founder (0.6: the least where grazers and plants both last in the evolving biomes).")]
-        [Range(0f, 1f)] public float moverBlend = 0.6f;
+        [Range(0f, 1f)] public float moverBlend = 0f;   // (0 since 2026-12-15: the blend made a 118 kg protein-needing body, not one between the founders; replaced by moverSize)
+        [Tooltip("Designer 2026-12-15: the first grazers are this share of the original moving founder's length (its mass goes as the cube): small enough to sit low on the ladder and not graze bare the plants around them.")]
+        [Range(0.05f, 1f)] public float moverSize = 0.25f;
         [Tooltip("Designer 2026-12-12: event time: every body acts at a pace set by its lifespan (this many events per life), and each scale of the ladder steps as finely as its shortest-lived body needs. Off: every body daily (slower ones less often by speed).")]
         public bool eventTime = true;
-        [Range(50, 5000)] public int eventsPerLife = 1000;
+        [Range(50, 5000)] public int eventsPerLife = 1000;   // (designer 2026-12-15: kept at 1000, but a body also gets a turn when something happens to it: see Creature.woken)
         [Tooltip("Phase 32 (step 267): how many trials run at once in one shared physics world (0 or 1: one at a time). The same trials give the same cards every time, but not exactly the cards they get one at a time.")]
         [Range(0, 8)] public int trialsTogether = 4;   // (designer 2026-12-11: trials share one physics world)
         [Tooltip("Step 229c: every trial runs again on each body's wounded body, and a body 50% or more of the way to dead goes by that wounded card.")]

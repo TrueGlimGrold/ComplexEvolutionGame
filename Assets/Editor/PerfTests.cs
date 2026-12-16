@@ -56,6 +56,7 @@ namespace Evolution.EditorTools
                 worldCells = cells,
                 maxCreatures = Mathf.Max(120, Mathf.CeilToInt((creatures + rooted) * 1.2f)),
                 creatureArrivalYear = 0f, creatureArrivalMinBodies = 0, initialCreatures = 0, creatureReturnYears = 0f, founderGroups = 0,
+                moverSize = 1f,   // (the full-size moving founder: these tests time the simulation, not the game's small first grazers)
             };
             configure?.Invoke(s);
             var sw = Stopwatch.StartNew();

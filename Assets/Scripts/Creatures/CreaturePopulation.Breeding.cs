@@ -23,7 +23,7 @@ namespace Evolution.Creatures
         public float ShortestEventDays()
         {
             float m = float.MaxValue;
-            foreach (var c in creatures) if (!c.dead && !c.copy) m = Mathf.Min(m, EventDays(c));
+            foreach (var c in creatures) if (!c.dead && !c.Visitor) m = Mathf.Min(m, EventDays(c));
             return m;
         }
 
@@ -100,7 +100,7 @@ namespace Evolution.Creatures
         /// </summary>
         void Grow(Creature c)
         {
-            if (c.growth >= 1f) return;
+            if (c.standIn || c.growth >= 1f) return;   // (a stand-in never grows)
             float birth = Mathf.Min(CreatureBody.BirthSize, 1f);
             float target = Grown(c) ? 1f : Mathf.Min(1f, birth + (1f - birth) * c.age / MaturityDays(c.form));
             float want = target - c.growth;
@@ -138,7 +138,7 @@ namespace Evolution.Creatures
         public bool ReadyToBreed(Creature c, float diet)
         {
             var s = _sim.settings;
-            if (!Grown(c) || (s.birthWaitingList <= 0 && Full)) return false;
+            if (c.standIn || !Grown(c) || (s.birthWaitingList <= 0 && Full)) return false;   // (a stand-in never breeds)
             float need = BreedingNeed(c, diet);
             return c.energy >= need && (!s.creatureNutrition || StoresAtLeast(c, s.breedingStoreFraction));
         }
@@ -207,7 +207,7 @@ namespace Evolution.Creatures
             {
                 if (i < 0 || i >= creatures.Count) continue;
                 var o = creatures[i];
-                if (o.dead || o.copy || !o.form.rooted || o.form.ability == null) continue;
+                if (o.dead || o.Visitor || !o.form.rooted || o.form.ability == null) continue;
                 if (o.form.ability.crushMass * Mathf.Max(0.05f, o.growth) < f.body.mass) continue;
                 float crown = o.form.spread * LengthScale(o);
                 if (Mathf.PI * crown * crown - o.carried < need) continue;
@@ -240,7 +240,7 @@ namespace Evolution.Creatures
             {
                 if (i < 0 || i >= creatures.Count) continue;
                 var o = creatures[i];
-                if (o == ignore || o.dead || o.copy || (o.host != null && !o.host.dead)) continue;   // (a body on a host takes no ground)
+                if (o == ignore || o.dead || o.Visitor || (o.host != null && !o.host.dead)) continue;   // (a body on a host takes no ground)
                 float r = radius + FootprintRadius(o.form);
                 if (_sim.world.Delta(o.pos, p).sqrMagnitude < r * r) return false;
             }
@@ -336,7 +336,7 @@ namespace Evolution.Creatures
             int n = 0;
             foreach (var c in creatures)
             {
-                if (c.dead || c.copy || c.form.rooted) continue;
+                if (c.dead || c.Visitor || c.form.rooted) continue;
                 if (!made.TryGetValue(c.form, out var nf)) made[c.form] = nf = BlendedForm(c.form, toward, share);
                 if (nf == null) continue;
                 var old = c.form;

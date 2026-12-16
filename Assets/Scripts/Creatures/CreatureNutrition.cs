@@ -97,6 +97,7 @@ namespace Evolution.Creatures
                 }
                 else energy += protein * ProteinEnergyPerKg;
             }
+            if (c.standIn) c.standInGain += energy;   // (handed up to the bodies it stands for)
             return energy;
         }
 

@@ -106,7 +106,7 @@ namespace Evolution.Creatures
             _catchers.Clear(); _rooted.Clear();
             foreach (var c in creatures)
             {
-                if (c.dead) { c.lightGained = 0f; continue; }
+                if (c.dead || c.standIn) { c.lightGained = 0f; continue; }   // (a stand-in takes no light or soil and casts no shade: it is there to record)
                 if (c.form.lightCapture > 0f && !InCave(c)) _catchers.Add(c); else { c.lightGained = 0f; c.lightShare = 0f; }
                 if (c.form.rooted && c.form.soilUptake > 0f) _rooted.Add(c);
             }

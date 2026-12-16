@@ -126,6 +126,25 @@ namespace Evolution.EditorTools
                     float crushed0 = layer.crushed;
                     for (int i = 0; i < 40; i++) ft.sim.TrampleSquares((tw0.activeH - 1 - i % tw0.activeH) * tw0.size + (tw0.activeW - 1 - (i / tw0.activeH) % tw0.activeW), 1e5f, 2f);
                     Check(layer.crushed > crushed0, $"a heavy body walking over the squares crushes what can't take its weight ({layer.crushed:0.00} kg)");
+                    {
+                        // Designer 2026-12-15: stand-ins of the bigger scale's bodies are drawn into the chunk each pass (by how many stand
+                        // on that much ground above); they take turns but never age or breed; a chunk runs for turns, not time.
+                        var cw = chunk.sim.world; var tw1 = ft.sim.world;
+                        float share = cw.activeW * cw.activeH * cw.CellArea / Mathf.Max(1e-9f, tw1.activeW * tw1.activeH * tw1.CellArea);
+                        int above = ft.Pop.creatures.Count(c => !c.dead && !c.Visitor);
+                        var ins = cp.creatures.Where(c => !c.dead && c.standIn).ToList();
+                        sb.AppendLine($"       stand-ins in the chunk: {ins.Count} (expected about {above * share:0.00}: {above} bodies above, the chunk {share:0.0000} of their ground)");
+                        Check(ins.All(c => c.standInOf != null && ft.Pop.forms.Contains(c.standInOf)) && ins.Count <= above * share * 3f + 3f, "stand-ins stand for bodies of the scale above, about as many as stand on that much ground there");
+                        if (ins.Count == 0) { var src = ft.Pop.creatures.FirstOrDefault(c => !c.dead && !c.Visitor); var si = src != null ? cp.AddStandIn(src, ft.Pop) : null; if (si != null) ins.Add(si); }   // (this tile is far bigger than its chunk: one is placed by hand)
+                        if (ins.Count > 0)
+                        {
+                            var one = ins[0]; float age0 = one.age; int born0 = cp.born;
+                            for (int d = 0; d < 5; d++) chunk.sim.Advance(1f);
+                            Check(one.age == age0 && cp.creatures.Count(c => c.standIn && c.motherId == one.id) == 0, "a stand-in takes turns but never ages or breeds");
+                        }
+                        float turnShare = tw.TurnShare(chunk);
+                        Check(turnShare > 0f && turnShare <= 1f, $"the chunk runs for turns: {turnShare:0.000} of each day (its longest life over its ladder's longest)");
+                    }
                     float before = ft.sim.SquareKgAt(cell0);
                     var food = new float[CreatureNutrition.Count];
                     float ate = 0f;

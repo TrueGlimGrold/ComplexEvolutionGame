@@ -305,7 +305,7 @@ namespace Evolution.Sim
             Sim = new EvolutionSim(simSettings, UsedSeed);
             if (writeLogs && Application.isPlaying) Log = new EvolutionLog(Sim);
             // Step 187: the rooted founders are planted now; the moving founder (built-in, or the player's) arrives later.
-            var founder = customFounder != null ? customFounder.Copy() : CreatureForm.FromGraph(Body.Founders.Mover(settings.moverBlend));   // (designer 2026-12-15: the tuned moving founder)
+            var founder = customFounder != null ? customFounder.Copy() : CreatureForm.FromGraph(Body.Founders.GameMover(settings));   // (designer 2026-12-15: the first grazers, small)
             if (customFounder != null) { founder.name = null; founder.mutation = customFounder.mutation; }
             StartCreatures(founder);
             Sim.creatures.moversArrive = creaturesEnabled && !tiled;
@@ -538,7 +538,7 @@ namespace Evolution.Sim
         public CreatureForm DefaultFounder()
         {
             if (customFounder != null) return customFounder;
-            return CreatureForm.FromGraph(Body.Founders.Mover(settings.moverBlend));   // (designer 2026-12-15: the tuned moving founder)
+            return CreatureForm.FromGraph(Body.Founders.GameMover(settings));   // (designer 2026-12-15: the first grazers, small)
         }
 
         /// <summary>Creates the creature population.</summary>

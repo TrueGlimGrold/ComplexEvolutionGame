@@ -44,8 +44,9 @@ namespace Evolution.Creatures
         bool TickStart(Creature c, float days)
         {
             var s = _sim.settings;
+            c.woken = false;   // (its turn: whatever woke it is answered now)
             var body = c.form.body;
-            c.age += days;
+            if (!c.standIn) c.age += days;   // (a stand-in never ages)
             // A young creature's smaller body costs less to keep (upkeep scales with its mass); resting costs least.
             float upkeep = body.energyUpkeep * (Resting(c) ? s.restUpkeep : Dormant(c) ? s.dormantUpkeep : 1f) * Crowding(c);   // step 213a: being different pays
             c.energy -= (upkeep + c.form.BrainEnergyPerDay(s)) * days * UpkeepShare(c);   // (an adult keeps up an adult's upkeep, whatever its size)
@@ -106,6 +107,7 @@ namespace Evolution.Creatures
                 starvation = -c.energy / Mathf.Max(1f, body.cost * 0.2f * c.growth) / (1f + body.fatReserve);   // fat tides it over
                 c.energy = 0f;
             }
+            if (c.standIn) { starvation = 0f; malnutrition = 0f; suffocation = 0f; }   // (a stand-in records what the small bodies do to it: it does not die of its own upkeep here, where its light is not counted)
             c.health -= starvation + malnutrition + suffocation;   // heat and cold cost energy only (2026-12-07), so they hurt through starvation
             // Healing needs building material: a creature short of protein, calcium... heals slower.
             if (starvation <= 0f && malnutrition <= 0f && suffocation <= 0f) c.health = Mathf.Min(1f, c.health + body.regen * diet * (1f - c.health) * days);
@@ -739,6 +741,7 @@ namespace Evolution.Creatures
         void FinishMeal(Creature c, object meal)
         {
             c.lastMeal = meal;
+            c.woken = true;   // (designer 2026-12-15: its meal ended, food gone or done: it takes its next turn now)
             c.aim = default;
             c.state = CreatureState.Idle;
             c.decisionTimer = 0f;
@@ -1033,8 +1036,9 @@ namespace Evolution.Creatures
             c.lastBiteKgPerDay = days > 0f ? kg / days : 0f;
             o.growth = Mathf.Max(buried, o.growth - kg / Mathf.Max(1e-3f, o.form.body.mass));
             if (o.copy) AddTo(copyKgEaten, o.form, kg);   // Phase 31 (step 257): handed down to its chunk
+            if (o.standIn) o.standInBitten += kg;   // (handed up to the bodies it stands for)
             if (o.decisionTimer > -1f) o.decisionTimer = -1f;
-            o.touchedDay = _sim.Day;   // step 207e: a sleeping crowd member wakes
+            o.touchedDay = _sim.Day; o.woken = true;   // step 207e: a sleeping crowd member wakes; any bitten body takes its turn now (2026-12-15)
             Remember(o, c.form, MemoryPerHurt);   // bitten: it remembers the biter's line (2026-12-07)
             if (buried <= 0f && o.growth < MinGrazedSize && !o.dead)
             {

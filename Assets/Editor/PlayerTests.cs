@@ -25,7 +25,7 @@ namespace Evolution.EditorTools
 
             var assets = TreeSceneSetup.EnsureAssets();
             // Skin colour off: this world (seed 12; seed 11 until 2026-12-07) was chosen for its creatures surviving 12 years.
-            var s = new SimSettings { creatureArrivalYear = 2f, creatureArrivalMinBodies = 0, initialCreatures = 20, skinColour = false };
+            var s = new SimSettings { creatureArrivalYear = 2f, creatureArrivalMinBodies = 0, initialCreatures = 20, skinColour = false, moverSize = 1f, biome = Evolution.World.EvolvingBiomes.ParadiseWater };   // (the world a new game starts in)   // (the full-size moving founder: the player's tools are tested, not the small first grazers)
             // (2026-12-09: the first of seeds 12-19 whose eaters live 12 years; brain changes move which seeds those are.)
             EvolutionSim sim = null;
             for (int seedTry = 12; seedTry < 20; seedTry++)
@@ -35,6 +35,16 @@ namespace Evolution.EditorTools
                 if (sim.creatures.creatures.Any(c => c.form.body.biteRate > 0f) && sim.creatures.creatures.Any(c => c.form.rooted)) break;
             }
             var pop = sim.creatures;
+            // The tools need some eaters to work on, not a thriving population: if none of the seeds kept theirs, a few founders are let in
+            // again (as VisualsTests does).
+            if (!pop.creatures.Any(c => c.form.body.biteRate > 0f))
+            {
+                var w0 = sim.world;
+                var land = Enumerable.Range(0, w0.CellCount).Where(i => !w0.openWater[i] && !w0.blocked[i]).OrderBy(i => w0.CellCenter(i).sqrMagnitude).ToList();
+                for (int k = 0; k < 6 && k * 3 < land.Count; k++) pop.Introduce(pop.founder, w0.CellCenter(land[k * 3]));
+                sim.Advance(1f);
+                sb.AppendLine("       (no seed kept its eaters 12 years: 6 founders let in again)");
+            }
             Check(pop.arrived && pop.creatures.Any(c => c.form.body.biteRate > 0f) && pop.creatures.Any(c => c.form.rooted), $"a 12-year world to work with: {pop.creatures.Count(c => c.form.rooted)} rooted bodies, {pop.creatures.Count} in all");
 
             // ---- 118: seed strings ----

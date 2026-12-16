@@ -85,7 +85,7 @@ namespace Evolution.Creatures
             var bySpecies = new Dictionary<Species, List<Creature>>();
             foreach (var c in creatures)
             {
-                if (c.dead || c.copy) continue;
+                if (c.dead || c.Visitor) continue;
                 var s = SpeciesOf(c.form);
                 if (s == null) continue;
                 if (!bySpecies.TryGetValue(s, out var l)) bySpecies[s] = l = new List<Creature>();
@@ -277,6 +277,52 @@ namespace Evolution.Creatures
             return c;
         }
 
+        /// <summary>Designer 2026-12-15: stand-ins for bigger scales' bodies here now, and what they gained (energy digested) and lost
+        /// (kg bitten off, and a dead one's standing mass) per form they stand for, since the tiled world last collected it.</summary>
+        public int standInCount;
+        public readonly Dictionary<CreatureForm, float> standInGain = new Dictionary<CreatureForm, float>(), standInLost = new Dictionary<CreatureForm, float>();
+
+        /// <summary>A stand-in here for a bigger scale's body, at a place where its form can live (null if none was found). It keeps
+        /// that body's size, wounds, stores and energy; it takes turns, but never ages, grows or breeds.</summary>
+        public Creature AddStandIn(Creature src, CreaturePopulation srcPop)
+        {
+            var w = _sim.world;
+            var f = MirrorForm(src.form, srcPop);
+            Vector2 pos = default; bool found = false;
+            for (int k = 0; k < 12 && !found; k++)
+            {
+                int cell = (_rng.Next(Mathf.Max(1, w.activeH))) * w.size + _rng.Next(Mathf.Max(1, w.activeW));
+                if (cell < 0 || cell >= w.CellCount || w.blocked[cell] || !CanLiveAt(f, cell)) continue;
+                pos = w.CellCenter(cell) + new Vector2((float)_rng.NextDouble() - 0.5f, (float)_rng.NextDouble() - 0.5f) * w.cellSize;
+                found = true;
+            }
+            if (!found) return null;
+            var c = Spawn(pos, src.energy, f);
+            born--; f.totalBorn--; var sp = SpeciesOf(f); if (sp != null) sp.totalBorn--;   // not a birth
+            if (src.stores != null) System.Array.Copy(src.stores, c.stores, Mathf.Min(src.stores.Length, c.stores.Length));
+            c.wounds = src.wounds != null ? (float[])src.wounds.Clone() : null;
+            c.growth = src.growth; c.age = src.age; c.health = src.health; c.heading = src.heading;
+            c.standIn = true; c.standInOf = src.form;
+            standInCount++;
+            return c;
+        }
+
+        /// <summary>The longest lifespan of this piece's own living bodies (days; 0 if none): how long it runs per pass, by turns.</summary>
+        public float LongestLife()
+        {
+            float m = 0f;
+            foreach (var c in creatures) if (!c.dead && !c.Visitor) m = Mathf.Max(m, c.form.Lifespan);
+            return m;
+        }
+
+        /// <summary>Takes every stand-in out; what they gained and lost stays in <see cref="standInGain"/> and <see cref="standInLost"/>.</summary>
+        public void DropStandIns()
+        {
+            if (standInCount == 0) return;
+            foreach (var c in creatures) if (c.standIn && !c.dead) { c.dead = true; c.deathCause = LeftCause; }
+            RemoveDead();
+        }
+
         /// <summary>Takes out the copies laid on patches that are no longer wanted.</summary>
         public void DropCopies(System.Func<long, bool> gone)
         {
@@ -312,7 +358,7 @@ namespace Evolution.Creatures
         public Creature SpawnMutant()
         {
             var alive = new List<Creature>();
-            foreach (var c in creatures) if (!c.dead && !c.copy) alive.Add(c);
+            foreach (var c in creatures) if (!c.dead && !c.Visitor) alive.Add(c);
             if (alive.Count == 0) return null;
             var m = alive[_rng.Next(alive.Count)];
             var f = NewForm(m.form);
@@ -363,7 +409,7 @@ namespace Evolution.Creatures
                 else
                 {
                     c.tickOwed += days;
-                    if (c.tickOwed >= every - 1e-3f || c.dead) { _due[i] = c.tickOwed; c.tickOwed = 0f; }
+                    if (c.tickOwed >= every - 1e-3f || c.dead || c.woken) { _due[i] = c.tickOwed; c.tickOwed = 0f; }
                 }
             }
             _deciders.Clear();
@@ -407,7 +453,7 @@ namespace Evolution.Creatures
                 int every = TickEvery(c);
                 if (every <= 1 && c.tickOwed <= 0f) { Tick(c, days); continue; }
                 c.tickOwed += days;
-                if (c.tickOwed >= every - 1e-3f || c.dead) { float owed = c.tickOwed; c.tickOwed = 0f; Tick(c, owed); }
+                if (c.tickOwed >= every - 1e-3f || c.dead || c.woken) { float owed = c.tickOwed; c.tickOwed = 0f; Tick(c, owed); }
             }
         }
     }

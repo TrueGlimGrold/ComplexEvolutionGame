@@ -95,6 +95,13 @@ namespace Evolution.Creatures
         [System.NonSerialized] public Vector2 trail, rangeMin, rangeMax;
         /// <summary>Phase 31: a copy of a lower chunk's body (not simulated), the size its chunk has it at, and how fast it grows back (of full size a day).</summary>
         [System.NonSerialized] public bool copy;
+        /// <summary>Designer 2026-12-15: a stand-in for a body of a bigger scale, drawn into this smaller one each pass to record what the small bodies do to it (and it to them). It takes turns but never ages, grows or breeds; it is not saved.</summary>
+        [System.NonSerialized] public bool standIn;
+        /// <summary>The form (of the bigger scale) it stands for, and what it gained by digesting and lost to bites since it was drawn.</summary>
+        [System.NonSerialized] public CreatureForm standInOf;
+        [System.NonSerialized] public float standInGain, standInBitten;
+        /// <summary>A copy or a stand-in: not one of this piece's own bodies (left out of its counts).</summary>
+        public bool Visitor => copy || standIn;
         /// <summary>Designer 2026-12-11: the patch of ground (a chunk-sized square round a bigger body) a copy was laid on.</summary>
         [System.NonSerialized] public long copyBlock;
         /// <summary>Designer 2026-12-14: the body it grows on (null: on the ground), and the surface (m²) of its own the bodies growing on it take up.</summary>
@@ -119,6 +126,8 @@ namespace Evolution.Creatures
         public float tickOwed;
         /// <summary>Step 207e: the last day something acted on it (bitten, struck, a new form born beside it): a sleeping crowd member wakes.</summary>
         public float touchedDay = -1e9f;
+        /// <summary>Designer 2026-12-15: something happened to it (bitten, in a fight, its meal ended: food gone or done): it takes its turn now rather than at its usual pace.</summary>
+        [System.NonSerialized] public bool woken;
         /// <summary>Step 213a: its upkeep factor from the bodies around it, and the day it was worked out (-1: not yet).</summary>
         public float crowding = 1f, crowdingDay = -1f;
         /// <summary>Step 207d: how it was when it last decided (energy, health, warmth, thirst inputs; ready to breed). -1: never.</summary>
@@ -202,7 +211,7 @@ namespace Evolution.Creatures
         public int FormsMade => _nextFormId - 1;
 
         /// <summary>A population with the built-in founders (step 187): the rooted founder is planted now; the moving founder arrives later.</summary>
-        public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.Mover(Mathf.Max(sim.settings.moverBlend, Body.Founders.MoverTowardRooted))), seed) { }
+        public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.GameMover(sim.settings)), seed) { }
 
         /// <summary>A population whose moving founder is <paramref name="founder"/>, with the built-in rooted founder planted now.</summary>
         public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed)
@@ -453,7 +462,7 @@ namespace Evolution.Creatures
                     int every = TickEvery(c);
                     if (every <= 1 && c.tickOwed <= 0f) { Tick(c, days); continue; }
                     c.tickOwed += days;
-                    if (c.tickOwed >= every - 1e-3f || c.dead) { float owed = c.tickOwed; c.tickOwed = 0f; Tick(c, owed); }
+                    if (c.tickOwed >= every - 1e-3f || c.dead || c.woken) { float owed = c.tickOwed; c.tickOwed = 0f; Tick(c, owed); }
                 }
                 SimProfiler.Stop(SimProfiler.Section.CreatureTicks, tTick);
             }
@@ -477,6 +486,21 @@ namespace Evolution.Creatures
                 c.form.alive--;
                 var csp = SpeciesOf(c.form);
                 if (csp != null) csp.alive--;
+                if (c.standIn)
+                {
+                    // A stand-in that died: what it gained and lost goes up to the bodies it stands for (its whole standing mass lost).
+                    standInCount--;
+                    if (c.standInOf != null)
+                    {
+                        AddTo(standInGain, c.standInOf, c.standInGain);
+                        AddTo(standInLost, c.standInOf, c.standInBitten + (c.deathCause == LeftCause ? 0f : c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f))));
+                    }
+                    if (c.deathCause == LeftCause) continue;
+                    var sc = Rot(c);   // (its body is food here, as any death's)
+                    if (sc != null && c.killedBy != null && !c.killedBy.dead)
+                    { var kb = c.killedBy; kb.aim = Target.Of(sc); kb.activity = CreatureActivity.Eat; kb.state = CreatureState.Acting; kb.eatTimer = 0f; kb.decisionTimer = _sim.settings.brainDecisionDays; }
+                    continue;
+                }
                 if (c.copy)
                 {
                     copyCount--;
@@ -706,7 +730,7 @@ namespace Evolution.Creatures
         {
             var r = new EncounterResult();
             if (a.dead || b.dead || a == b) return r;
-            a.touchedDay = b.touchedDay = _sim.Day;   // step 207e: a sleeping crowd member wakes
+            a.touchedDay = b.touchedDay = _sim.Day; a.woken = b.woken = true;   // step 207e: a sleeping crowd member wakes; both fighters take their turns now (2026-12-15)
             bool gate = decide == null && _sim.settings.eventBrains;
             decide ??= EncounterChoice;
             bool wasQuiet = Combat.quiet;

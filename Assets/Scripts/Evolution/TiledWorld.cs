@@ -38,6 +38,10 @@ namespace Evolution.Sim
             public Tile top;
             public SavedChunk saved;
             public float lastCopyDay = -999f;
+            /// <summary>Designer 2026-12-15: days a chunk has run since its stand-ins were last collected (by turns it runs less than the world).</summary>
+            public float runDays;
+            /// <summary>The share of a world day it runs this day (worked out before the chunks run side by side).</summary>
+            public float turnShare = 1f;
             /// <summary>Days since its copies' damage was last handed down; its record as text while its biome waits for its turn (step 260).</summary>
             public float pressureDays;
             /// <summary>Designer 2026-12-12: its bodies (and its chunks') when its ladder was last checked; double that and it is checked again.</summary>
@@ -251,7 +255,7 @@ namespace Evolution.Sim
         /// <summary>Every body on the world's tiles, copies of their chunks' bodies included (what is shown).</summary>
         public IEnumerable<Creature> AllBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.Pop.creatures.Where(c => !c.dead));
         /// <summary>Phase 31: the bodies that live (no copies): the tiles' own and their chunks'.</summary>
-        public IEnumerable<Creature> LivingBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.copy));
+        public IEnumerable<Creature> LivingBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor));
 
         /// <summary>
         /// Runs every tile, one day at a time, with migration and growth between days. Phase 31 (step 260): the biomes take turns of
@@ -309,6 +313,7 @@ namespace Evolution.Sim
             foreach (var t in _awake) HandDown(t, t.pressureDays);
             _chunks.Clear();
             foreach (var t in _awake) _chunks.AddRange(t.rungs);
+            foreach (var r in _chunks) r.turnShare = TurnShare(r);   // (before they run side by side: it reads the whole ladder)
             if (_chunks.Count > 0) RunAll(_chunks, r => ChunkDay(r, d), d);
             foreach (var t in _awake) { MaybeRelay(t); HandUp(t, d); }
             RunAll(_awake, t => AdvanceAtPace(t, d), d);
@@ -496,7 +501,7 @@ namespace Evolution.Sim
                 for (int i = 0; i < bodies.Count; i++)
                 {
                     var c = bodies[i];
-                    if (c.dead || c.copy || c.form.rooted || _rng.NextDouble() >= s.tileVisitPerDay * days || _visits.Any(v => v.body == c)) continue;
+                    if (c.dead || c.Visitor || c.form.rooted || _rng.NextDouble() >= s.tileVisitPerDay * days || _visits.Any(v => v.body == c)) continue;
                     var to = tiles[_rng.Next(tiles.Count)];
                     if (to == from) continue;
                     if (queue && !list.Contains(to))

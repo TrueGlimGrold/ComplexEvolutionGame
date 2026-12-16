@@ -110,7 +110,7 @@ namespace Evolution.Sim
         {
             var mine = tiles.Where(t => t.biome == biome && t.sim != null).ToList();
             if (mine.Count == 0) return;
-            var bodies = mine.SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.copy)).ToList();
+            var bodies = mine.SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor)).ToList();
             int rooted = bodies.Count(c => c.form.rooted), movers = bodies.Count - rooted;
             if (rooted > 0)
             {
@@ -225,7 +225,7 @@ namespace Evolution.Sim
             var forms = new List<CreatureForm>();
             foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
                 foreach (var pop in new[] { t.Pop }.Concat(t.rungs.Select(r => r.Pop)))
-                    foreach (var g in pop.creatures.Where(c => !c.dead && !c.copy).GroupBy(c => pop.SpeciesOf(c.form)))
+                    foreach (var g in pop.creatures.Where(c => !c.dead && !c.Visitor).GroupBy(c => pop.SpeciesOf(c.form)))
                         if (g.Key != null) forms.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
             float sum = 0f;
             for (int i = 0; i < forms.Count; i++)

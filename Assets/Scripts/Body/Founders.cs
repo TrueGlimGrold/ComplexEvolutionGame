@@ -75,6 +75,18 @@ namespace Evolution.Body
         /// <summary>The moving founder blended that share of the way toward the rooted founder (tuning; the game uses <see cref="Sim.SimSettings.moverBlend"/>).</summary>
         public static BodyGraph Mover(float share) => share > 0f ? BodyGenome.Blend(MoverBody(), Rooted(), share) ?? MoverBody() : MoverBody();   // (tuned 2026-12-15: the least blend where grazers and plants both last)
 
+        /// <summary>Designer 2026-12-15: the moving founder a world starts with: the original body (blended by <see cref="Sim.SimSettings.moverBlend"/>, 0 in the game), shrunk to <see cref="Sim.SimSettings.moverSize"/> of its length.</summary>
+        public static BodyGraph GameMover(Sim.SimSettings s) => Shrunk(Mover(Mathf.Max(s.moverBlend, MoverTowardRooted)), s.moverSize);
+
+        /// <summary>The same body at that share of its length (every section's ends and radii; its mass goes as the cube).</summary>
+        public static BodyGraph Shrunk(BodyGraph g, float share)
+        {
+            if (g == null || share <= 0f || Mathf.Approximately(share, 1f)) return g;
+            var x = g.Clone();
+            foreach (var s in x.sections) { s.a *= share; s.b *= share; s.r0 *= share; s.r1 *= share; }
+            return x;
+        }
+
         public static BodyGraph Mover() => MoverTowardRooted > 0f ? BodyGenome.Blend(MoverBody(), Rooted(), MoverTowardRooted) ?? MoverBody() : MoverBody();
 
         static BodyGraph MoverBody()

@@ -28,7 +28,9 @@ namespace Evolution.Sim
         /// <summary>What a lower rung's chunk keeps (step 256).</summary>
         public class SavedChunk
         {
-            public struct Entry { public Creature body; public Vector2 pos; public float growth, heading; }
+            /// <summary>A body in a frame. Designer 2026-12-15: a body bunched round a stand-in keeps which form of the bigger scale it was by
+            /// (<see cref="nearForm"/>, null if none) and where from that body's base, so it can be shown round a real one up the ladder.</summary>
+            public struct Entry { public Creature body; public Vector2 pos; public float growth, heading; public CreatureForm nearForm; public Vector2 nearOffset; }
             /// <summary>Its bodies at the start of each month of the year (null: not seen yet).</summary>
             public readonly List<Entry>[] frames = new List<Entry>[12];
             public int lastFrame = -1;
@@ -42,6 +44,18 @@ namespace Evolution.Sim
             public float[] upSoil;
             public float upBite, upCover, upHeight, lastBitten;
             public List<Entry> Newest => lastFrame >= 0 ? frames[lastFrame] : null;
+            /// <summary>Designer 2026-12-15, for showing a chunk up the ladder: where a frame's body is drawn among the bigger scale's real
+            /// bodies: round one of the form it was bunched by (the same one each frame, by its id), else at <paramref name="elsewhere"/>.</summary>
+            public static Vector2 ShownAt(Entry e, IList<Creature> above, Vector2 elsewhere)
+            {
+                if (e.nearForm == null || above == null) return elsewhere;
+                int n = 0;
+                foreach (var c in above) if (!c.dead && c.form == e.nearForm) n++;
+                if (n == 0) return elsewhere;
+                int k = (e.body != null ? e.body.id : 0) % n, i = 0;
+                foreach (var c in above) if (!c.dead && c.form == e.nearForm && i++ == k) return c.pos + e.nearOffset;
+                return elsewhere;
+            }
         }
 
         /// <summary>Rung chunks made, and bodies moved between rungs, so far.</summary>
@@ -182,7 +196,7 @@ namespace Evolution.Sim
             {
                 float small = SideOf(piece) / CreaturePopulation.ScaleStep;
                 bool smallest = small < CreaturePopulation.SmallestSide * 0.999f;
-                var crowds = piece.Pop.creatures.Where(c => !c.dead && !c.copy).GroupBy(c => piece.Pop.SpeciesOf(c.form))
+                var crowds = piece.Pop.creatures.Where(c => !c.dead && !c.Visitor).GroupBy(c => piece.Pop.SpeciesOf(c.form))
                                   .Where(g => g.Key != null && g.Count() > CreaturePopulation.RungBodies).ToList();
                 foreach (var g in crowds)
                 {
@@ -281,7 +295,7 @@ namespace Evolution.Sim
         void MoveSpecies(SpeciesRoom room, Tile from, Tile to, Tile top, bool asTheyAre = false)
         {
             var sp = room.species;
-            var bodies = from.Pop.creatures.Where(c => !c.dead && !c.copy && from.Pop.SpeciesOf(c.form) == sp).ToList();
+            var bodies = from.Pop.creatures.Where(c => !c.dead && !c.Visitor && from.Pop.SpeciesOf(c.form) == sp).ToList();
             if (bodies.Count == 0) return;
             var fw = from.sim.world; var tw = to.sim.world;
             float toW = tw.activeW * tw.cellSize, toH = tw.activeH * tw.cellSize, tx0 = -tw.extent * 0.5f, fx0 = -fw.extent * 0.5f;
@@ -309,9 +323,77 @@ namespace Evolution.Sim
 
         /// <summary>Designer 2026-12-11: the tile's square states, from each of its chunks: its standing kg per m², how fast it grows back,
         /// what it is made of, and how much weight each of its bodies takes before it is crushed.</summary>
+        /// <summary>
+        /// Designer 2026-12-15, stand-ins: what happened to each chunk's stand-ins since the last pass is handed up to the bodies they
+        /// stand for, scaled from the chunk's ground to theirs: kg bitten off (and a dead one's standing mass) comes off those bodies by
+        /// standing mass, and the energy they digested feeds them. Then the stand-ins are taken out.
+        /// </summary>
+        void CollectStandIns(Tile top, float topDays)
+        {
+            for (int i = 0; i < top.rungs.Count; i++)
+            {
+                var r = top.rungs[i];
+                var rp = r.Pop;
+                rp.DropStandIns();
+                float time = r.runDays > 1e-6f && topDays > 0f && topDays < 1e6f ? topDays / r.runDays : 1f;   // (a chunk run by turns ran less time than the piece above)
+                r.runDays = 0f;
+                if (rp.standInLost.Count == 0 && rp.standInGain.Count == 0) continue;
+                float area = Mathf.Max(1e-9f, ActiveArea(r));
+                foreach (var f in rp.standInLost.Keys.Union(rp.standInGain.Keys).ToList())
+                {
+                    var p = top.Pop.forms.Contains(f) ? top : top.rungs.Skip(i + 1).FirstOrDefault(t => t.Pop.forms.Contains(f));
+                    if (p == null) continue;
+                    var bodies = p.Pop.creatures.Where(c => !c.dead && !c.Visitor && c.form == f).ToList();
+                    if (bodies.Count == 0) continue;
+                    float scale = ActiveArea(p) / area * time;
+                    float lost = (rp.standInLost.TryGetValue(f, out var l) ? l : 0f) * scale, gain = (rp.standInGain.TryGetValue(f, out var g) ? g : 0f) * scale;
+                    float standing = 0f;
+                    foreach (var c in bodies) standing += c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+                    foreach (var c in bodies)
+                    {
+                        float buried = c.form.stats?.buriedShare ?? 0f, m = c.form.body.mass * Mathf.Max(0f, c.growth - buried);
+                        if (lost > 0f && standing > 0f)
+                        {
+                            c.growth = Mathf.Max(buried, c.growth - lost * (m / standing) / Mathf.Max(1e-3f, c.form.body.mass));
+                            if (c.growth <= buried + 0.02f && !c.form.rooted) { c.dead = true; c.deathCause = "Eaten (smaller scale)"; }
+                        }
+                        if (gain > 0f) c.energy += gain / bodies.Count;
+                    }
+                    standInsHanded++;
+                }
+                rp.standInLost.Clear(); rp.standInGain.Clear();
+            }
+        }
+
+        /// <summary>Stand-ins handed up so far (for tests).</summary>
+        public int standInsHanded;
+
+        /// <summary>
+        /// Designer 2026-12-15: each body of a bigger scale has the chance of being drawn into each smaller chunk that the chunk's ground
+        /// is of its own (8 bodies on ground 4 times the chunk's: 2 stand-ins, on average).
+        /// </summary>
+        void PlaceStandIns(Tile top)
+        {
+            if (!settings.standIns) return;
+            for (int i = 0; i < top.rungs.Count; i++)
+            {
+                var r = top.rungs[i];
+                float area = ActiveArea(r);
+                foreach (var p in top.rungs.Skip(i + 1).Append(top))
+                {
+                    float chance = area / Mathf.Max(1e-9f, ActiveArea(p));
+                    if (chance <= 0f) continue;
+                    foreach (var c in p.Pop.creatures.Where(c => !c.dead && !c.Visitor).ToList())
+                        if (_rng.NextDouble() < chance) r.Pop.AddStandIn(c, p.Pop);
+                }
+            }
+        }
+
         void SetSquares(Tile top)
         {
+            float topDays = Mathf.Max(0f, top.sim.Day - top.lastCopyDay);
             top.lastCopyDay = top.sim.Day;
+            CollectStandIns(top, topDays);   // (what the stand-ins met since the last pass goes up; they are drawn again below)
             var layers = new List<EvolutionSim.SquareLayer>();
             foreach (var r in top.rungs)
             {
@@ -320,7 +402,7 @@ namespace Evolution.Sim
                 var crush = new List<(float m, float kg)>();
                 foreach (var c in r.Pop.creatures)
                 {
-                    if (c.dead) continue;
+                    if (c.dead || c.Visitor) continue;
                     float m = c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
                     if (m <= 0f) continue;
                     kg += m;
@@ -341,6 +423,7 @@ namespace Evolution.Sim
                 layers.Add(l);
             }
             top.sim.SetSquareLayers(layers);
+            PlaceStandIns(top);
         }
         /// <summary>Step 256: the chunk's bodies now, kept as the frame of this month; how fast they grew back since the last frame.</summary>
         void RecordFrame(Tile r)
@@ -349,7 +432,21 @@ namespace Evolution.Sim
             int month = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) % 12;
             var prev = sv.Newest;
             var list = new List<SavedChunk.Entry>();
-            foreach (var c in r.Pop.creatures) if (!c.dead) list.Add(new SavedChunk.Entry { body = c, pos = c.pos, growth = c.growth, heading = c.heading });
+            var ins = r.Pop.creatures.Where(c => !c.dead && c.standIn).ToList();
+            foreach (var c in r.Pop.creatures)
+            {
+                if (c.dead || c.Visitor) continue;   // (stand-ins are not the chunk's own bodies)
+                var e = new SavedChunk.Entry { body = c, pos = c.pos, growth = c.growth, heading = c.heading };
+                // Designer 2026-12-15: bunched round a stand-in's base (within twice its footprint): kept by that form, at that offset.
+                float best = float.MaxValue;
+                foreach (var s in ins)
+                {
+                    var off = r.sim.world.Delta(s.pos, c.pos);
+                    float reach = 2f * CreaturePopulation.FootprintRadius(s.form), d2 = off.sqrMagnitude;
+                    if (d2 <= reach * reach && d2 < best) { best = d2; e.nearForm = s.standInOf; e.nearOffset = off; }
+                }
+                list.Add(e);
+            }
             if (prev != null)
             {
                 float days = EvolutionSim.DaysPerYear / 12f;
@@ -457,7 +554,7 @@ namespace Evolution.Sim
             float area = Mathf.Max(1e-9f, ActiveArea(r)), cover = 0f, tall = 0f;
             foreach (var c in r.Pop.creatures)
             {
-                if (c.dead || c.copy) continue;
+                if (c.dead || c.Visitor) continue;
                 if (c.form.rooted && c.form.dailyNeeds != null)
                 {
                     float share = r.Pop.UpkeepShare(c);
@@ -472,7 +569,7 @@ namespace Evolution.Sim
             sv.upCover = Mathf.Clamp(cover / area, 0f, 0.95f);
             sv.upHeight = tall;
             float bitten = r.Pop.killedKgEaten;
-            sv.upBite = d > 0f ? Mathf.Max(0f, bitten - sv.lastBitten) / area / d : 0f;
+            sv.upBite = d > 0f && !settings.standIns ? Mathf.Max(0f, bitten - sv.lastBitten) / area / d : 0f;   // (with stand-ins, the bites they took are handed up instead: CollectStandIns)
             sv.lastBitten = bitten;
         }
 
@@ -507,11 +604,11 @@ namespace Evolution.Sim
             float kg = bite * ActiveArea(top) * d;
             if (kg <= 0f) return;
             float mass = 0f;
-            foreach (var c in p.creatures) if (!c.dead && !c.copy) mass += c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
+            foreach (var c in p.creatures) if (!c.dead && !c.Visitor) mass += c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
             if (mass <= 0f) return;
             foreach (var c in p.creatures)
             {
-                if (c.dead || c.copy) continue;
+                if (c.dead || c.Visitor) continue;
                 float m = c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f));
                 float take = Mathf.Min(m * 0.25f, kg * m / mass);   // (at most a quarter of what it has above ground in a day)
                 c.growth -= take / Mathf.Max(1e-3f, c.form.body.mass);
@@ -522,8 +619,22 @@ namespace Evolution.Sim
         /// <summary>Kg the smaller scales' bodies bit off the tiles' bodies so far.</summary>
         public float bittenFromBelow;
         /// <summary>One day of a ladder's chunks (before their tiles run), and its frames.</summary>
+        /// <summary>
+        /// Designer 2026-12-15: the share of a world day a chunk runs: its longest life over the longest life on its whole ladder (the
+        /// tile and every chunk), so every scale takes about as many turns per pass (1 with <see cref="SimSettings.rungsByTurns"/> off).
+        /// </summary>
+        public float TurnShare(Tile r)
+        {
+            if (!settings.rungsByTurns || r.top == null) return 1f;
+            float mine = r.Pop.LongestLife(), most = r.top.Pop.LongestLife();
+            foreach (var o in r.top.rungs) most = Mathf.Max(most, o.Pop.LongestLife());
+            return most > 0f ? Mathf.Clamp(mine / most, 1e-3f, 1f) : 1f;
+        }
+
         void ChunkDay(Tile r, float d)
         {
+            d *= r.turnShare;   // (designer 2026-12-15: a scale runs for turns, not time; set in DayOf)
+            r.runDays += d;
             ApplyPressure(r, d);
             r.Pop.RemoveDead();
             int m0 = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f));
