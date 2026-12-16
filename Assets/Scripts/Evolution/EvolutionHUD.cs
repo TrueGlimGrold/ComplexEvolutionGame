@@ -65,7 +65,7 @@ namespace Evolution.Sim
             OrbitCamera.BlockInput = _run.InMenu || _left.Contains(m) || _right.Contains(m) || _bottom.Contains(m) || _center.Contains(m) || _tutorial.Contains(m);
             if (GUIUtility.keyboardControl != 0 || _run.InMenu) return;   // typing in a text field, or in the menus
             if (Input.GetKeyDown(KeyCode.Space)) _run.paused = !_run.paused;
-            if (Input.GetKeyDown(KeyCode.F) && _run.MaxAllowed) { _run.fastForward = !_run.fastForward; _run.paused = false; }
+            if (Input.GetKeyDown(KeyCode.F)) { if (_run.Watching) _run.Simulate(); else _run.Watch(); }   // (designer 2026-12-16: Simulate or Watch)
             if (Input.GetKeyDown(KeyCode.H)) panel = panel == Panel.Help ? Panel.None : Panel.Help;
         }
 
@@ -364,26 +364,16 @@ namespace Evolution.Sim
         void Controls()
         {
             GUILayout.Space(4);
-            // Time controls (roadmap step 111): pause, Watch, 1×, 10×, 100×, 1000× (simulated days per real second), Max.
+            // Designer 2026-12-16: two modes only. Simulate: as fast as it can, nothing filmed. Watch: slow, every layer pictured and filmed anew.
             GUILayout.BeginHorizontal();
             if (GUILayout.Button(_run.paused ? "▶" : "❚❚", _run.paused ? _buttonOn : _button, GUILayout.Width(30))) _run.paused = !_run.paused;
-            var mult = EvolutionSimulation.SpeedMultipliers;
-            for (int i = 0; i < mult.Length; i++)
-            {
-                bool on = !_run.paused && !_run.fastForward && Mathf.Abs(_run.SpeedMultiplier - mult[i]) < mult[i] * 0.01f;
-                GUI.enabled = mult[i] <= _run.MaxDaysPerSecond;   // above the settings menu's speed cap
-                if (GUILayout.Button(EvolutionSimulation.SpeedNames[i], on ? _buttonOn : _button, GUILayout.Width(i == 0 ? 48 : i == 4 ? 48 : 38))) _run.SetSpeed(mult[i]);
-                GUI.enabled = true;
-            }
-            GUI.enabled = _run.MaxAllowed;
-            if (GUILayout.Button("Max", _run.fastForward ? _buttonOn : _button, GUILayout.Width(38))) { _run.fastForward = !_run.fastForward; _run.paused = false; }
-            GUI.enabled = true;
+            if (GUILayout.Button("Simulate", !_run.Watching ? _buttonOn : _button, GUILayout.Width(80))) _run.Simulate();
+            if (GUILayout.Button("Watch", _run.Watching ? _buttonOn : _button, GUILayout.Width(80))) _run.Watch();
             GUILayout.EndHorizontal();
             string speed = _run.paused ? "paused"
-                : _run.fastForward ? $"fast-forward, nothing drawn: {_run.ActualYearsPerSecond:0.0} years per second ({_run.DaysPerSecond:0} days per second)"
-                : $"{_run.SpeedMultiplier:0.##}× ({_run.SpeedMultiplier:0.##} days per second" +
-                  (_run.SpeedMultiplier >= 30f ? $"; actual {_run.ActualYearsPerSecond * EvolutionSim.DaysPerYear:0} days per second)" : ")");
-            GUILayout.Label("Speed: " + speed + ". Keys: Space pause, 1-5 speeds, F max.", _small);
+                : !_run.Watching ? $"simulating, nothing drawn or filmed: {_run.ActualYearsPerSecond:0.0} years per second ({_run.DaysPerSecond:0} days per second)"
+                : $"watching ({_run.SpeedMultiplier:0.##} days per second; the layers below are pictured and filmed while you watch)";
+            GUILayout.Label("Mode: " + speed + ". Keys: Space pause, F Simulate / Watch.", _small);
             AheadControls();
             LadderControls();
             OwnBiomeControls();   // (designer 2026-12-16: the evolution scene's biome)
@@ -722,7 +712,7 @@ namespace Evolution.Sim
             GUILayout.Space(6);
             GUILayout.Label("<b>Controls</b>", _label);
             GUILayout.Label(
-                "• Time: Space pauses; 1-5 pick Watch, 1×, 10×, 100×, 1000× (simulated days per real second); F is Max (nothing drawn, as fast as possible).\n" +
+                "• Time: Space pauses; Simulate runs as fast as it can (nothing drawn or filmed), Watch runs slowly with every layer pictured and filmed; F switches.\n" +
                 "• Click a body to inspect it: Overview, Body, Trials, Family and History tabs. Esc clears the selection.\n" +
                 "• C follows the selection with the camera; 'From behind' turns the camera with a body.\n" +
                 "• Graphs: population of every species, and average traits over the years.\n" +

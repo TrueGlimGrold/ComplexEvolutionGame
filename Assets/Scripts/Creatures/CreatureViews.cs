@@ -81,6 +81,77 @@ namespace Evolution.Creatures
             Draw(null);
         }
 
+        /// <summary>Designer 2026-12-16: a body as a film caught it: where, facing which way, doing what and how, how grown and how well.</summary>
+        public struct FilmSpot
+        {
+            public Creature body;
+            public Vector2 pos;
+            public float heading, growth, health;
+            public CreatureState state;
+            public CreatureActivity activity;
+            public MoveMode moveMode;
+
+            public static FilmSpot Of(Creature c) => new FilmSpot { body = c, pos = c.pos, heading = c.heading, growth = c.growth, health = c.health, state = c.state, activity = c.activity, moveMode = c.moveMode };
+        }
+
+        /// <summary>
+        /// Designer 2026-12-16: draws bodies as a film caught them (the ladder view's layers below the one shown): each a whole animated
+        /// body at its filmed spot, posed by what it was doing then (its filmed state is lent to it for the drawing, on the main thread).
+        /// <see cref="placeAt"/> places the spots.
+        /// </summary>
+        public void SyncReplay(CreaturePopulation pop, IReadOnlyList<FilmSpot> spots, Camera cam = null)
+        {
+            _dots.Clear();
+            _exact.Begin();
+            _exactForms.Clear();
+            ImpostorCount = 0;
+            cam ??= Camera.main;
+            float time = Application.isPlaying ? Time.time : 0f;
+            Vector3 camPos = Vector3.zero;
+            if (cam != null) { camPos = cam.transform.position; GeometryUtility.CalculateFrustumPlanes(cam, _planes); }
+            float near2 = detailDistance * detailDistance, far2 = drawDistance * drawDistance;
+            if (spots != null)
+                foreach (var s in spots)
+                {
+                    var c = s.body;
+                    if (c == null || c.form == null) continue;
+                    var now = FilmSpot.Of(c);
+                    Lend(c, s);
+                    try
+                    {
+                        var center = placeAt != null ? placeAt(s.pos) : pop.World.At(s.pos);
+                        float scale = CreaturePopulation.LengthScale(c) * magnify;
+                        float L = c.form.Length;
+                        bool far = false;
+                        if (cam != null)
+                        {
+                            float d2 = (center - camPos).sqrMagnitude;
+                            if (d2 > far2 || !Instancing.Visible(_planes, center, L * scale + 0.5f)) continue;
+                            far = d2 > near2;
+                        }
+                        if (!_formColors.TryGetValue(c.form, out var skin)) _formColors[c.form] = skin = FormColor(c.form);
+                        var color = Color.Lerp(Pale, skin, c.health);
+                        color.a = 1f;
+                        if (far)
+                        {
+                            float thick = 2f * c.form.Radius * scale;
+                            if (_dotMaterial == null) _dotMaterial = Instancing.InstancedCopy(TissueLook.For(c.form.body.outer), true);
+                            _dots.Add(Matrix4x4.TRS(center + Vector3.up * (thick * 0.5f), Quaternion.Euler(0f, H(c.heading), 0f), new Vector3(thick, thick, L * scale)), color);
+                            ImpostorCount++;
+                            continue;
+                        }
+                        _exact.Add(c, center, scale, color, time);
+                    }
+                    finally { Lend(c, now); }
+                }
+            (_exactLast, _exactNow) = (_exactNow, _exactLast);
+            _exactNow.Clear();
+            if (_formColors.Count > 2000) _formColors.Clear();
+            Draw(null);
+        }
+
+        static void Lend(Creature c, in FilmSpot s) { c.heading = s.heading; c.growth = s.growth; c.health = s.health; c.state = s.state; c.activity = s.activity; c.moveMode = s.moveMode; }
+
         /// <summary>Updates the bodies drawn from sections and the impostor lists for <paramref name="cam"/> (null: every body from its sections).</summary>
         public void Build(CreaturePopulation pop, Camera cam)
         {

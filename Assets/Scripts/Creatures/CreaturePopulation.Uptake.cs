@@ -161,7 +161,7 @@ namespace Evolution.Creatures
                 foreach (int cell in _cells) _cellCount[cell]++;
                 total += _cells.Count;
                 float capture = c.form.lightCapture * Toughness(c);
-                float ground = Mathf.Max(w.CellArea * 0.25f, Mathf.PI * r * r);
+                float ground = Mathf.Max(1e-12f, Mathf.PI * r * r);   // (designer 2026-12-16: no floor of a share of a cell)
                 _absorb[b] = Mathf.Clamp(1f - Mathf.Exp(-capture / ground), 0.02f, 0.95f);
                 _crownGot[b] = 0f; _crownOpen[b] = 0f;
             }
@@ -291,7 +291,7 @@ namespace Evolution.Creatures
         {
             if (f.stats == null || f.lightCapture <= 0f) return 0f;
             var dirs = new Vector3[SunSamples];
-            float ground = Mathf.Max(0.25f, Mathf.PI * f.spread * f.spread), total = 0f;
+            float ground = Mathf.Max(1e-12f, Mathf.PI * f.spread * f.spread), total = 0f;   // (designer 2026-12-16: no size floor on shade)
             for (int d = 0; d < 36; d++)
             {
                 int n = SunPositions(latitude, SimWorld.Season(d * 10f + 5f), dirs);
@@ -317,7 +317,7 @@ namespace Evolution.Creatures
             if (count <= 1) return AloneSunDaily(f, latitude);
             var rng = new System.Random(12345);
             var dirs = new Vector3[SunSamples];
-            float r = Mathf.Max(0.1f, f.spread), ground = Mathf.Max(0.25f, Mathf.PI * r * r);
+            float r = Mathf.Max(1e-6f, f.spread), ground = Mathf.PI * r * r;
             float op = Mathf.Clamp(1f - Mathf.Exp(-f.lightCapture / ground), 0.02f, 0.95f);
             float hi = f.height, hb = f.stats.lightHeight, lo = Mathf.Min(hi, f.stats.lightLow);
             float span = hi - lo, above = span > 1e-4f ? Mathf.Clamp01((hi - Mathf.Max(lo, hb)) / span) : 1f;
@@ -399,7 +399,7 @@ namespace Evolution.Creatures
             int n = creatures.Count;
             if (_cPos.Length < n) { int cap = n * 2; _cPos = new Vector2[cap]; _cR = new float[cap]; _cLo = new float[cap]; _cHi = new float[cap]; _cOp = new float[cap]; _cRef = new float[cap]; _cBody = new Creature[cap]; }
             _casterCount = 0; _cMaxHi = 0f; _cMaxR = 0f;
-            float minGround = _sim.world.CellArea * 0.25f;
+            float minGround = 1e-12f;   // (designer 2026-12-16: no floor of a share of a cell)
             foreach (var c in creatures)
             {
                 if (c.dead || InCave(c)) continue;
@@ -409,7 +409,7 @@ namespace Evolution.Creatures
                 _cBody[i] = c; _cPos[i] = c.pos; _cHi[i] = hi;
                 if (c.form.lightCapture > 0f && c.form.stats != null)
                 {
-                    float r = Mathf.Max(0.1f, c.form.spread * scale);
+                    float r = Mathf.Max(1e-6f, c.form.spread * scale);   // (designer 2026-12-16: no size floor on shade)
                     float ground = Mathf.Max(minGround, Mathf.PI * r * r);
                     _cR[i] = r;
                     _cLo[i] = Mathf.Min(hi, c.form.stats.lightLow * scale);
@@ -419,7 +419,7 @@ namespace Evolution.Creatures
                 else
                 {
                     // A body without leaves: as wide as a disc of its footprint, dark all the way down.
-                    _cR[i] = Mathf.Max(0.05f, Mathf.Sqrt(c.form.Length * 2f * c.form.Radius / Mathf.PI) * scale);
+                    _cR[i] = Mathf.Max(1e-6f, Mathf.Sqrt(c.form.Length * 2f * c.form.Radius / Mathf.PI) * scale);
                     _cLo[i] = 0f;
                     _cOp[i] = 0.9f;
                     _cRef[i] = 0.5f * hi;
@@ -442,8 +442,8 @@ namespace Evolution.Creatures
             c.sunDay = Mathf.Floor(_sim.Day);
             float scale = LengthScale(c), tough = Toughness(c);
             float hb = c.form.stats != null ? c.form.stats.lightHeight * scale : HeightNow(c) * 0.5f;
-            float rb = Mathf.Max(0.1f, c.form.spread * scale);
-            float ground = Mathf.Max(_sim.world.CellArea * 0.25f, Mathf.PI * rb * rb);
+            float rb = Mathf.Max(1e-6f, c.form.spread * scale);
+            float ground = Mathf.PI * rb * rb;   // (designer 2026-12-16: no floor of a share of a cell)
             // The shadows that can reach it: casters standing higher than its leaves, near enough for a low sun.
             _near.Clear();
             float reach = Mathf.Max(0f, _cMaxHi - hb) * MinSunCot + _cMaxR + rb;

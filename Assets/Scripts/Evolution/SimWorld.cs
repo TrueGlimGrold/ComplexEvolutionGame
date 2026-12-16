@@ -132,6 +132,7 @@ namespace Evolution.Sim
                     caves = 0.4f,
                 };
             }
+            ws.reliefSide = ws.size * ws.cellSize;   // (its own map, before it is sized to this grid)
             ws.size = CellsFor(s);
             ws.cellSize = s.cellSize;
             return ws;

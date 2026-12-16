@@ -20,7 +20,7 @@ namespace Evolution.Sim
         /// <summary>The side of a step on screen (m).</summary>
         public const float ShownSide = 120f;
         /// <summary>Texels and ground mesh squares along the side of the step on screen.</summary>
-        public const int TexelsAcross = 256, MeshAcross = 192;
+        public const int TexelsAcross = 1024, MeshAcross = 384;   // (designer 2026-12-16: more detail: nothing below the layer under it is drawn whole)
         /// <summary>A step below whose chunks are smaller than this on screen (m) is drawn as ground only (its bodies would be specks).</summary>
         public const float SmallestDrawnChunk = 0.5f;
         /// <summary>Copies of each smaller step's chunks drawn with their bodies, nearest the camera.</summary>
@@ -161,7 +161,7 @@ namespace Evolution.Sim
             step = Mathf.Clamp(step, 0, steps.Count - 1);
             var chunks = EvolutionSimulation.SectionOf(steps[step], section);   // (designer 2026-12-16: one of its 4 chunks, or all)
             var wantBelow = new List<TiledWorld.Tile>();
-            for (int j = step - 1; j >= 0; j--) foreach (var t in steps[j]) if (t.sim != null) wantBelow.Add(t);
+            if (step > 0) foreach (var t in steps[step - 1]) if (t.sim != null) wantBelow.Add(t);   // (designer 2026-12-16: only the layer just below: its clips hold the rest)
             var haveBelow = new List<TiledWorld.Tile>();
             foreach (var b in _below) foreach (var p in b.pieces) haveBelow.Add(p.tile);
             bool same = top == Top && step == Step && chunks.Count == _pieces.Count && wantBelow.Count == haveBelow.Count;
@@ -169,7 +169,7 @@ namespace Evolution.Sim
             for (int i = 0; same && i < wantBelow.Count; i++) same = wantBelow[i] == haveBelow[i];
             if (same) return;
             Clear();
-            Top = top; Step = step;
+            Top = top; Step = step; _steps = steps;
             int g = Mathf.CeilToInt(Mathf.Sqrt(chunks.Count) - 1e-4f);
             float each = ShownSide / g;
             _each = each; _margin = chunks.Count > 1 ? BlendShare * each : 0f;
@@ -195,7 +195,7 @@ namespace Evolution.Sim
                 _pieces.Add(p);
             }
             // The steps below, each at its true size under this step's magnification, its chunks side by side again and again.
-            for (int j = step - 1; j >= 0; j--)
+            for (int j = step - 1; j >= 0 && j >= step - 1; j--)
             {
                 var b = new Below();
                 int gb = Mathf.CeilToInt(Mathf.Sqrt(steps[j].Count) - 1e-4f);
@@ -213,17 +213,11 @@ namespace Evolution.Sim
                 if (b.pieces.Count == 0) continue;
                 b.block = gb * b.each;
                 b.margin = b.pieces.Count > 1 ? BlendShare * b.each : 0f;
-                b.bodies = b.each >= SmallestDrawnChunk;
-                if (b.bodies)
-                    foreach (var p in b.pieces)
-                    {
-                        p.view = new CreatureViews(_root) { magnify = magnify, show = OwnBody, repeats = new List<Vector2>(), heightAt = Height };
-                        var pc = p;
-                        p.view.placeAt = q => AtBelow(pc, q);
-                    }
+                b.bodies = false;   // (designer 2026-12-16: the layer below is drawn from its clips only; none of its bodies is read or drawn)
                 _below.Add(b);
             }
             BuildGround();
+            BuildFilms();
             _paintedAt = -999f;
             Paint();
         }
@@ -246,6 +240,41 @@ namespace Evolution.Sim
             float x0 = -w.extent * 0.5f, side = w.activeW * w.cellSize;
             var s = new Vector2(p.corner.x + Mod(q.x - x0, side) * p.magnify, p.corner.y + Mod(q.y - x0, side) * p.magnify);
             return new Vector3(s.x, 0f, s.y);   // (the height is the ground's at each copy)
+        }
+
+        /// <summary>
+        /// Designer 2026-12-16: where a body of the step shown is drawn on screen (a point of its own ground, <paramref name="q"/>, by
+        /// default where it stands), and how much its chunk is magnified; null if it is not on a chunk shown.
+        /// </summary>
+        public Vector3? Where(Creature c, out float magnify, Vector2? q = null)
+        {
+            magnify = 1f;
+            if (c == null) return null;
+            if (_lastFound != null && _lastBody == c && _pieces.Contains(_lastFound) && _lastFound.tile.sim != null && _lastFound.tile.Pop.creatures.Contains(c))
+            { magnify = _lastFound.magnify; return At(_lastFound, q ?? c.pos); }
+            foreach (var p in _pieces)
+                if (p.tile.sim != null && p.tile.Pop.creatures.Contains(c)) { _lastBody = c; _lastFound = p; magnify = p.magnify; return At(p, q ?? c.pos); }
+            return null;
+        }
+        Creature _lastBody;
+        Piece _lastFound;
+
+        /// <summary>Designer 2026-12-16: the body of the step shown under a ray (a generous sphere: small ones are hard to click).</summary>
+        public Creature Pick(Ray ray, ref float bestT)
+        {
+            Creature best = null;
+            foreach (var p in _pieces)
+            {
+                if (p.tile.sim == null) continue;
+                foreach (var c in p.tile.Pop.creatures)
+                {
+                    if (!OwnBody(c)) continue;
+                    float size = CreaturePopulation.Reach(c) * p.magnify;
+                    var at = At(p, c.pos) + Vector3.up * Mathf.Max(c.form.Radius, 0.5f * CreaturePopulation.HeightNow(c)) * p.magnify;
+                    if (EvolutionSimulation.RaySphere(ray, at, Mathf.Max(0.6f, size * 0.6f), out float hit) && hit < bestT) { bestT = hit; best = c; }
+                }
+            }
+            return best;
         }
 
         /// <summary>The height of the ground on screen under a point (for the camera).</summary>
@@ -313,9 +342,220 @@ namespace Evolution.Sim
             p.mean = sum / Mathf.Max(1, n * n);
         }
 
-        /// <summary>Colours the step's ground as it looks now (at most twice a second): its own chunks blended, and every step below laid
-        /// over it, each counting as much as the step itself.</summary>
+        /// <summary>A chunk of the layer just below as laid in a chunk on screen: where, how much magnified, and its film's bodies.</summary>
+        class Filmed
+        {
+            public TiledWorld.Tile tile;
+            public Vector2 corner;
+            public float magnify;
+            public CreatureViews view;
+        }
+
+        readonly List<Filmed> _filmed = new List<Filmed>();
+        readonly List<CreatureViews.FilmSpot> _spots = new List<CreatureViews.FilmSpot>();
+        int _versionsShown = -1;
+
+        /// <summary>
+        /// Designer 2026-12-16: the ground of a layer above the bottom is the layer below, nothing else: each chunk on screen shows the
+        /// 4 chunks below laid 2 × 2 in its own order, each its picture (which holds every layer under it) with its bodies' film playing
+        /// over it (<see cref="SyncFilms"/>). The bottom layer shows its own base materials.
+        /// </summary>
         void Paint()
+        {
+            if (_tex == null) return;
+            var below = BelowShown();
+            if (below == null) { PaintOwn(); return; }
+            int versions = 0;
+            foreach (var t in below) versions = versions * 31 + t.clip.version;
+            float now = Time.realtimeSinceStartup;
+            if (versions == _versionsShown && now - _paintedAt < 5f) return;
+            _versionsShown = versions; _paintedAt = now;
+            int n = TexelsAcross, res = TiledWorld.Clip.Res;
+            float texel = ShownSide / n, x0 = -ShownSide * 0.5f;
+            for (int z = 0; z < n; z++)
+            for (int x = 0; x < n; x++)
+            {
+                var s = new Vector2(x0 + (x + 0.5f) * texel, x0 + (z + 0.5f) * texel);
+                Piece on = null;
+                foreach (var p in _pieces) if (s.x >= p.corner.x && s.y >= p.corner.y && s.x < p.corner.x + p.each && s.y < p.corner.y + p.each) { on = p; break; }
+                if (on == null) { _px[z * n + x] = default; continue; }
+                float u = (s.x - on.corner.x) / on.each * 2f, v = (s.y - on.corner.y) / on.each * 2f;
+                int qx = Mathf.Min(1, (int)u), qz = Mathf.Min(1, (int)v);
+                var pic = below[TiledWorld.BelowIn(qz * 2 + qx, on.tile.variety, below.Count)].clip.under;
+                int px = Mathf.Clamp((int)((u - qx) * res), 0, res - 1), pz = Mathf.Clamp((int)((v - qz) * res), 0, res - 1);
+                Color c = pic[pz * res + px];
+                c.a = 0f;
+                _px[z * n + x] = c;
+            }
+            _tex.SetPixels(_px);
+            _tex.Apply();
+        }
+
+        /// <summary>The layer just below's chunks by variety, if all have pictures (null: the bottom, or not yet).</summary>
+        List<TiledWorld.Tile> BelowShown()
+        {
+            if (_below.Count == 0) return null;
+            var below = new List<TiledWorld.Tile>();
+            foreach (var p in _below[0].pieces) { if (p.tile.clip?.under == null) return null; below.Add(p.tile); }
+            if (below.Count == 0) return null;
+            below.Sort((x, y) => x.variety.CompareTo(y.variety));
+            return below;
+        }
+
+        /// <summary>The filmed chunks of the layer below, one for each place one lies in a chunk on screen.</summary>
+        void BuildFilms()
+        {
+            if (_below.Count == 0) return;
+            var below = new List<TiledWorld.Tile>();
+            foreach (var p in _below[0].pieces) below.Add(p.tile);
+            below.Sort((x, y) => x.variety.CompareTo(y.variety));
+            if (below.Count == 0) return;
+            foreach (var p in _pieces)
+                for (int q = 0; q < 4; q++)
+                {
+                    var t = below[TiledWorld.BelowIn(q, p.tile.variety, below.Count)];
+                    var w = t.sim.world;
+                    float side = Mathf.Max(1e-9f, w.activeW * w.cellSize), each = p.each * 0.5f;
+                    var f = new Filmed { tile = t, corner = p.corner + new Vector2((q % 2) * each, (q / 2) * each), magnify = each / side };
+                    f.view = new CreatureViews(_root) { magnify = f.magnify };
+                    var fc = f;
+                    f.view.placeAt = pos =>
+                    {
+                        var tw = fc.tile.sim.world;
+                        float x0 = -tw.extent * 0.5f, sd = tw.activeW * tw.cellSize;
+                        var s = fc.corner + new Vector2(Mod(pos.x - x0, sd), Mod(pos.y - x0, sd)) * fc.magnify;
+                        return new Vector3(s.x, Height(s), s.y);
+                    };
+                    _filmed.Add(f);
+                }
+        }
+
+        /// <summary>Plays the films of the layer below at <see cref="TiledWorld.Clip.FilmFps"/> steps a second, on a loop; and, under the
+        /// camera, the deeper layers' films as it comes close enough to see them.</summary>
+        void SyncFilms(Camera cam, float detailDistance, float drawDistance)
+        {
+            foreach (var f in _filmed) PlayFilm(f, cam, drawDistance);
+            SyncDeep(cam, drawDistance);
+        }
+
+        readonly Dictionary<Creature, CreatureViews.FilmSpot> _next = new Dictionary<Creature, CreatureViews.FilmSpot>();
+
+        /// <summary>One filmed chunk's bodies at the film's step for now (whole animated bodies at any distance). Designer 2026-12-16:
+        /// between two filmed steps each body slides from one spot to the next and turns between its headings (not across the loop's
+        /// seam, nor where it wrapped round its chunk's edge).</summary>
+        void PlayFilm(Filmed f, Camera cam, float drawDistance)
+        {
+            float t = Time.realtimeSinceStartup * TiledWorld.Clip.FilmFps;
+            int tick = Mathf.FloorToInt(t);
+            float k = t - tick;
+            _spots.Clear();
+            var clip = f.tile?.clip;
+            if (f.tile?.sim != null && clip != null && clip.filmed > 0)
+            {
+                bool slide = clip.filmed > 1 && Mod(tick, clip.filmed) < clip.filmed - 1;
+                _next.Clear();
+                if (slide) foreach (var s in clip.Moment(tick + 1)) _next[s.body] = s;
+                var w = f.tile.sim.world;
+                float half = 0.5f * w.activeW * w.cellSize;
+                foreach (var s in clip.Moment(tick))
+                {
+                    if (slide && _next.TryGetValue(s.body, out var n) && Mathf.Abs(n.pos.x - s.pos.x) < half && Mathf.Abs(n.pos.y - s.pos.y) < half)
+                    { var m = s; m.pos = Vector2.Lerp(s.pos, n.pos, k); m.heading = Mathf.LerpAngle(s.heading, n.heading, k); _spots.Add(m); }
+                    else _spots.Add(s);
+                }
+            }
+            f.view.detailDistance = drawDistance; f.view.drawDistance = drawDistance;
+            f.view.SyncReplay(f.tile?.sim != null ? f.tile.Pop : null, _spots, cam);
+        }
+
+        // ---- Designer 2026-12-16: zoom-in films. Coming close, the layers deeper than the one just below play their films too, only
+        // around the point the camera looks at: a layer once its chunks are at least DeepShare of the camera's distance across on screen. ----
+
+        /// <summary>How big (a share of the camera's distance) a deeper layer's chunks must look before their films play.</summary>
+        public const float DeepShare = 0.15f;
+        List<List<TiledWorld.Tile>> _steps;
+        readonly List<Filmed> _deep = new List<Filmed>();
+        readonly HashSet<Vector2> _deepSeen = new HashSet<Vector2>();
+
+        /// <summary>Deeper films drawn now.</summary>
+        public int DeepFilms { get; private set; }
+
+        Piece PieceAt(Vector2 s)
+        {
+            foreach (var p in _pieces) if (s.x >= p.corner.x && s.y >= p.corner.y && s.x < p.corner.x + p.each && s.y < p.corner.y + p.each) return p;
+            return null;
+        }
+
+        /// <summary>The chunk <paramref name="depth"/> layers below the one shown that lies at a point on screen (laid as the pictures are).</summary>
+        bool ChunkAt(Vector2 s, int depth, out TiledWorld.Tile tile, out Vector2 corner, out float each)
+        {
+            tile = null; corner = default; each = 0f;
+            var p = PieceAt(s);
+            if (p == null || _steps == null) return false;
+            tile = p.tile; corner = p.corner; each = p.each;
+            for (int d = 1; d <= depth; d++)
+            {
+                if (Step - d < 0) return false;
+                var layer = _steps[Step - d];
+                if (layer.Count == 0) return false;
+                each *= 0.5f;
+                int qx = s.x >= corner.x + each ? 1 : 0, qz = s.y >= corner.y + each ? 1 : 0;
+                corner += new Vector2(qx * each, qz * each);
+                tile = layer[TiledWorld.BelowIn(qz * 2 + qx, tile.variety, layer.Count)];
+            }
+            return tile?.sim != null;
+        }
+
+        Filmed NewDeep()
+        {
+            var f = new Filmed();
+            f.view = new CreatureViews(_root);
+            var fc = f;
+            f.view.placeAt = pos =>
+            {
+                var tw = fc.tile.sim.world;
+                float x0 = -tw.extent * 0.5f, sd = tw.activeW * tw.cellSize;
+                var s = fc.corner + new Vector2(Mod(pos.x - x0, sd), Mod(pos.y - x0, sd)) * fc.magnify;
+                return new Vector3(s.x, Height(s), s.y);
+            };
+            _deep.Add(f);
+            return f;
+        }
+
+        void SyncDeep(Camera cam, float drawDistance)
+        {
+            int used = 0;
+            if (cam != null && _steps != null && Step >= 2)
+            {
+                var focus = Focus(cam);
+                float dist = Vector3.Distance(cam.transform.position, new Vector3(focus.x, Height(focus), focus.y));
+                var on = PieceAt(focus);
+                float size = on != null ? on.each * 0.5f : 0f;
+                for (int d = 2; on != null && d <= Step; d++)
+                {
+                    size *= 0.5f;
+                    if (size < dist * DeepShare) break;
+                    _deepSeen.Clear();
+                    for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var s = focus + new Vector2(dx, dz) * size;
+                        if (!ChunkAt(s, d, out var tile, out var corner, out float each) || !_deepSeen.Add(corner)) continue;
+                        if (tile.clip == null || tile.clip.filmed == 0) continue;
+                        var f = used < _deep.Count ? _deep[used] : NewDeep();
+                        used++;
+                        var w = tile.sim.world;
+                        f.tile = tile; f.corner = corner; f.magnify = each / Mathf.Max(1e-9f, w.activeW * w.cellSize);
+                        f.view.magnify = f.magnify;
+                        PlayFilm(f, cam, drawDistance);
+                    }
+                }
+            }
+            DeepFilms = used;
+            for (int i = used; i < _deep.Count; i++) { _spots.Clear(); _deep[i].view.SyncReplay(null, _spots, cam); }
+        }
+        /// <summary>The bottom layer's ground: its own base materials as they look now (twice a second).</summary>
+        void PaintOwn()
         {
             float now = Time.realtimeSinceStartup;
             if (now - _paintedAt < 0.5f || _tex == null) return;
@@ -353,7 +593,8 @@ namespace Evolution.Sim
             {
                 int n = 0;
                 foreach (var p in _pieces) if (p.view != null) n += p.view.RigCount + p.view.ImpostorCount;
-                foreach (var b in _below) foreach (var p in b.pieces) if (p.view != null) n += p.view.RigCount + p.view.ImpostorCount;
+                foreach (var f in _filmed) n += f.view.RigCount + f.view.ImpostorCount;
+                foreach (var f in _deep) n += f.view.RigCount + f.view.ImpostorCount;
                 return n;
             }
         }
@@ -364,26 +605,10 @@ namespace Evolution.Sim
             foreach (var p in _pieces)
             {
                 if (p.tile.sim == null) continue;
-                p.view.detailDistance = detailDistance; p.view.drawDistance = drawDistance;
+                p.view.detailDistance = drawDistance; p.view.drawDistance = drawDistance;   // (designer 2026-12-16: whole animated bodies at any distance)
                 p.view.Sync(p.tile.Pop, cam);
             }
-            // The steps below: their chunks' copies nearest the point the camera looks at, each with the chunk's bodies on it.
-            var focus = Focus(cam);
-            foreach (var b in _below)
-            {
-                if (!b.bodies) continue;
-                var blocks = Nearest(b, focus);
-                foreach (var p in b.pieces)
-                {
-                    if (p.tile.sim == null || p.view == null) continue;
-                    p.view.repeats.Clear();
-                    var first = p.corner + new Vector2(b.each * 0.5f, b.each * 0.5f);
-                    foreach (var o in blocks) p.view.repeats.Add(o);
-                    p.view.repeats.Sort((u, v) => (first + u - focus).sqrMagnitude.CompareTo((first + v - focus).sqrMagnitude));
-                    p.view.detailDistance = detailDistance; p.view.drawDistance = drawDistance;
-                    p.view.Sync(p.tile.Pop, cam);
-                }
-            }
+            SyncFilms(cam, detailDistance, drawDistance);   // (designer 2026-12-16: the layer below's bodies as filmed; nothing deeper is drawn)
         }
 
         /// <summary>The point on the ground the camera looks at (the middle of the step without a camera).</summary>
@@ -439,7 +664,7 @@ namespace Evolution.Sim
             foreach (var b in _below) foreach (var p in b.pieces) foreach (var c in p.tile.Pop.creatures) if (OwnBody(c)) smaller++;
             string side = Side < 0.01f ? $"{Side * 1000f:0.#} mm" : Side < 1f ? $"{Side * 100f:0.#} cm" : $"{Side:0.#} m";
             string doing = eating + fighting + breeding + moving > 0 ? $" — now: {eating} eating, {fighting} attacking, {breeding} breeding, {moving} on the move" : "";
-            string under = _below.Count > 0 ? $"; the {_below.Count} smaller step{(_below.Count > 1 ? "s" : "")} laid over its ground ({smaller} bodies, drawn again and again)" : "";
+            string under = _below.Count > 0 ? $"; its ground is the layer below: its pictures, with its {smaller} bodies played from their films" : "";
             return $"{side} {(_pieces.Count > 1 ? $"× {_pieces.Count} chunks side by side" : "(the whole biome)")}: {bodies} bodies, {forms} forms" + (ins > 0 ? $" (and {ins} visitors from the steps above, not drawn)" : "") + doing + under
                    + $"; day {(_pieces.Count > 0 ? _pieces[0].tile.sim.Day : 0f):0.#} here";
         }
@@ -448,6 +673,10 @@ namespace Evolution.Sim
         {
             foreach (var p in _pieces) p.view?.Clear();
             foreach (var b in _below) foreach (var p in b.pieces) p.view?.Clear();
+            foreach (var f in _filmed) f.view.Clear();
+            _filmed.Clear(); _versionsShown = -1;
+            foreach (var f in _deep) f.view.Clear();
+            _deep.Clear(); _steps = null;
             Instancing.Kill(_ground);
             Instancing.Kill(_mesh);
             Instancing.Kill(_tex);

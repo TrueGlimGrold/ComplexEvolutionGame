@@ -413,6 +413,7 @@ namespace Evolution.Sim
             }
             if (InMenu || Sim == null) return;
             Shortcuts();
+            KeepFilming();
             SmokeTest();
             Autosave();
             UpdateAhead();
@@ -486,12 +487,50 @@ namespace Evolution.Sim
             if (!MaxAllowed) fastForward = false;
         }
 
-        /// <summary>Keys: 1-5 speeds, F5 quick save, F9 quick load, C follow, Esc cancels a pending click.</summary>
+
+        // ---- Designer 2026-12-16: two modes. Simulate runs as fast as it can, nothing filmed or drawn; Watch runs slowly, with every
+        // layer's pictures taken anew and the ladder's chunks filmed for the view. Leaving Watch drops the films and pictures, so a run
+        // holds video only while it is being watched. ----
+
+        /// <summary>The speed Watch runs at: living speed (a sim day holds settings.crawlSecondsPerDay seconds of the bodies' moving, so a second of it a second).</summary>
+        public float WatchSpeed => Sim != null ? 1f / Mathf.Max(1e-6f, Sim.settings.crawlSecondsPerDay) : 0.05f;
+        /// <summary>Watch mode (else Simulate). Runs start watched.</summary>
+        public bool Watching { get; private set; } = true;
+
+        /// <summary>Simulate: as fast as it can (the fastest speed allowed when Max is off in the settings).</summary>
+        public void Simulate()
+        {
+            Watching = false;
+            paused = false;
+            if (MaxAllowed) fastForward = true;
+            else SetSpeed(MaxDaysPerSecond);
+            KeepFilming();
+        }
+
+        /// <summary>Watch: pictures and films taken anew, shown on every layer.</summary>
+        public void Watch()
+        {
+            Watching = true;
+            SetSpeed(WatchSpeed);
+            paused = false;
+            KeepFilming();
+        }
+
+        /// <summary>Films while watched, none while simulating (each frame: the F key and the menus switch the mode too). On starting,
+        /// every layer's pictures are taken and a minute of the bodies' own time filmed at once, so the view has them.</summary>
+        void KeepFilming()
+        {
+            if (Tiles == null) return;
+            if (!Watching) { if (Tiles.filming) Tiles.StopFilming(); return; }
+            if (Tiles.filming) return;
+            Tiles.StartFilming();
+            if (Running) StepWorld(Tiles.FilmDays);   // (a minute of the bodies' own time filmed at once)
+        }
+        /// <summary>Keys: F5 quick save, F9 quick load, C follow, Esc cancels a pending click.</summary>
         void Shortcuts()
         {
             if (GUIUtility.keyboardControl != 0) return;   // typing in a text field
-            for (int i = 0; i < SpeedMultipliers.Length; i++)
-                if (Input.GetKeyDown(KeyCode.Alpha1 + i)) SetSpeed(SpeedMultipliers[i]);
+            // (designer 2026-12-16: two modes only, Simulate and Watch; F switches between them)
             if (Input.GetKeyDown(KeyCode.F5)) SavePopulation("quicksave");
             if (Input.GetKeyDown(KeyCode.F9) && System.IO.File.Exists(PopulationFile.PathFor("quicksave"))) RequestLoad("quicksave");
             if (Input.GetKeyDown(KeyCode.C)) follow = !follow;
@@ -598,14 +637,17 @@ namespace Evolution.Sim
             var orbit = cam != null ? cam.GetComponent<OrbitCamera>() : null;
             if (orbit == null) return;
             Vector3? goal = null;
-            if (SelectedCreature != null && !SelectedCreature.dead)
-                goal = Sim.world.At(ShownPos(SelectedCreature, SelectedCreature.pos), Mathf.Max(SelectedCreature.form.Radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)));
+            float shownMag = 1f;
+            // (designer 2026-12-16: in the ladder view, where its chunk is drawn, magnified)
+            if (SelectedCreature != null && !SelectedCreature.dead &&
+                ShownAt(SelectedCreature, SelectedCreature.pos, Mathf.Max(SelectedCreature.form.Radius * 2f, 0.5f * Creatures.CreaturePopulation.HeightNow(SelectedCreature)), out var shown, out shownMag))
+                goal = shown;
             if (!goal.HasValue) return;
             float k = 1f - Mathf.Exp(-6f * Time.deltaTime);
             orbit.target = Vector3.Lerp(orbit.target, goal.Value, k);
             // Starting to follow: come in close enough to see it (roadmap step 113).
             if (SelectedCreature == null) return;
-            float size = Creatures.CreaturePopulation.Reach(SelectedCreature);
+            float size = Creatures.CreaturePopulation.Reach(SelectedCreature) * shownMag;
             float want = Mathf.Clamp(size * 6f, orbit.minDistance, orbit.maxDistance);
             if (!_followWasOn) _followZoom = true;
             if (_followZoom)
@@ -661,7 +703,7 @@ namespace Evolution.Sim
                     { bestT = hit; bestCreature = c; }
                 }
             // Phase 22 worlds: the bodies live in the biome tiles, drawn over the painted squares.
-            var tileBody = LadderOn ? null : _tileViews?.Pick(ray, ref bestT);   // (nothing is picked in the ladder view yet)
+            var tileBody = LadderOn ? _ladderView?.Pick(ray, ref bestT) : _tileViews?.Pick(ray, ref bestT);   // (designer 2026-12-16: the ladder view's bodies, as drawn)
             if (tileBody != null) bestCreature = tileBody;
             SelectedCreature = bestCreature;
         }
@@ -688,14 +730,15 @@ namespace Evolution.Sim
             if (creatureOn)
             {
                 var c = SelectedCreature;
-                SetCircle(_canopyRing, Sim.world.At(ShownPos(c, c.pos), 0.05f), Creatures.CreaturePopulation.Reach(c) * 0.7f);
+                // (designer 2026-12-16: in the ladder view, on its chunk as drawn; no rings when it is not on screen)
+                if (!ShownAt(c, c.pos, 0.05f, out var at, out float mag)) { _canopyRing.enabled = false; return; }
+                SetCircle(_canopyRing, at, Creatures.CreaturePopulation.Reach(c) * 0.7f * mag);
                 if (!c.aim.None)
                 {
                     // What it is aiming at (any target): a ring around it.
-                    _rootRing.enabled = true;
                     var p = c.aim.Pos;
                     float r = c.aim.body != null ? Creatures.CreaturePopulation.Reach(c.aim.body) * 0.7f : 0.5f;
-                    SetCircle(_rootRing, Sim.world.At(ShownPos(c, p), 0.06f), r);
+                    if (ShownAt(c, p, 0.06f, out var aimAt, out _)) { _rootRing.enabled = true; SetCircle(_rootRing, aimAt, r * mag); }
                 }
             }
         }

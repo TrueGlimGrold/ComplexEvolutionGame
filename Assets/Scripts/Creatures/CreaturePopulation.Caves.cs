@@ -199,7 +199,7 @@ namespace Evolution.Creatures
         float LinkCost(Creature c, in NavLink l, in NavNode from)
         {
             var card = c.form.CardFor(c.Wounded);   // (229c)
-            float len = Mathf.Max(0.1f, l.length);
+            float len = Mathf.Max(1e-6f, l.length);   // (designer 2026-12-16: no size floor; only never zero)
             if (card == null)
             {
                 if (l.need == NavNeed.Walk) return len;

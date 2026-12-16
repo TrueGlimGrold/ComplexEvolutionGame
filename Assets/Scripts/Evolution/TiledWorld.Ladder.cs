@@ -69,6 +69,12 @@ namespace Evolution.Sim
         /// <summary>The side of a piece of ground (m).</summary>
         static float SideOf(Tile t) { var w = t.sim.world; return w.activeW * w.cellSize; }
 
+        /// <summary>Designer 2026-12-16: the top of every ladder: 1 mm doubled 20 times (1048.6 m). Bodies start small, low on it; the top gives room to grow and shows the bigger world.</summary>
+        public const int TopLevel = 20;
+        /// <summary>The evolution scene's ladders go up to the top (the world scene, which never writes saves, paints biomes on small squares: its tiles are as big as their species need).</summary>
+        bool ToTop => settings.scaleLadder && settings.keepBiomeLevels;
+        public static float TopSide => CreaturePopulation.SmallestSide * Mathf.Pow(CreaturePopulation.ScaleStep, TopLevel);
+
         /// <summary>Designer 2026-12-15: the chunks each scale below the top has, run side by side (the top has one: the tile).</summary>
         public const int Varieties = Evolution.World.BlockBiome.Varieties;
 
@@ -217,6 +223,7 @@ namespace Evolution.Sim
             var topRung = ladder.FirstOrDefault(g => g.top);
             // Only species that have had 20 bodies size the ladder (a room guessed from a few bodies, times 20, is no measure).
             float tileSide = scales.Count > 0 ? scales[scales.Count - 1].side : SideOf(top);
+            if (ToTop) tileSide = Mathf.Max(tileSide, TopSide);   // (designer 2026-12-16: the ladder always goes up to about 1 km; more if a species needs it)
             ResizeTile(top, tileSide);   // (first, so bodies moving onto it spread over the ground it will have)
             _tileSide = tileSide;   // (and if its ground is made again after the day, the size it will be)
             // The chunks wanted: one scale (4 chunks side by side) per scale below the tile's, smallest first (ones already that size are kept).
@@ -596,7 +603,7 @@ namespace Evolution.Sim
         /// </summary>
         void PlaceStandIns(Tile top)
         {
-            if (!settings.standIns) return;
+            // (designer 2026-12-16: stand-ins are simulated, never drawn or filmed)
             for (int i = 0; i < top.rungs.Count; i++)
             {
                 var r = top.rungs[i];
@@ -612,7 +619,7 @@ namespace Evolution.Sim
                     float chance = area / Mathf.Max(1e-9f, GroundOf(p));
                     if (chance <= 0f) continue;
                     foreach (var c in p.Pop.creatures.Where(c => !c.dead && !c.Visitor).ToList())
-                        if (_rng.NextDouble() < chance) r.Pop.AddStandIn(c, p.Pop);
+                        if (settings.standIns && _rng.NextDouble() < chance) r.Pop.AddStandIn(c, p.Pop);
                 }
             }
         }

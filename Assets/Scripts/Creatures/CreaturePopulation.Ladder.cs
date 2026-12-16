@@ -329,7 +329,7 @@ namespace Evolution.Creatures
             for (int k = 0; k < change; k++)
             {
                 var m = alive[_rng.Next(alive.Count)];
-                float spread = Mathf.Max(0.01f, m.form.Length);
+                float spread = m.form.Length;   // (designer 2026-12-16: no size floor)
                 var baby = Spawn(m.pos + new Vector2(Rand(-spread, spread), Rand(-spread, spread)), m.form.body.cost * 2f * birth, m.form, _sim.settings.creatureNutrition ? 0.75f : 1f);
                 baby.growth = birth;
                 baby.age = 0f;

@@ -112,17 +112,18 @@ namespace Evolution.EditorTools
                     Check(scale.All(x => x.Pop.creatures.Any(c => !c.dead && !c.Visitor)), $"and each holds the species, run apart ({string.Join(", ", scale.Select(x => x.Pop.creatures.Count(c => !c.dead && !c.Visitor)))} bodies)");
                     {
                         // The ladder view: every step from the bottom to the top builds and says what it shows.
+                        tw.StartFilming();   // (designer 2026-12-16: pictures only while watched)
                         var go = new GameObject("ladder view test");
                         var view = new LadderView(go.transform);
                         var steps = LadderView.Steps(ft);
                         var lines = new List<string>();
                         for (int s = 0; s < steps.Count; s++) { view.Show(ft, s); view.Sync(null, 50f, 800f); lines.Add(view.Describe()); }
-                        // Designer 2026-12-16: the top is drawn as every step is, with the steps below laid over its ground and their bodies on it.
+                        // Designer 2026-12-16: the top draws only its own bodies; its ground is the layer below's clips (no body below is drawn).
                         view.Show(ft, steps.Count - 1); view.Sync(null, 50f, 800f);
                         int topOwn = ft.Pop.creatures.Count(c => !c.dead && !c.Visitor), lowOwn = steps[0].Sum(t => t.Pop.creatures.Count(c => !c.dead && !c.Visitor));
                         string topLine = view.Describe();
-                        Check(topLine.Contains("laid over") && (lowOwn == 0 || view.Drawn > topOwn),
-                              $"the top shows the steps below it as its ground's texture, their bodies drawn on it ({view.Drawn} drawn, {topOwn} its own, {lowOwn} below): {topLine}");
+                        Check(topLine.Contains("pictures") && steps[steps.Count - 2].All(r => r.clip?.under != null && r.clip.picture != null),
+                              $"the top shows the layer below as its ground: its pictures, its bodies from their films ({view.Drawn} drawn, {topOwn} its own, {lowOwn} at the bottom; {ft.rungs.Count(r => r.clip?.picture != null)} of {ft.rungs.Count} chunks have pictures): {topLine}");
                         // Designer 2026-12-16: the 4 chunks of a step flow into each other: across the seams the ground is continuous.
                         int cs = steps.FindIndex(l => l.Contains(chunk));
                         view.Show(ft, cs);

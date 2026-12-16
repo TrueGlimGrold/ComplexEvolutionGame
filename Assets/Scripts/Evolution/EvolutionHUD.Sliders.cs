@@ -29,14 +29,7 @@ namespace Evolution.Sim
             Row("How often a change adds sections, against any other one kind of change (1 = as often as each other kind).");
             s.moveCostFactor = SliderRow("Cost of moving", s.moveCostFactor, 0.1f, 5f, $"×{s.moveCostFactor:0.00}");
             Row("× the energy every body spends moving a metre (what its trials measured).");
-            if (!_run.fastForward)
-            {
-                float max = Mathf.Min(_run.MaxDaysPerSecond, 1000f);
-                float lg = Mathf.Log10(Mathf.Max(0.1f, _run.SpeedMultiplier));
-                float nl = SliderRow("World speed", lg, -1f, Mathf.Log10(max), $"{_run.SpeedMultiplier:0.##} days/s");
-                if (Mathf.Abs(nl - lg) > 1e-3f) _run.SetSpeed(Mathf.Pow(10f, nl));
-                Row("Simulated days per real second (the same as the speed buttons).");
-            }
+            // (designer 2026-12-16: no world speed slider: Simulate or Watch only)
             if (GUILayout.Button("Reset these to the defaults", _button))
             {
                 var d = new SimSettings();

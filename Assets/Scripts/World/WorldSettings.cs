@@ -18,6 +18,9 @@ namespace Evolution.World
         [Range(0.25f, 10f)] public float cellSize = 1f;
         [Tooltip("Height of the highest peak above the deepest sea floor, in metres.")]
         [Range(0.5f, 200f)] public float reliefMetres = 16f;
+        /// <summary>Designer 2026-12-16: the side (m) of the biome's own map, that its relief is the hills of (not saved; set when it is
+        /// sized to a simulation's grid). Ground of another size has hills in proportion.</summary>
+        [System.NonSerialized] public float reliefSide;
         /// <summary>Designer 2026-12-14: the ground is built bottom-up from 1 mm blocks of the biome's substances (<see cref="BlockBiome"/>), and
         /// its climate (temperature, rain) is the same everywhere. Off: the landscape generator's ground and climate.</summary>
         public bool blockGround;

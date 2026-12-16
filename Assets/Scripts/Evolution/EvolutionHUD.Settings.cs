@@ -116,7 +116,7 @@ namespace Evolution.Sim
             "Nothing is scripted: every body is built from layers of tissue, pays for itself in energy and nutrients, and passes its genes on with small mutations. " +
             "Whatever survives and breeds becomes common.\n\n" +
             "<b>A first look</b>\n" +
-            "• Space pauses. 1-5 set the speed (1× is one simulated day per second; 100× is a year in under four seconds).\n" +
+            "• Space pauses. Simulate runs as fast as it can; Watch runs slowly so you can see the bodies move (F switches).\n" +
             "• Click a body to inspect it; the tabs show its body, trials, family and life story.\n" +
             "• Graphs show the populations and the average traits over the years: that is evolution happening.\n" +
             "• Save often (F5); a world that has run for centuries is worth keeping.",
@@ -163,7 +163,7 @@ namespace Evolution.Sim
             "The setup screen offers the evolving biomes (two Paradises that never change, and biomes that harden as life fills them) and climate sliders. Harsh worlds are hard for life: that is the point.",
 
             "<b>Keys</b>\n" +
-            "• Space: pause.  1-5: Watch, 1×, 10×, 100×, 1000×.  F: Max (fast-forward, nothing drawn).\n" +
+            "• Space: pause.  F: Simulate (as fast as it can, nothing drawn) or Watch (slow; the layers pictured and filmed while you watch).\n" +
             "• Click: inspect a body.  Esc: clear the selection / cancel a click tool.  C: follow the selection.\n" +
             "• F5: quick save.  F9: quick load.  H: this help.  Ctrl +/-: interface size.\n\n" +
             "<b>Camera</b>\n" +
@@ -194,7 +194,7 @@ namespace Evolution.Sim
         {
             "Welcome! This world's bodies evolve on their own. Press <b>Space</b> to pause and again to go on.",
             "Click a <b>body</b> to inspect it. Its Body tab shows its layers; Family shows where it came from.",
-            "Speed up time with <b>3</b> (10×) or <b>4</b> (100×). Moving bodies arrive after a few years; every new body runs its own physics trials first.",
+            "Press <b>Simulate</b> (or F) to run as fast as it can. Moving bodies arrive after a few years; every new body runs its own physics trials first.",
             "Click a <b>moving body</b> when one comes, then look at its <b>Trials</b> tab: what it can do.",
             "Open <b>Graphs</b> to watch populations and average traits change over the years.",
             "Try the <b>Designer</b>: build a body, run its trials and drop it into the world. Press <b>H</b> any time for help. Have fun!",
@@ -208,7 +208,7 @@ namespace Evolution.Sim
             {
                 case 0: return _tutorialPaused;
                 case 1: return _run.SelectedCreature != null;
-                case 2: return !_run.paused && (_run.fastForward || _run.SpeedMultiplier >= 10f);
+                case 2: return !_run.paused && !_run.Watching;
                 case 3: return _run.SelectedCreature != null;
                 case 4: return panel == Panel.Graphs;
                 case 5: return panel == Panel.Designer;

@@ -27,6 +27,8 @@ namespace Evolution.Sim
         public class Tile
         {
             public string biome;
+            /// <summary>Designer 2026-12-16: a chunk's looping pictures of its last days (not saved: made again as it runs).</summary>
+            public Clip clip;
             public int lineage, seed, mapSeed;
             /// <summary>Phase 31 (step 259): the kind of ground this tile stands for (<see cref="GroundClasses"/>; -1: any).</summary>
             public int groundClass = -1;
@@ -198,14 +200,16 @@ namespace Evolution.Sim
 
         /// <summary>The ground of a tile: a map of its biome made from a seed, from inside the biome (not its coast).</summary>
         /// <param name="level">Designer 2026-12-15: a chunk of the ladder: the scale (0: 1 mm, by twos) and variety of the blocks it stands on, and
-        /// its relief a share of the tile's (-1: the tile's own ground).</param>
+        /// (-1: the tile's own ground). <paramref name="relief"/> is no longer used (hills follow the ground's size; kept for old callers).</param>
         static WorldMap TileGround(SimSettings ts, string biome, int mapSeed, bool blocks = true, int level = -1, int variety = 0, float relief = 1f)
         {
             var ws = SimWorld.WorldSettingsFor(ts, biome);
             ws.edgeFalloff = 0f;
             ws.blockGround = blocks || level >= 0;
             ws.blockLevel = level; ws.blockVariety = variety;
-            ws.reliefMetres *= Mathf.Clamp01(relief);
+            // Designer 2026-12-16: hills in proportion to the ground's size: the biome's relief is for its own map; ground of any other
+            // size, a tile or a chunk at any scale, has hills that much higher or lower.
+            ws.reliefMetres *= ts.worldCells * ts.cellSize / Mathf.Max(1e-9f, ws.reliefSide > 0f ? ws.reliefSide : 128f);
             return WorldGenerator.Generate(ws, mapSeed);
         }
 
@@ -304,10 +308,12 @@ namespace Evolution.Sim
         /// needs (at most 1,000 a day), so small fast lives get as many events as long slow ones.</summary>
         void AdvanceAtPace(Tile t, float d)
         {
-            if (!settings.eventTime) { t.sim.Advance(d); return; }
-            float step = t.Pop.ShortestEventDays();
+            bool film = filming && t.rung >= 0 && t.top != null && t.top == watched;   // (designer 2026-12-16: the chunks of the ladder on screen are filmed)
+            if (!settings.eventTime && !film) { t.sim.Advance(d); return; }
+            float step = settings.eventTime ? t.Pop.ShortestEventDays() : float.MaxValue;
             int k = step >= d || step == float.MaxValue ? 1 : Mathf.Min(1000, Mathf.CeilToInt(d / step));
-            for (int i = 0; i < k; i++) t.sim.Advance(d / k);
+            if (film) k = Mathf.Max(k, Mathf.CeilToInt(d * Clip.Moments / FilmDays - 1e-3f));   // (designer 2026-12-16: filmed, a frame every 1/30 s of the bodies' own time)
+            for (int i = 0; i < k; i++) { t.sim.Advance(d / k); if (film && i >= k - Clip.Moments) FilmStep(t); }
         }
         /// <summary>One day of some tiles (and their rung chunks first: step 258's passes), with their year ends.</summary>
         void DayOf(List<Tile> list, float d, bool ownYears)
@@ -329,12 +335,20 @@ namespace Evolution.Sim
             }
             _yearBefore.Clear();
             foreach (var t in _awake) _yearBefore.Add(Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear));
+            // Designer 2026-12-16: a tile is the top of its ladder, about 1 km (its ground made again after the day if it is smaller).
+            if (ToTop) foreach (var t in _awake) if (t.rung < 0 && SideOf(t) < TopSide * 0.999f) ResizeTile(t, TopSide);
             foreach (var t in _awake) EnsureAllScales(t, SideOf(t));   // (designer 2026-12-16: every layer from 1 mm up, bodies or none)
             foreach (var t in _awake) HandDown(t, t.pressureDays);
             _chunks.Clear();
             foreach (var t in _awake) _chunks.AddRange(t.rungs);
             foreach (var r in _chunks) r.turnShare = TurnShare(r);   // (before they run side by side: it reads the whole ladder)
-            if (_chunks.Count > 0) RunAll(_chunks, r => ChunkDay(r, d), d);
+            // Designer 2026-12-16: the layers run one after another, smallest first (a layer's 4 chunks side by side), each then adding
+            // today's picture to its clip, so the layer above runs on what the layer below just did and is drawn from its pictures.
+            if (_chunks.Count > 0)
+            {
+                var layers = _chunks.GroupBy(r => BlockLevelOf(SideOf(r))).OrderBy(g => g.Key).Select(g => g.ToList()).ToList();
+                for (int li = 0; li < layers.Count; li++) RunAll(layers[li], r => { ChunkDay(r, d); RecordClip(r); }, d, li == layers.Count - 1);
+            }
             foreach (var t in _awake) { MaybeRelay(t); HandUp(t, d); }
             RunAll(_awake, t => AdvanceAtPace(t, d), d);
             for (int i = 0; i < _awake.Count; i++)
@@ -470,7 +484,7 @@ namespace Evolution.Sim
         /// processor core (each has its own bodies, ground and random numbers, so the order doesn't change what happens); their
         /// shared trials (physics, main thread only) run after the day.
         /// </summary>
-        void RunAll(List<Tile> list, System.Action<Tile> work, float d)
+        void RunAll(List<Tile> list, System.Action<Tile> work, float d, bool pumpAfter = true)
         {
             if (!settings.tilesParallel || list.Count < 2 || Day < 1f)   // the first day alone: shared look-up tables fill once
             {
@@ -488,7 +502,7 @@ namespace Evolution.Sim
             var others = System.Threading.Tasks.Task.Run(() => System.Threading.Tasks.Parallel.ForEach(sorted, work));
             try { work(big); }
             finally { others.Wait(); owner.pumpTrials = pumps; }
-            if (pumps) owner.PumpTrials(d);
+            if (pumps && pumpAfter) owner.PumpTrials(d);
         }
 
         /// <summary>

@@ -96,7 +96,8 @@ namespace Evolution.Sim
             OrbitCamera.GroundAt = p => ShownGround(new Vector2(p.x, p.z));
             var orbitCam = Camera.main != null ? Camera.main.GetComponent<OrbitCamera>() : null;
             if (orbitCam != null && (orbitCam.KeyMoved || orbitCam.flying)) follow = false;   // the player is steering
-            if (orbitCam != null) orbitCam.maxDistance = Mathf.Max(180f, Sim.world.extent * 1.3f);   // room to see a whole painted world
+            if (orbitCam != null) orbitCam.maxDistance = Mathf.Max(180f, Sim.world.extent * 1.3f, LadderOn ? LadderView.ShownSide * 8f : 0f);   // room to see a whole painted world (designer 2026-12-16: and to zoom far out from a ladder layer)
+            if (orbitCam != null && Camera.main != null) Camera.main.farClipPlane = Mathf.Max(Camera.main.farClipPlane, orbitCam.maxDistance * 2.5f);
             _groundViews?.Refresh(settings);
             float daysPerSecond = paused ? 0f : yearsPerSecond * EvolutionSim.DaysPerYear;
             UpdateSun(daysPerSecond);

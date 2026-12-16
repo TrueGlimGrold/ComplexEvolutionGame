@@ -134,6 +134,27 @@ namespace Evolution.Sim
             return true;
         }
 
+        /// <summary>
+        /// Designer 2026-12-16: where a body (or a point of its ground) is drawn, <paramref name="lift"/> of its own metres above it, and
+        /// how much it is magnified there. In the ladder view: on its chunk as shown (false if it is not on the step and section on screen);
+        /// else in the world.
+        /// </summary>
+        bool ShownAt(Creatures.Creature c, Vector2 p, float lift, out Vector3 at, out float magnify)
+        {
+            if (LadderOn)
+            {
+                magnify = 1f; at = default;
+                if (_ladderView == null) return false;
+                var w = _ladderView.Where(c, out magnify, p);
+                if (!w.HasValue) return false;
+                at = w.Value + Vector3.up * lift * magnify;
+                return true;
+            }
+            magnify = 1f;
+            at = Sim.world.At(ShownPos(c, p), lift);
+            return true;
+        }
+
         /// <summary>The height of what is shown under a point (the ladder view's ground when it is on).</summary>
         float ShownGround(Vector2 p) => LadderOn && _ladderView != null ? _ladderView.GroundAt(p) : Sim.world.GroundHeight(p);
 
