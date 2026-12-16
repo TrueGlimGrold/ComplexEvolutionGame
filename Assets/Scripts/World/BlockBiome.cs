@@ -100,26 +100,17 @@ namespace Evolution.World
             float spreadBelow = Spread(below);
             for (int v = 0; v < Varieties; v++)
             {
-                // Laid out in clusters: a smooth random field over the 8 × 8 places, cut into four bands, one variety each.
-                var field = new float[Grid * Grid];
-                for (int b = 0; b < 3; b++)
-                {
-                    float cx = (float)_rng.NextDouble() * Grid, cz = (float)_rng.NextDouble() * Grid, r = 1.5f + 3f * (float)_rng.NextDouble(), a = (float)_rng.NextDouble() * 2f - 1f;
-                    for (int z = 0; z < Grid; z++)
-                    for (int x = 0; x < Grid; x++)
-                    {
-                        float dx = Wrapped(x + 0.5f - cx), dz = Wrapped(z + 0.5f - cz);
-                        field[z * Grid + x] += a * Mathf.Exp(-(dx * dx + dz * dz) / (r * r));
-                    }
-                }
-                var order = new int[Grid * Grid];
-                for (int i = 0; i < order.Length; i++) order[i] = i;
-                System.Array.Sort(order, (p, q) => field[p].CompareTo(field[q]));
-                var bandOf = new int[Varieties];
-                for (int i = 0; i < Varieties; i++) bandOf[i] = i;
-                for (int i = Varieties - 1; i > 0; i--) { int j = _rng.Next(i + 1); (bandOf[i], bandOf[j]) = (bandOf[j], bandOf[i]); }
+                // Designer 2026-12-15: each place takes a variety of the scale below at random (two of one variety may lie side by side), so
+                // its average differs from the other varieties'. (Before, every 2 × 2 held each of the 4 varieties once: every variety
+                // above 1 mm was the same average and the same height, so the ground above 2 mm came out flat and of one material.)
                 var layout = new int[Grid * Grid];
-                for (int k = 0; k < order.Length; k++) layout[order[k]] = bandOf[k * Varieties / order.Length];
+                for (int tries = 0; tries < 20; tries++)
+                {
+                    for (int i = 0; i < layout.Length; i++) layout[i] = _rng.Next(Varieties);
+                    bool repeat = false;
+                    for (int u = 0; u < v && !repeat; u++) repeat = SameMix(vs[u].layout, layout);
+                    if (!repeat) break;   // (each variety of a scale its own mix, when one can be found)
+                }
                 // Simulated: soft ground higher than its neighbour wears down into it.
                 var h = new float[Grid * Grid];
                 var hard = new float[Grid * Grid];
@@ -161,6 +152,16 @@ namespace Evolution.World
             return vs;
         }
 
+        /// <summary>Two layouts of the same varieties (in any places): the same mix.</summary>
+        static bool SameMix(int[] a, int[] b)
+        {
+            var n = new int[Varieties];
+            foreach (int x in a) n[x]++;
+            foreach (int x in b) n[x]--;
+            foreach (int k in n) if (k != 0) return false;
+            return true;
+        }
+
         static float Wrapped(float d) { d %= Grid; if (d > Grid * 0.5f) d -= Grid; if (d < -Grid * 0.5f) d += Grid; return d; }
 
         static float Spread(Variety[] vs)
@@ -174,10 +175,15 @@ namespace Evolution.World
         /// The ground at a point (metres from the ground's corner), read down the scales from the biggest block to the smallest no
         /// smaller than <paramref name="cell"/>: its height (relative) and what it is made of.
         /// </summary>
-        public float Sample(float x, float z, float cell, float[] conc)
+        public float Sample(float x, float z, float cell, float[] conc) => Sample(x, z, cell, conc, levels.Count - 1, 0);
+
+        /// <summary>Designer 2026-12-15: the same, read down from one variety of one scale (a chunk of the ladder stands on it: a 1 mm
+        /// variety is one block, of its own hardness and nutrient; a 2 mm one, the 2 × 2 of 1 mm varieties it was laid out from; and so on).</summary>
+        public float Sample(float x, float z, float cell, float[] conc, int level, int variety)
         {
-            int top = levels.Count - 1;
-            var v = levels[top][0];
+            BuildUpTo(SideOf(level));
+            int top = Mathf.Clamp(level, 0, levels.Count - 1);
+            var v = levels[top][Mathf.Clamp(variety, 0, Varieties - 1)];
             float h = v.height;
             for (int k = top; k > 0; k--)
             {

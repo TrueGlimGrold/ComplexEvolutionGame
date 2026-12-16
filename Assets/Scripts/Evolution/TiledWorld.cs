@@ -35,6 +35,10 @@ namespace Evolution.Sim
             /// <summary>Phase 31 (step 255): the chunks of its smaller rungs, smallest first (on a chunk: its rung, its tile and what it keeps).</summary>
             public List<Tile> rungs = new List<Tile>();
             public int rung = -1;
+            /// <summary>Designer 2026-12-15: a chunk is one of the 4 varieties of its scale (each on its own variety of the blocks, run side by side;
+            /// the scale above is laid out from them), and the blocks' scale it stands on (0: 1 mm; -1: a tile, or a chunk from an old save).</summary>
+            public int variety, blockLevel = -1;
+            public float relief = 1f;
             public Tile top;
             public SavedChunk saved;
             public float lastCopyDay = -999f;
@@ -183,11 +187,15 @@ namespace Evolution.Sim
         }
 
         /// <summary>The ground of a tile: a map of its biome made from a seed, from inside the biome (not its coast).</summary>
-        static WorldMap TileGround(SimSettings ts, string biome, int mapSeed, bool blocks = true)
+        /// <param name="level">Designer 2026-12-15: a chunk of the ladder: the scale (0: 1 mm, by twos) and variety of the blocks it stands on, and
+        /// its relief a share of the tile's (-1: the tile's own ground).</param>
+        static WorldMap TileGround(SimSettings ts, string biome, int mapSeed, bool blocks = true, int level = -1, int variety = 0, float relief = 1f)
         {
             var ws = SimWorld.WorldSettingsFor(ts, biome);
             ws.edgeFalloff = 0f;
-            ws.blockGround = blocks;   // designer 2026-12-14: a biome's ground is built from 1 mm blocks, its climate the same everywhere
+            ws.blockGround = blocks || level >= 0;
+            ws.blockLevel = level; ws.blockVariety = variety;
+            ws.reliefMetres *= Mathf.Clamp01(relief);
             return WorldGenerator.Generate(ws, mapSeed);
         }
 

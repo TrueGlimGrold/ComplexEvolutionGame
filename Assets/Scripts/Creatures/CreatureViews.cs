@@ -43,6 +43,8 @@ namespace Evolution.Creatures
         public System.Func<float, float> turnHeading;
         float H(float h) => turnHeading != null ? turnHeading(h) : h;
         public System.Func<Creature, bool> show;
+        /// <summary>Designer 2026-12-15, the ladder view: how many times bigger than life bodies are drawn (a 1 mm chunk fills the screen).</summary>
+        public float magnify = 1f;
 
         /// <summary>Metres from the camera within which creatures are animated rigs.</summary>
         public float detailDistance = 50f;
@@ -91,7 +93,7 @@ namespace Evolution.Creatures
             {
                 if (show != null && !show(c)) continue;
                 var center = placeAt != null ? placeAt(c.pos) : pop.Pos3(c);   // on its cave floor when underground (step 172)
-                float scale = CreaturePopulation.LengthScale(c);
+                float scale = CreaturePopulation.LengthScale(c) * magnify;
                 float L = c.form.Length;
                 if (cam != null)
                 {

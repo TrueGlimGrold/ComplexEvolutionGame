@@ -83,8 +83,8 @@ namespace Evolution.Sim
             float half = w.extent * 0.5f + margin;
             p.x = Mathf.Clamp(p.x, -half, half); p.z = Mathf.Clamp(p.z, -half, half);
             p.y = Mathf.Min(p.y, 2000f);
-            if (w.InCave(p)) return p;
-            float g = w.GroundHeight(new Vector2(p.x, p.z)) + 0.3f;
+            if (!LadderOn && w.InCave(p)) return p;
+            float g = ShownGround(new Vector2(p.x, p.z)) + (LadderOn ? 0.05f : 0.3f);
             if (p.y < g) p.y = g;
             return p;
         }
@@ -93,7 +93,7 @@ namespace Evolution.Sim
         {
             if (Sim == null) return;
             OrbitCamera.Keep = KeepCamera;
-            OrbitCamera.GroundAt = p => Sim.world.GroundHeight(new Vector2(p.x, p.z));
+            OrbitCamera.GroundAt = p => ShownGround(new Vector2(p.x, p.z));
             var orbitCam = Camera.main != null ? Camera.main.GetComponent<OrbitCamera>() : null;
             if (orbitCam != null && (orbitCam.KeyMoved || orbitCam.flying)) follow = false;   // the player is steering
             if (orbitCam != null) orbitCam.maxDistance = Mathf.Max(180f, Sim.world.extent * 1.3f);   // room to see a whole painted world

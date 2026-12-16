@@ -204,7 +204,7 @@ namespace Evolution.Sim
         void TearDown()
         {
             Sim?.creatures?.trials.Clear();
-            _tileViews?.Clear(); _tileViews = null; Tiles = null;
+            _tileViews?.Clear(); _tileViews = null; Tiles = null; ClearLadder();
             Log?.Dispose();
             Log = null;
             _creatureViews?.Clear();
@@ -292,7 +292,7 @@ namespace Evolution.Sim
             UsedSeed = seed != 0 ? seed : System.Environment.TickCount & 0x7fffffff;
             _lastAutosaveYear = -1f;
             CancelClick();
-            _tileViews?.Clear(); _tileViews = null; Tiles = null;
+            _tileViews?.Clear(); _tileViews = null; Tiles = null; ClearLadder();
             bool tiled = settings.biomeTiles && settings.regions != null && settings.regions.Valid;
             var simSettings = settings;
             if (tiled)
@@ -363,7 +363,7 @@ namespace Evolution.Sim
 
             RegisterLooks();
             var data = PopulationFile.Read(path);
-            _tileViews?.Clear(); _tileViews = null; Tiles = null;
+            _tileViews?.Clear(); _tileViews = null; Tiles = null; ClearLadder();
             if (data.tiles != null && data.tiles.Any)
             {
                 // Phase 22: the world is its ground (with settings of its own, so it plants nothing) and the bodies live on its tiles.
@@ -492,6 +492,7 @@ namespace Evolution.Sim
             if (Input.GetKeyDown(KeyCode.F5)) SavePopulation("quicksave");
             if (Input.GetKeyDown(KeyCode.F9) && System.IO.File.Exists(PopulationFile.PathFor("quicksave"))) RequestLoad("quicksave");
             if (Input.GetKeyDown(KeyCode.C)) follow = !follow;
+            LadderShortcuts();
         }
 
         float _lastAutosaveYear = -1f;
@@ -555,7 +556,7 @@ namespace Evolution.Sim
             if (_foodViews == null) _foodViews = new FoodViews(transform);
             _foodViews.Sync(Sim);
             if (_creatureViews != null && Sim.creatures != null) _creatureViews.Sync(Sim.creatures);
-            _tileViews?.Sync(Camera.main, creatureDetailDistance, drawDistance);
+            if (!SyncLadder(Camera.main)) _tileViews?.Sync(Camera.main, creatureDetailDistance, drawDistance);   // (designer 2026-12-15: the ladder view instead, when on)
         }
 
         void ApplyDrawDistances()
@@ -657,7 +658,7 @@ namespace Evolution.Sim
                     { bestT = hit; bestCreature = c; }
                 }
             // Phase 22 worlds: the bodies live in the biome tiles, drawn over the painted squares.
-            var tileBody = _tileViews?.Pick(ray, ref bestT);
+            var tileBody = LadderOn ? null : _tileViews?.Pick(ray, ref bestT);   // (nothing is picked in the ladder view yet)
             if (tileBody != null) bestCreature = tileBody;
             SelectedCreature = bestCreature;
         }

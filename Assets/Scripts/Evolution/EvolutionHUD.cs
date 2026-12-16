@@ -324,6 +324,26 @@ namespace Evolution.Sim
             if (alive == 0) GUILayout.Label("<color=#ff8070><b>Every body has died out.</b> Press New run.</color>", _label);
         }
 
+        /// <summary>Designer 2026-12-15: the ladder view (a biome's scale ladder, a step at a time, from 1 mm to its tile).</summary>
+        void LadderControls()
+        {
+            if (_run.Tiles == null) return;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Ladder view (K)", _run.LadderOn ? _buttonOn : _button)) _run.SetLadder(!_run.LadderOn);
+            if (_run.LadderOn)
+            {
+                GUI.enabled = _run.LadderStepShown > 0;
+                if (GUILayout.Button("▼ smaller (PgDn)", _button)) _run.LadderStepBy(-1);
+                GUI.enabled = _run.LadderStepShown < _run.LadderSteps - 1;
+                if (GUILayout.Button("▲ bigger (PgUp)", _button)) _run.LadderStepBy(1);
+                GUI.enabled = true;
+                if (GUILayout.Button("◀ biome", _button)) _run.LadderTileBy(-1);
+                if (GUILayout.Button("biome ▶", _button)) _run.LadderTileBy(1);
+            }
+            GUILayout.EndHorizontal();
+            if (_run.LadderOn) GUILayout.Label(_run.LadderInfo(), _small);
+        }
+
         void Controls()
         {
             GUILayout.Space(4);
@@ -348,6 +368,7 @@ namespace Evolution.Sim
                   (_run.SpeedMultiplier >= 30f ? $"; actual {_run.ActualYearsPerSecond * EvolutionSim.DaysPerYear:0} days per second)" : ")");
             GUILayout.Label("Speed: " + speed + ". Keys: Space pause, 1-5 speeds, F max.", _small);
             AheadControls();
+            LadderControls();
             if (!_run.fastForward) GUILayout.Label(_run.ViewStats(), _small);
             if (_run.Sim != null)
             {

@@ -324,7 +324,8 @@ namespace Evolution.World
                 for (int x = 0; x < size; x++)
                 {
                     int c = z * size + x;
-                    raw[c] = _blocks.Sample((x + 0.5f) * m.cellSize, (z + 0.5f) * m.cellSize, m.cellSize, c1);
+                    raw[c] = s.blockLevel >= 0 ? _blocks.Sample((x + 0.5f) * m.cellSize, (z + 0.5f) * m.cellSize, m.cellSize, c1, s.blockLevel, s.blockVariety)
+                                             : _blocks.Sample((x + 0.5f) * m.cellSize, (z + 0.5f) * m.cellSize, m.cellSize, c1);
                     System.Array.Copy(c1, 0, _conc, c * c1.Length, c1.Length);
                     lo = Mathf.Min(lo, raw[c]); hi = Mathf.Max(hi, raw[c]);
                 }

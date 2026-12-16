@@ -37,6 +37,9 @@ namespace Evolution.Sim
         public float cellSize;
         public int activeCells;
         public string[] rungs;
+        /// <summary>Designer 2026-12-15: a chunk's variety, the blocks' scale it stands on plus one (0: an old save's chunk, on the tile's ground) and its relief.</summary>
+        public int variety, blockLevel1;
+        public float relief;
         public bool asleep, moversArrive, playerMade;
         public float wakePerDay;
         public int[] squares;
@@ -69,6 +72,7 @@ namespace Evolution.Sim
             cellSize = t.sim.world.cellSize,
             activeCells = t.sim.world.activeW,
             rungs = t.rungs.Select(c => JsonUtility.ToJson(SaveTile(c))).ToArray(),
+            variety = t.variety, blockLevel1 = t.blockLevel + 1, relief = t.relief,
         };
 
         /// <summary>A tile back from its record (its ground made again from its map seed).</summary>
@@ -77,7 +81,7 @@ namespace Evolution.Sim
             var ts = TileSettings(r.biome);
             ts.worldCells = r.groundCells > 0 ? r.groundCells : SquareCells * MaxSquares;   // (its ground as big as when it was saved)
             if (r.cellSize > 0f) ts.cellSize = r.cellSize;
-            ts.mapOverride = TileGround(ts, r.biome, r.mapSeed, r.groundCells > 0);   // (a save from before keeps its old ground)
+            ts.mapOverride = TileGround(ts, r.biome, r.mapSeed, r.groundCells > 0, r.blockLevel1 - 1, r.variety, r.relief > 0f ? r.relief : 1f);   // (a save from before keeps its old ground)
             var ps = JsonUtility.FromJson<PopulationSave>(r.sim);
             {
                 // Its ground as the record says (made again bigger, or with other cells, it differs from the population's own save).
@@ -88,7 +92,8 @@ namespace Evolution.Sim
             var sim = EvolutionSim.FromSave(ps, ts);
             ApplyLevel(sim.settings, r.biome);   // Phase 23: the save holds the level it was saved at; the tile is at its biome's level now
             var t = new Tile { biome = r.biome, lineage = r.lineage, seed = r.seed, mapSeed = r.mapSeed, sim = sim, squaresW = r.squaresW, squaresH = r.squaresH,
-                               asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade, groundClass = r.groundClass };
+                               asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade, groundClass = r.groundClass,
+                               variety = r.variety, blockLevel = r.blockLevel1 - 1, relief = r.relief > 0f ? r.relief : 1f };
             t.squares.AddRange(r.squares ?? new int[0]);
             t.Pop.moversArrive = r.moversArrive;
             t.sim.world.KeepGround();

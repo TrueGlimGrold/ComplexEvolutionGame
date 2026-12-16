@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using Evolution.Body;
@@ -97,9 +98,29 @@ namespace Evolution.EditorTools
                 int treesIn = trees.Count;
                 tw.UpdateLadder(ft);
                 var chunk = ft.rungs.FirstOrDefault();
-                Check(chunk != null && ft.rungs.Count == 1 && chunk.sim.world.activeW < side, $"255 the small-room species gets a chunk of its own ({ft.rungs.Count} chunk, {chunk?.sim.world.activeW} cells a side, the tile {side})");
+                Check(chunk != null && ft.rungs.Count == TiledWorld.Varieties && chunk.sim.world.activeW < side, $"255 the small-room species gets a chunk of its own ({ft.rungs.Count} chunk, {chunk?.sim.world.activeW} cells a side, the tile {side})");
                 if (chunk != null)
                 {
+                    // Designer 2026-12-15: a scale below the top is 4 chunks side by side, each on its own variety of the blocks.
+                    var scale = TiledWorld.ScaleChunks(ft, chunk.sim.world.activeW * chunk.sim.world.cellSize);
+                    Check(ft.rungs.Count == TiledWorld.Varieties && scale.Count == TiledWorld.Varieties && scale.Select(x => x.variety).Distinct().Count() == TiledWorld.Varieties,
+                          $"the scale is {scale.Count} chunks side by side, varieties {string.Join(", ", scale.Select(x => x.variety))}");
+                    // (above 1 mm every variety holds the same average of the 4 below, laid out its own way: where its materials lie differs)
+                    var grounds = scale.Select(x => { var w0 = x.sim.world; double s = 0; for (int z = 0; z < w0.activeH; z++) for (int xx = 0; xx < w0.activeW; xx++) { int i = z * w0.size + xx; s += w0.map.available[i] * (i % 7 + 1) + w0.map.height[i] * (i % 5 + 1); } return s; }).ToList();
+                    Check(scale.All(x => x.blockLevel == TiledWorld.BlockLevelOf(x.sim.world.activeW * x.sim.world.cellSize)) && grounds.Distinct().Count() > 1,
+                          $"each stands on its scale's own variety of the blocks (level {chunk.blockLevel}; ground signatures {string.Join(", ", grounds.Select(g => g.ToString("0.###")))})");
+                    Check(scale.All(x => x.Pop.creatures.Any(c => !c.dead && !c.Visitor)), $"and each holds the species, run apart ({string.Join(", ", scale.Select(x => x.Pop.creatures.Count(c => !c.dead && !c.Visitor)))} bodies)");
+                    {
+                        // The ladder view: every step from the bottom to the top builds and says what it shows.
+                        var go = new GameObject("ladder view test");
+                        var view = new LadderView(go.transform);
+                        var steps = LadderView.Steps(ft);
+                        var lines = new List<string>();
+                        for (int s = 0; s < steps.Count; s++) { view.Show(ft, s); view.Sync(null, 50f, 800f); lines.Add(view.Describe()); }
+                        view.Clear(); Object.DestroyImmediate(go);
+                        Check(steps.Count == 2 && steps[0].Count == TiledWorld.Varieties && steps[1].Count == 1 && lines.All(l => l.Length > 0),
+                              $"the ladder view shows every step, bottom to top: {string.Join(" | ", lines)}");
+                    }
                     int fi = tw.tiles.IndexOf(ft);
                     void Again() { ft = tw.tiles[fi]; fp = ft.Pop; chunk = ft.rungs.FirstOrDefault(); }   // (a tile that outgrew its ground is made again)
                     var cp = chunk.Pop;
@@ -115,7 +136,7 @@ namespace Evolution.EditorTools
                     cp = chunk.Pop; layer = ft.sim.squareLayers.FirstOrDefault(l => l.source == chunk);
                     standing = cp.creatures.Where(c => !c.dead).Sum(c => c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f))) / (chunk.sim.world.activeW * chunk.sim.world.activeH * chunk.sim.world.CellArea);
                     if (ft.sim.world.cellSize > 0f) { tw.Advance(31f); Again(); cp = chunk.Pop; layer = ft.sim.squareLayers.FirstOrDefault(l => l.source == chunk); standing = cp.creatures.Where(c => !c.dead).Sum(c => c.form.body.mass * Mathf.Max(0f, c.growth - (c.form.stats?.buriedShare ?? 0f))) / (chunk.sim.world.activeW * chunk.sim.world.activeH * chunk.sim.world.CellArea); }
-                    Check(layer != null && fp.copyCount == 0 && Mathf.Abs(layer.capPerM2 - standing) <= 0.3f * standing + 1e-3f,
+                    Check(layer != null && fp.copyCount == 0 && Mathf.Abs(layer.capPerM2 * TiledWorld.Varieties - standing) <= 0.3f * standing + 1e-3f,
                           $"256 one rung up the chunk is the state of its squares, not bodies: {layer?.capPerM2:0.###} kg per m² standing (the chunk holds {standing:0.###}), {fp.copyCount} copies");
                     var aReal = cp.creatures.FirstOrDefault(c => !c.dead);
                     Check(layer != null && aReal != null && aReal.age > realAge0, $"the chunk's bodies are simulated on their own scale (the tile now {ft.sim.world.activeW * ft.sim.world.cellSize:0} m, cells of {ft.sim.world.cellSize} m)");
@@ -179,8 +200,8 @@ namespace Evolution.EditorTools
                     string json = JsonUtility.ToJson(tw.ToSave(5));
                     var back = TiledWorld.FromSave(JsonUtility.FromJson<TiledSave>(json), new SimSettings());
                     var bft = back.tiles[fi];
-                    Check(bft.rungs.Count == 1 && bft.rungs[0].Pop.creatures.Count(c => !c.dead) == cp.creatures.Count(c => !c.dead && !c.copy) && Mathf.Approximately(bft.sim.world.cellSize, ft.sim.world.cellSize),
-                          "a save keeps the tile's chunk and its bodies, and the tile's own size of cells");
+                    Check(bft.rungs.Count == TiledWorld.Varieties && bft.rungs.Select(x => x.variety).Distinct().Count() == TiledWorld.Varieties && bft.rungs[0].Pop.creatures.Count(c => !c.dead) == cp.creatures.Count(c => !c.dead && !c.copy) && Mathf.Approximately(bft.sim.world.cellSize, ft.sim.world.cellSize),
+                          "a save keeps the tile's 4 chunks (each its variety) and their bodies, and the tile's own size of cells");
                     // Back up: with no roamers left, one rung: the chunk's bodies come back onto the tile.
                     foreach (var c in fp.creatures) if (!c.copy) c.dead = true;
                     fp.RemoveDead();
@@ -192,6 +213,25 @@ namespace Evolution.EditorTools
                     Check(ft.rungs.Count == 0 && ft.sim.squareLayers.Count == 0 && realTop >= Mathf.Min(inChunk, CreaturePopulation.RungBodies), $"a ladder of one scale needs no chunk: its {inChunk} bodies back on the tile ({realTop} there, the tile {ft.sim.world.activeW * ft.sim.world.cellSize:0.#} m)");
                 }
 
+
+                // ---- Designer 2026-12-15: the blocks under the ladder: 1 mm pieces each of their own hardness and nutrient; each 2 mm piece the
+                // average of the 1 mm pieces it is laid out from; and so on up ----
+                {
+                    var bb = new Evolution.World.BlockBiome(7, Evolution.World.GroundMaterialLibrary.Elements.Length);
+                    bb.BuildUpTo(0.004f);
+                    var mm1 = bb.levels[0];
+                    Check(mm1.Length == 4 && mm1.Select(v => v.hardness).Distinct().Count() == 4 && mm1.Select(v => string.Join(",", v.conc)).Distinct().Count() == 4,
+                          $"four 1 mm pieces, each its own hardness ({string.Join(", ", mm1.Select(v => v.hardness.ToString("0.00")))}) and mix of nutrients");
+                    bool averaged = true;
+                    for (int lv = 1; lv < bb.levels.Count; lv++)
+                        foreach (var v in bb.levels[lv])
+                            for (int s = 0; s < v.conc.Length; s++)
+                            {
+                                float mean = v.layout.Average(i => bb.levels[lv - 1][i].conc[s]);
+                                if (Mathf.Abs(mean - v.conc[s]) > 1e-4f) averaged = false;
+                            }
+                    Check(averaged && bb.levels.Count >= 3, $"every 2 mm piece is the average of the 1 mm pieces in its 2 × 2, every 4 mm one of its 2 mm pieces ({bb.levels.Count} scales up to 4 mm)");
+                }
 
                 // ---- Designer 2026-12-14: a species past 20 bodies on a piece moves down a scale at once ----
                 {
@@ -214,7 +254,7 @@ namespace Evolution.EditorTools
                     int onTile = ct.Pop.creatures.Count(c => !c.dead && !c.copy && ct.Pop.SpeciesOf(c.form) == csp);
                     var down = ct.rungs.FirstOrDefault();
                     int inDown = down?.Pop.creatures.Count(c => !c.dead) ?? 0;
-                    Check(before > CreaturePopulation.RungBodies && onTile == 0 && down != null && inDown == CreaturePopulation.RungBodies && cw.crowdMoves > 0,
+                    Check(before > CreaturePopulation.RungBodies && onTile == 0 && down != null && inDown == CreaturePopulation.RungBodies && ct.rungs.Count == TiledWorld.Varieties && ct.rungs.All(x => x.Pop.creatures.Count(c => !c.dead && !c.Visitor) == CreaturePopulation.RungBodies) && cw.crowdMoves > 0,
                           $"a species past 20 bodies on the tile ({before}) moves down a scale at once: {inDown} on a {(down != null ? down.sim.world.activeW * down.sim.world.cellSize : 0f):0.##} m chunk, {onTile} left on the {ct.sim.world.activeW * ct.sim.world.cellSize:0.#} m tile");
                 }
                 // ---- 261: a biome hardens once it held 20 bodies of one species for 20 years on one of its chunks ----
