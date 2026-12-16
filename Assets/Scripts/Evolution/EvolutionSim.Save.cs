@@ -218,7 +218,7 @@ namespace Evolution.Sim
             return d;
         }
 
-        public static EvolutionSim FromSave(PopulationSave d, SimSettings settingsInto = null)
+        public static EvolutionSim FromSave(PopulationSave d, SimSettings settingsInto = null, Creatures.CreaturePopulation shareTrials = null)
         {
             var s = settingsInto ?? new SimSettings();
             s.regions = null;   // a save from before painted worlds must not keep the painting on screen
@@ -249,8 +249,8 @@ namespace Evolution.Sim
                 if (r.carcasses != null) savedCarcasses.AddRange(r.carcasses);
             }
             if (d.hasCreatures && d.creatures != null && d.creatures.forms != null && d.creatures.forms.Count > 0)
-                sim.creatures = new CreaturePopulation(sim, d.creatures, d.seed ^ Mathf.RoundToInt(d.day * 104729f));
-            else sim.creatures = new CreaturePopulation(sim, d.seed ^ Mathf.RoundToInt(d.day * 104729f));
+                sim.creatures = new CreaturePopulation(sim, d.creatures, d.seed ^ Mathf.RoundToInt(d.day * 104729f), shareTrials);
+            else sim.creatures = new CreaturePopulation(sim, d.seed ^ Mathf.RoundToInt(d.day * 104729f), shareTrials);
             // Before Phase 19 the light-catching life was a separate tree engine, which is gone: such a save gets the rooted founders.
             if (d.version < 6) sim.creatures.PlantRootedFounders("The trees of this old save are gone (Phase 19); in their place,");
             foreach (var cs in savedCarcasses)

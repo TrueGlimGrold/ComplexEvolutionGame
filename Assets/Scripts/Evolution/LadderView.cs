@@ -155,11 +155,11 @@ namespace Evolution.Sim
         static bool OwnBody(Creature c) => !c.dead && !c.Visitor;
 
         /// <summary>Shows one step of a tile's ladder (rebuilt only when it changes).</summary>
-        public void Show(TiledWorld.Tile top, int step)
+        public void Show(TiledWorld.Tile top, int step, int section = -1)
         {
             var steps = Steps(top);
             step = Mathf.Clamp(step, 0, steps.Count - 1);
-            var chunks = steps[step];
+            var chunks = EvolutionSimulation.SectionOf(steps[step], section);   // (designer 2026-12-16: one of its 4 chunks, or all)
             var wantBelow = new List<TiledWorld.Tile>();
             for (int j = step - 1; j >= 0; j--) foreach (var t in steps[j]) if (t.sim != null) wantBelow.Add(t);
             var haveBelow = new List<TiledWorld.Tile>();

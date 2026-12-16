@@ -80,8 +80,8 @@ namespace Evolution.Creatures
         /// <summary>Kept for old callers: every form runs on its exact body.</summary>
         public bool Exact => graph != null;
         /// <summary>Its length and radius (m), measured from its own sections.</summary>
-        public float Length => Mathf.Max(0.2f, stats.length);
-        public float Radius => Mathf.Max(0.03f, stats.radius / 1.04f);
+        public float Length => Mathf.Max(1e-6f, stats.length);   // (designer 2026-12-16: no size floor; only never zero)
+        public float Radius => Mathf.Max(1e-7f, stats.radius / 1.04f);
         /// <summary>Its genes as text (the body genome with its brain; exact).</summary>
         public string Genome => Body.BodyGenome.Of(graph, BrainGenesOf(brain)).ExportExact(name);
 

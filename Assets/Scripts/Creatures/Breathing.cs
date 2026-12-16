@@ -48,7 +48,7 @@ namespace Evolution.Creatures
         }
 
         /// <summary>Days of oxygen the store holds: a few minutes for something small, an hour or so for something large.</summary>
-        public static float HoldDays(float massKg) => 0.004f * Mathf.Pow(Mathf.Max(0.01f, massKg), 0.25f) * 3f;
+        public static float HoldDays(float massKg) => 0.004f * Mathf.Pow(Mathf.Max(1e-12f, massKg), 0.25f) * 3f;
 
         /// <summary>Is the body under the water (rather than at its surface, wading, or on land)?</summary>
         public static bool Submerged(Creature c, SimWorld w)

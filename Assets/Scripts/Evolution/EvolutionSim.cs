@@ -39,10 +39,10 @@ namespace Evolution.Sim
         public EvolutionSim(SimSettings s, int seed) : this(s, seed, seed) { }
 
         /// <summary>A new world with the built-in founders (step 187): rooted founders now, moving founders when they arrive.</summary>
-        public static EvolutionSim NewWorld(SimSettings s, int seed)
+        public static EvolutionSim NewWorld(SimSettings s, int seed, Creatures.CreaturePopulation shareTrials = null)
         {
             var sim = new EvolutionSim(s, seed);
-            sim.creatures = new Creatures.CreaturePopulation(sim, seed);
+            sim.creatures = new Creatures.CreaturePopulation(sim, seed, shareTrials);
             return sim;
         }
 

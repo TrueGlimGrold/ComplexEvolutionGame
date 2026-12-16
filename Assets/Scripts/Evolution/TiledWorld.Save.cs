@@ -76,7 +76,7 @@ namespace Evolution.Sim
         };
 
         /// <summary>A tile back from its record (its ground made again from its map seed).</summary>
-        Tile LoadTile(TileSave r)
+        Tile LoadTile(TileSave r, Evolution.Creatures.CreaturePopulation shareTrials = null)
         {
             var ts = TileSettings(r.biome);
             ts.worldCells = r.groundCells > 0 ? r.groundCells : SquareCells * MaxSquares;   // (its ground as big as when it was saved)
@@ -89,7 +89,7 @@ namespace Evolution.Sim
                 own.worldCells = ts.worldCells; own.cellSize = ts.cellSize; own.chunkCells = ts.chunkCells;
                 ps.settings = JsonUtility.ToJson(own);
             }
-            var sim = EvolutionSim.FromSave(ps, ts);
+            var sim = EvolutionSim.FromSave(ps, ts, shareTrials);
             ApplyLevel(sim.settings, r.biome);   // Phase 23: the save holds the level it was saved at; the tile is at its biome's level now
             var t = new Tile { biome = r.biome, lineage = r.lineage, seed = r.seed, mapSeed = r.mapSeed, sim = sim, squaresW = r.squaresW, squaresH = r.squaresH,
                                asleep = r.asleep, wakePerDay = r.wakePerDay, playerMade = r.playerMade, groundClass = r.groundClass,
@@ -105,7 +105,7 @@ namespace Evolution.Sim
                 foreach (var json in r.rungs)
                 {
                     var cr = JsonUtility.FromJson<TileSave>(json);
-                    var c = LoadTile(cr);
+                    var c = LoadTile(cr, shareTrials ?? t.Pop);   // (its chunks take the trials its tile already ran: their founders)
                     c.rung = t.rungs.Count; c.top = t; c.saved = new SavedChunk();
                     SizeChunk(c, Mathf.Max(1, cr.chunkCells));
                     c.sim.SkipDays(t.sim.Day - c.sim.Day);
@@ -226,7 +226,7 @@ namespace Evolution.Sim
                 r.squares = new[] { q };
                 r.asleep = false;
                 r.lineage = tiles.Where(o => o.biome == t.biome).Max(o => o.lineage) + 1;
-                var copy = LoadTile(r);
+                var copy = LoadTile(r, tiles[0].Pop);
                 copy.Pop.ShareTrials(tiles[0].Pop);
                 foreach (var c in copy.rungs) c.Pop.ShareTrials(tiles[0].Pop);
                 t.squares.Remove(q);

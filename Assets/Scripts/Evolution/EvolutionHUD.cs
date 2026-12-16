@@ -348,6 +348,16 @@ namespace Evolution.Sim
                 if (EvolutionSimulation.InWorldScene && GUILayout.Button("biome ▶", _button)) _run.LadderTileBy(1);
             }
             GUILayout.EndHorizontal();
+            if (_run.LadderOn && _run.LadderStepShown < _run.LadderSteps - 1)
+            {
+                // Designer 2026-12-16: a layer's 4 simulated sections, one at a time or all together (Tab steps through them).
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("Section (Tab):", _small, GUILayout.Width(90));
+                if (GUILayout.Button("All", _run.LadderSection < 0 ? _buttonOn : _button)) _run.SetLadderSection(-1);
+                for (int v = 0; v < TiledWorld.Varieties; v++)
+                    if (GUILayout.Button((v + 1).ToString(), _run.LadderSection == v ? _buttonOn : _button)) _run.SetLadderSection(v);
+                GUILayout.EndHorizontal();
+            }
             if (_run.LadderOn) GUILayout.Label(_run.LadderInfo(), _small);
         }
 

@@ -76,7 +76,7 @@ namespace Evolution.Sim
         public static int BlockLevelOf(float side) => Mathf.Max(0, Mathf.RoundToInt(Mathf.Log(side / CreaturePopulation.SmallestSide, CreaturePopulation.ScaleStep)));
 
         /// <summary>The chunks of one scale of a ladder, by variety.</summary>
-        public static List<Tile> ScaleChunks(Tile top, float side) => top.rungs.Where(x => Mathf.Abs(SideOf(x) - side) < 0.01f * side).OrderBy(x => x.variety).ToList();
+        public static List<Tile> ScaleChunks(Tile top, float side) { int k = BlockLevelOf(side); return top.rungs.Where(x => BlockLevelOf(SideOf(x)) == k).OrderBy(x => x.variety).ToList(); }   // (by its scale: a chunk's side is a whole number of cells)
 
         /// <summary>The scales of a ladder, smallest first: each its chunks by variety (the last: the tile alone).</summary>
         public static List<List<Tile>> Scales(Tile top)
@@ -95,6 +95,36 @@ namespace Evolution.Sim
             return l.OrderBy(x => x.variety).ToList();
         }
 
+        /// <summary>
+        /// Designer 2026-12-16: every layer of a ladder, from 1 mm up to the last one smaller than its tile, has its 4 chunks, whether
+        /// bodies live on it or not (to be seen; a chunk with nothing on it only keeps time until bodies come). True if any were made.
+        /// </summary>
+        bool EnsureAllScales(Tile top, float tileSide)
+        {
+            if (top.rung >= 0 || !settings.scaleLadder || tileSide <= 0f) return false;
+            int tileLevel = BlockLevelOf(tileSide), made = 0;
+            for (int k = 0; k < tileLevel; k++)
+            {
+                float side = CreaturePopulation.SmallestSide * Mathf.Pow(CreaturePopulation.ScaleStep, k);
+                var have = top.rungs.Where(x => BlockLevelOf(SideOf(x)) == k).Select(x => x.variety).ToList();
+                for (int v = 0; v < Varieties; v++)
+                    if (!have.Contains(v)) { top.rungs.Add(MakeChunk(top, side, v)); made++; }
+            }
+            if (made == 0) return false;
+            SortRungs(top);
+            SetStandsFor(top);
+            return true;
+        }
+
+        /// <summary>A chunk with nothing of its own on it: no living body, none waiting to be born, no seed lying dormant.</summary>
+        static bool Bare(Tile r)
+        {
+            var p = r.Pop;
+            if (p.waiting.Count > 0 || p.dormantSeeds.Count > 0) return false;
+            foreach (var c in p.creatures) if (!c.dead && !c.Visitor) return false;
+            return true;
+        }
+
         /// <summary>A ladder's chunks, smallest scale first, by variety; each knows its place.</summary>
         static void SortRungs(Tile top)
         {
@@ -103,7 +133,7 @@ namespace Evolution.Sim
         }
 
         /// <summary>How many chunks share a piece's scale (1: the tile).</summary>
-        static int SharersOf(Tile p) => p.rung < 0 || p.top == null ? 1 : Mathf.Max(1, p.top.rungs.Count(x => Mathf.Abs(SideOf(x) - SideOf(p)) < 0.01f * SideOf(p)));
+        static int SharersOf(Tile p) { if (p.rung < 0 || p.top == null) return 1; int k = BlockLevelOf(SideOf(p)); return Mathf.Max(1, p.top.rungs.Count(x => BlockLevelOf(SideOf(x)) == k)); }
 
         /// <summary>The ground a piece's scale stands for together (its chunks side by side).</summary>
         float GroundOf(Tile p) => ActiveArea(p) * SharersOf(p);
@@ -122,7 +152,7 @@ namespace Evolution.Sim
             var tw = top.sim.world;
             float relief = Mathf.Clamp01(side / Mathf.Max(1e-6f, tw.size * tw.cellSize));   // (hills as big for their ground as the tile's for its)
             ts.mapOverride = TileGround(ts, top.biome, top.mapSeed, true, level, variety, relief);
-            var sim = EvolutionSim.NewWorld(ts, top.seed ^ (0x5eed + 977 * Mathf.RoundToInt(Mathf.Log10(side) * 3f + 30f) + 7919 * variety));
+            var sim = EvolutionSim.NewWorld(ts, top.seed ^ (0x5eed + 977 * Mathf.RoundToInt(Mathf.Log10(side) * 3f + 30f) + 7919 * variety), tiles[0].Pop);   // (the world's trials from the start: its founders' cards are already measured)
             var t = new Tile { biome = top.biome, lineage = top.lineage, seed = top.seed, mapSeed = top.mapSeed, sim = sim, groundClass = top.groundClass,
                                rung = top.rungs.Count, top = top, saved = new SavedChunk(), variety = variety, blockLevel = level, relief = relief };
             t.Pop.moversArrive = false;
@@ -218,13 +248,18 @@ namespace Evolution.Sim
                     same = true;
                     if (on != top) keep.AddRange(ScaleChunks(top, onSide).Where(x => !keep.Contains(x)));   // (designer 2026-12-16: and its chunks stay with it)
                 }
+                // Designer 2026-12-16: a species that climbed for staying under 20 comes down again only by crowding, not by its room.
+                if (!same && wantSide < onSide && room.species != null && top.climbed.Contains(room.species)) same = true;
                 if (same) continue;
                 // From each chunk of its scale that holds it, its share, to every chunk of the scale it goes to.
                 var from = on == top ? new List<Tile> { top } : ScaleChunks(top, onSide).Where(x => x.Pop.creatures.Any(b => !b.dead && !b.Visitor && x.Pop.SpeciesOf(b.form) == room.species)).ToList();
                 foreach (var f in from) MoveSpecies(room, f, want, top, g == null || g.top, 1f / Mathf.Max(1, from.Count));
             }
-            // Chunks no scale needs any more give their bodies back to the tile.
-            foreach (var c in top.rungs.Where(x => !keep.Contains(x)).ToList())
+            // Designer 2026-12-16: every layer from 1 mm up stays, bodies or none; only chunks the tile is no longer bigger than give their
+            // bodies back to it.
+            EnsureAllScales(top, tileSide);
+            int tileLevel = BlockLevelOf(tileSide);
+            foreach (var c in top.rungs.Where(x => BlockLevelOf(SideOf(x)) >= tileLevel).ToList())
             {
                 foreach (var sp in c.Pop.species.Where(s => s.alive > 0).ToList()) MoveSpecies(new SpeciesRoom { species = sp, room = tileSide * tileSide }, c, top, top);
                 c.Pop.RemoveDead();
@@ -276,6 +311,7 @@ namespace Evolution.Sim
                     if (smallest) { StandFor(piece, g.ToList()); top.Pop.filledUp = true; moved = true; continue; }
                     if (small < 2f * len) { piece.crowdedDay[g.Key] = piece.sim.Day; StandFor(piece, g.ToList()); top.Pop.filledUp = true; moved = true; continue; }   // (too big for a smaller scale: 20 simulated, the rest stood for)
                     var chunks = EnsureScale(top, small);   // (designer 2026-12-15: the scale below is 4 chunks side by side)
+                    top.climbed.Remove(g.Key);   // (it crowded: the room rule holds it again)
                     piece.crowdedDay[g.Key] = piece.sim.Day;
                     foreach (var chunk in chunks) chunk.crowdedDay[g.Key] = chunk.sim.Day;
                     MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunks, top, false, 1f / SharersOf(piece));
@@ -285,6 +321,56 @@ namespace Evolution.Sim
             }
             if (!moved) return;
             SortRungs(top);
+            top.Pop.RemoveDead();
+            foreach (var c in top.rungs) c.Pop.RemoveDead();
+            SetStandsFor(top);
+            SetSquares(top);
+        }
+
+        /// <summary>Species moved up a layer for staying under 20 bodies for 20 years (for the tests and the log).</summary>
+        public int stableClimbs;
+
+        /// <summary>
+        /// Designer 2026-12-16: once a year, a species that has stayed under 20 bodies on its layer (its 4 chunks together) for 20 years
+        /// in a row moves up a layer as it is: every chunk of the layer above (or the tile) gets the whole group, at the same numbers (each
+        /// chunk stands for a quarter of the layer's ground, so this keeps its population, and it does not crowd straight back down).
+        /// </summary>
+        public void ClimbStable(Tile top)
+        {
+            if (!settings.scaleLadder || top.rung >= 0) return;
+            var scales = Scales(top);
+            float now = top.sim.Day, wait = StayYears * EvolutionSim.DaysPerYear;
+            var seen = new HashSet<string>();
+            bool moved = false;
+            for (int L = 0; L < scales.Count - 1; L++)
+            {
+                var groups = scales[L].SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor).Select(c => (t, c)))
+                                      .GroupBy(x => x.t.Pop.SpeciesOf(x.c.form)?.name).Where(g => g.Key != null).ToList();
+                foreach (var g in groups)
+                {
+                    string key = g.Key + "@" + L;
+                    seen.Add(key);
+                    if (!top.underSince.TryGetValue(key, out var since) || g.Count() >= CreaturePopulation.RungBodies) { top.underSince[key] = now; continue; }
+                    if (now - since < wait) continue;
+                    var tos = scales[L + 1];
+                    var forms = new HashSet<CreatureForm>(g.Select(x => x.c.form));
+                    foreach (var from in g.Select(x => x.t).Distinct().ToList())
+                    {
+                        var sp = from.Pop.species.FirstOrDefault(s => s.name == g.Key);
+                        if (sp != null) MoveSpecies(new SpeciesRoom { species = sp }, from, tos, top, false, 1f, true);
+                    }
+                    // (the species it is now on each chunk above: a piece keeps its own record of a species)
+                    foreach (var to in tos)
+                        foreach (var c in to.Pop.creatures)
+                            if (!c.dead && !c.Visitor && (forms.Contains(c.form) || forms.Contains(to.Pop.MirrorOf(c.form))) && to.Pop.SpeciesOf(c.form) is Species s2) top.climbed.Add(s2);
+                    top.underSince.Remove(key);
+                    seen.Remove(key);
+                    stableClimbs++;
+                    moved = true;
+                }
+            }
+            foreach (var k in top.underSince.Keys.Where(k => !seen.Contains(k)).ToList()) top.underSince.Remove(k);   // (gone from that layer)
+            if (!moved) return;
             top.Pop.RemoveDead();
             foreach (var c in top.rungs) c.Pop.RemoveDead();
             SetStandsFor(top);
@@ -370,7 +456,7 @@ namespace Evolution.Sim
         /// the top is 4 chunks side by side; each gets the species, so the 4 run apart). <paramref name="share"/>: the part of the
         /// species this piece holds (a scale's chunks each send their share).
         /// </summary>
-        void MoveSpecies(SpeciesRoom room, Tile from, IList<Tile> tos, Tile top, bool asTheyAre = false, float share = 1f)
+        void MoveSpecies(SpeciesRoom room, Tile from, IList<Tile> tos, Tile top, bool asTheyAre = false, float share = 1f, bool whole = false)
         {
             var sp = room.species;
             var bodies = from.Pop.creatures.Where(c => !c.dead && !c.Visitor && from.Pop.SpeciesOf(c.form) == sp).ToList();
@@ -392,6 +478,7 @@ namespace Evolution.Sim
                                                      Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(bodies.Count, CreaturePopulation.RungBodies) * share)));
                 // (a species of few bodies moves as it is: split between the chunks, each at least one)
                 if (asTheyAre) want = Mathf.Max(1, bodies.Count / tos.Count + (j < bodies.Count % tos.Count ? 1 : 0));
+                if (whole) want = bodies.Count;   // (designer 2026-12-16: every chunk it goes to gets the group as it is)
                 if (to.sim.settings.populationCaps) want = Mathf.Min(want, Mathf.Max(1, to.sim.settings.maxCreatures - to.Pop.Bodies));
                 for (int k = 0; k < want; k++, cursor++)
                 {
@@ -513,6 +600,7 @@ namespace Evolution.Sim
             for (int i = 0; i < top.rungs.Count; i++)
             {
                 var r = top.rungs[i];
+                if (Bare(r)) continue;   // (designer 2026-12-16: nothing on it to meet them)
                 float area = ActiveArea(r);
                 // (designer 2026-12-16: its food from above changed a lot since the last pass: it catches up at full pace for a pass)
                 float food = FoodAbove(top, i);
@@ -778,6 +866,7 @@ namespace Evolution.Sim
 
         void ChunkDay(Tile r, float d)
         {
+            if (Bare(r)) { r.sim.SkipDays(d); r.runDays += d; MeasureUp(r, d); return; }   // (designer 2026-12-16: a layer with nothing on it only keeps time)
             float world = d;
             d *= r.turnShare;   // (designer 2026-12-15: a scale runs for turns, not time; set in DayOf)
             if (r.catchUpDays > 0f) { d = Mathf.Max(d, Mathf.Min(world, r.catchUpDays)); r.catchUpDays -= d; }   // (designer 2026-12-16: catching up)

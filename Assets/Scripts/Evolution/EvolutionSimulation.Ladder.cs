@@ -13,7 +13,7 @@ namespace Evolution.Sim
     public partial class EvolutionSimulation
     {
         LadderView _ladderView;
-        int _ladderTile = -1, _ladderStep = int.MaxValue;
+        int _ladderTile = -1, _ladderStep = int.MaxValue, _ladderSection = -1;
 
         /// <summary>The ladder view is on (only in a world of biome tiles).</summary>
         public bool LadderOn { get; private set; }
@@ -36,6 +36,25 @@ namespace Evolution.Sim
         public int LadderSteps => LadderTop != null ? LadderView.Steps(LadderTop).Count : 0;
         public int LadderStepShown => Mathf.Clamp(_ladderStep, 0, Mathf.Max(0, LadderSteps - 1));
 
+        /// <summary>Designer 2026-12-16: which of a layer's 4 chunks is on screen (−1: all 4 together; the top layer is one piece).</summary>
+        public int LadderSection => _ladderSection;
+        /// <summary>The chunks of a layer on screen: the one picked, or all of them.</summary>
+        public static List<TiledWorld.Tile> SectionOf(List<TiledWorld.Tile> layer, int section) =>
+            section >= 0 && layer.Count > 1 ? new List<TiledWorld.Tile> { layer[Mathf.Min(section, layer.Count - 1)] } : layer;
+        public void SetLadderSection(int section) => _ladderSection = Mathf.Clamp(section, -1, TiledWorld.Varieties - 1);
+        /// <summary>The next section: all 4, then each in turn.</summary>
+        public void LadderSectionBy(int d) => _ladderSection = (_ladderSection + 1 + d + TiledWorld.Varieties + 1) % (TiledWorld.Varieties + 1) - 1;
+        /// <summary>The chunks on screen now.</summary>
+        public List<TiledWorld.Tile> ShownChunks
+        {
+            get
+            {
+                if (!LadderOn || LadderTop == null) return new List<TiledWorld.Tile>();
+                var steps = LadderView.Steps(LadderTop);
+                return SectionOf(steps[Mathf.Clamp(LadderStepShown, 0, steps.Count - 1)], _ladderSection);
+            }
+        }
+
         public void SetLadder(bool on)
         {
             if (on && LadderTop == null) on = false;
@@ -56,11 +75,7 @@ namespace Evolution.Sim
         {
             get
             {
-                if (LadderOn && LadderTop != null)
-                {
-                    var steps = LadderView.Steps(LadderTop);
-                    return steps[Mathf.Clamp(LadderStepShown, 0, steps.Count - 1)].Where(t => t.sim != null && t.Pop != null).Select(t => t.Pop).ToList();
-                }
+                if (LadderOn && LadderTop != null) return ShownChunks.Where(t => t.sim != null && t.Pop != null).Select(t => t.Pop).ToList();
                 return Populations.ToList();
             }
         }
@@ -91,7 +106,8 @@ namespace Evolution.Sim
         {
             var top = LadderTop;
             if (!LadderOn || top == null || _ladderView == null) return "";
-            return $"{top.Name}: step {LadderStepShown + 1} of {LadderSteps} — {_ladderView.Describe()}";
+            string section = LadderStepShown < LadderSteps - 1 ? (_ladderSection >= 0 ? $", section {_ladderSection + 1} of {TiledWorld.Varieties}" : $", all {TiledWorld.Varieties} sections") : "";
+            return $"{top.Name}: step {LadderStepShown + 1} of {LadderSteps}{section} — {_ladderView.Describe()}";
         }
 
         void LadderShortcuts()
@@ -101,6 +117,7 @@ namespace Evolution.Sim
             if (!LadderOn) return;
             if (Input.GetKeyDown(KeyCode.PageUp)) LadderStepBy(1);
             if (Input.GetKeyDown(KeyCode.PageDown)) LadderStepBy(-1);
+            if (Input.GetKeyDown(KeyCode.Tab)) LadderSectionBy(1);
         }
 
         /// <summary>Draws the ladder view (instead of the painted world) when it is on. True if it drew.</summary>
@@ -111,7 +128,7 @@ namespace Evolution.Sim
             if (Tiles != null) Tiles.watched = LadderOn ? LadderTop : null;   // (designer 2026-12-16: a ladder on screen never sleeps)
             if (!LadderOn) return false;
             _ladderView ??= new LadderView(transform);
-            _ladderView.Show(LadderTop, LadderStepShown);
+            _ladderView.Show(LadderTop, LadderStepShown, _ladderSection);
             _groundViews?.SetVisible(false);
             _ladderView.Sync(cam, creatureDetailDistance, drawDistance);
             return true;

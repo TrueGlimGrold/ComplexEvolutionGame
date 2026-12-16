@@ -58,6 +58,10 @@ namespace Evolution.Sim
             public int checkedBodies;
             /// <summary>Designer 2026-12-14: the day each species last had more than 20 bodies here; it may climb only 20 years after.</summary>
             public Dictionary<Species, float> crowdedDay = new Dictionary<Species, float>();
+            /// <summary>Designer 2026-12-16 (a ladder's top): since when each species (by name, at a layer: "name@layer") has stayed under 20
+            /// bodies on its layer; and the species that climbed for it (moved down again only by crowding, not by their room).</summary>
+            public Dictionary<string, float> underSince = new Dictionary<string, float>();
+            public HashSet<Species> climbed = new HashSet<Species>();
             public string heldText;
             public EvolutionSim sim;
             public int squaresW = 1, squaresH = 1;
@@ -325,6 +329,7 @@ namespace Evolution.Sim
             }
             _yearBefore.Clear();
             foreach (var t in _awake) _yearBefore.Add(Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear));
+            foreach (var t in _awake) EnsureAllScales(t, SideOf(t));   // (designer 2026-12-16: every layer from 1 mm up, bodies or none)
             foreach (var t in _awake) HandDown(t, t.pressureDays);
             _chunks.Clear();
             foreach (var t in _awake) _chunks.AddRange(t.rungs);
@@ -352,6 +357,7 @@ namespace Evolution.Sim
                 }
                 YearEnd(t);
                 UpdateLadder(t);
+                ClimbStable(t);   // (designer 2026-12-16: under 20 on a layer for 20 years: up a layer)
                 if (ownYears && (i == 0 || _awake[i - 1].biome != t.biome)) BiomeYear(t.biome);
             }
         }
@@ -446,7 +452,7 @@ namespace Evolution.Sim
         void Unhold(Tile t)
         {
             if (t.heldText == null) return;
-            var n = LoadTile(JsonUtility.FromJson<TileSave>(t.heldText));
+            var n = LoadTile(JsonUtility.FromJson<TileSave>(t.heldText), tiles[0] != t ? tiles[0].Pop : null);
             t.heldText = null;
             t.sim = n.sim;
             t.rungs = n.rungs;

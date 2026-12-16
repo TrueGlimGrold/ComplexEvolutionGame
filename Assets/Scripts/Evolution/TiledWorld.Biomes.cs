@@ -128,7 +128,7 @@ namespace Evolution.Sim
             {
                 if (tiles[i].biome != biome) continue;
                 var old = tiles[i];
-                var t = LoadTile(JsonUtility.FromJson<TileSave>(saved[k++]));
+                var t = LoadTile(JsonUtility.FromJson<TileSave>(saved[k++]), old.Pop);
                 t.Pop.ShareTrials(old.Pop);
                 foreach (var c in t.rungs) c.Pop.ShareTrials(old.Pop);
                 t.Pop.pumpTrials = old.Pop.pumpTrials;
@@ -329,7 +329,7 @@ namespace Evolution.Sim
                     r.cellSize = cellSize;
                     r.activeCells = Mathf.Max(1, Mathf.RoundToInt(old.sim.world.activeW * old.sim.world.cellSize / cellSize));
                 }
-                var t = LoadTile(r);
+                var t = LoadTile(r, old.Pop);
                 // (Its ground's corner moved: bodies keep their places in metres from it.)
                 float ox = -old.sim.world.extent * 0.5f, nx = -t.sim.world.extent * 0.5f, sw = t.sim.world.activeW * t.sim.world.cellSize, sh = t.sim.world.activeH * t.sim.world.cellSize;
                 if (Mathf.Abs(ox - nx) > 1e-4f)

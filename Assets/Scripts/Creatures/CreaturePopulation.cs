@@ -211,14 +211,15 @@ namespace Evolution.Creatures
         public int FormsMade => _nextFormId - 1;
 
         /// <summary>A population with the built-in founders (step 187): the rooted founder is planted now; the moving founder arrives later.</summary>
-        public CreaturePopulation(EvolutionSim sim, int seed) : this(sim, CreatureForm.FromGraph(Body.Founders.GameMover(sim.settings)), seed) { }
+        public CreaturePopulation(EvolutionSim sim, int seed, CreaturePopulation shareTrials = null) : this(sim, CreatureForm.FromGraph(Body.Founders.GameMover(sim.settings)), seed, shareTrials) { }
 
         /// <summary>A population whose moving founder is <paramref name="founder"/>, with the built-in rooted founder planted now.</summary>
-        public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed)
+        public CreaturePopulation(EvolutionSim sim, CreatureForm founder, int seed, CreaturePopulation shareTrials = null)
         {
             _sim = sim;
             _rng = new System.Random(seed ^ 0x5eed);
             _attackSeed = seed ^ 0x47ac;
+            if (shareTrials != null) ShareTrials(shareTrials);   // (its founders' trials come from that queue's results)
             this.founder = founder;
             founder.id = _nextFormId++;
             founder.name = "C" + founder.id;
@@ -338,6 +339,7 @@ namespace Evolution.Creatures
         public void ShareTrials(CreaturePopulation owner)
         {
             if (owner == this) return;
+            if (trials == owner.trials && abilityTrials == owner.abilityTrials) { pumpTrials = false; return; }   // (already sharing them)
             trials.TransferTo(owner.trials); abilityTrials.TransferTo(owner.abilityTrials);   // what it had queued (a loaded tile) runs there
             trials = owner.trials; abilityTrials = owner.abilityTrials; pumpTrials = false;
         }
@@ -961,7 +963,7 @@ namespace Evolution.Creatures
             }
             var placed = new List<Creature>();
             var w = _sim.world;
-            float step = 0.8f * Mathf.Max(0.5f, form.Length);
+            float step = 0.8f * form.Length;   // (designer 2026-12-16: as small as the body)
             for (int k = 0; placed.Count < count && !Full && k < count * 40; k++)
             {
                 // A sunflower spiral out from the spot, skipping water, ice and the world's edge.

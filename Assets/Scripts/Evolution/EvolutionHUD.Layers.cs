@@ -57,6 +57,8 @@ namespace Evolution.Sim
                     {
                         _run.LadderGoTo(top, k);
                         _run.SelectedCreature = pick;
+                        var at = pieces.FirstOrDefault(t => t.Pop.creatures.Contains(pick));   // (one section on screen: the one it is in)
+                        if (_run.LadderSection >= 0 && at != null) _run.SetLadderSection(steps[k].IndexOf(at));
                     }
                     if (GUILayout.Button("Body editor", _button, GUILayout.Width(84)) && !_run.EditAsBranch(pick)) _inspectNote = "The Body Editor can't be opened from here.";
                     GUILayout.EndHorizontal();
@@ -70,7 +72,7 @@ namespace Evolution.Sim
         {
             if (!_run.LadderOn || _run.LadderTop == null) return null;
             var steps = LadderView.Steps(_run.LadderTop);
-            return steps[Mathf.Clamp(_run.LadderStepShown, 0, steps.Count - 1)].Where(t => t.sim != null && t.Pop != null).OrderByDescending(t => t.Pop.creatures.Count).FirstOrDefault()?.sim;
+            return _run.ShownChunks.Where(t => t.sim != null && t.Pop != null).OrderByDescending(t => t.Pop.creatures.Count).FirstOrDefault()?.sim;
         }
 
         static string SideText(float side) => side < 0.01f ? $"{side * 1000f:0.#} mm" : side < 1f ? $"{side * 100f:0.#} cm" : $"{side:0.#} m";

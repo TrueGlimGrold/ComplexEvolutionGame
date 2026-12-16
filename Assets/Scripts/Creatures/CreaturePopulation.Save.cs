@@ -106,11 +106,12 @@ namespace Evolution.Creatures
         }
 
         /// <summary>Rebuilds a saved population: every form from its genome, every creature from its saved state.</summary>
-        public CreaturePopulation(EvolutionSim sim, CreaturePopulationSave d, int seed)
+        public CreaturePopulation(EvolutionSim sim, CreaturePopulationSave d, int seed, CreaturePopulation shareTrials = null)
         {
             _sim = sim;
             _rng = new System.Random(seed ^ 0x5eed);
             _attackSeed = seed ^ 0x47ac;
+            if (shareTrials != null) ShareTrials(shareTrials);   // (forms measured there already take its results)
             var byId = new Dictionary<int, CreatureForm>();
             foreach (var fs in d.forms)
             {
