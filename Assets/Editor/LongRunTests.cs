@@ -81,6 +81,17 @@ namespace Evolution.EditorTools
             if (Environment.GetCommandLineArgs().Contains("-noladder")) settings.scaleLadder = false;   // (for comparisons)
             if (Arg("-turndays") != null && float.TryParse(Arg("-turndays"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float td)) settings.biomeTurnDays = td;
             { var fr = Evolution.Body.Founders.RootedForm(); var fm = CreatureForm.FromGraph(Evolution.Body.Founders.Mover()); sb.AppendLine($"  founders: still {fr.body.mass:0.###} kg, tissues live {fr.body.lifespanDays:0} days, lives {fr.Lifespan:0}; mover {fm.body.mass:0.###} kg, tissues live {fm.body.lifespanDays:0} days, lives {fm.Lifespan:0}"); }
+            if (Arg("-founder") is string founderSets)   // tuning the founders' bodies: -founder MoverIntake=0.25,MoverScale=0.3
+            {
+                foreach (var kv in founderSets.Split(','))
+                {
+                    var p = kv.Split('='); var fi = typeof(Evolution.Body.Founders).GetField(p[0].Trim());
+                    if (fi == null || p.Length != 2 || fi.FieldType != typeof(float)) { sb.AppendLine($"  unknown founder setting {kv}"); continue; }
+                    fi.SetValue(null, float.Parse(p[1], CultureInfo.InvariantCulture));
+                    sb.AppendLine($"  founder {p[0]} = {p[1]}");
+                }
+                Evolution.Body.Founders.Reset();
+            }
             if (Arg("-set") is string sets)
                 foreach (var kv in sets.Split(','))
                 {
