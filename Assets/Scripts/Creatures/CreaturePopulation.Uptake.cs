@@ -26,8 +26,12 @@ namespace Evolution.Creatures
         static void Reference()
         {
             if (_needPerM2 != null) return;
-            var f = Founders.RootedForm();
+            _inReference = true;
+            CreatureForm f;
+            try { f = Founders.RootedForm(); } finally { _inReference = false; }
             float area = Mathf.PI * f.rootSpread * f.rootSpread;
+            // (designer 2026-12-16: one intake step, against the ground's hardness: the reference body on middling ground takes in what it always did)
+            float hf = CreaturePopulation.HardnessFactor(f.body.intakeHardness, CreaturePopulation.UsualGroundHardness);
             var need2 = new float[Count];   // filled first, then shared (tiles on other threads read it the moment it is set)
             _uptakePerArea = new float[Count];
             for (int k = 0; k < Count; k++)
@@ -36,9 +40,9 @@ namespace Evolution.Creatures
                 float need = i >= 0 ? f.dailyNeeds[i] : 0f;
                 need2[k] = Mathf.Max(1e-12f, need / Mathf.Max(0.1f, area));
                 // The reference body takes in up to three times its need a day from rich soil (so it can fill its stores).
-                _uptakePerArea[k] = 3f * need / Mathf.Max(1e-9f, f.soilUptake);
+                _uptakePerArea[k] = 3f * need / Mathf.Max(1e-9f, f.soilUptake * hf);
             }
-            _waterUptakePerArea = 3f * f.dailyNeeds[CreatureNutrition.WaterIndex] / Mathf.Max(1e-9f, f.soilUptake);
+            _waterUptakePerArea = 3f * f.dailyNeeds[CreatureNutrition.WaterIndex] / Mathf.Max(1e-9f, f.soilUptake * hf);
             // 2026-12-10 (designer): the light on its sun-facing tissue over a day, standing in its group as founders are planted (its
             // neighbours' crowns and shadows counted), at the usual latitude. One number for every body.
             float absorbed = CreaturePopulation.GroupSunDaily(f, 40f, new SimSettings().foundersPerGroup, CreaturePopulation.FounderGroupRadius);
@@ -57,7 +61,24 @@ namespace Evolution.Creatures
         public static float EnergyPerAbsorbedM2 { get { Reference(); return _energyPerM2; } }
         public const float FounderLightMargin = 2.5f;
 
-        /// <summary>kg of water a day one m² (× absorption) of soil-taking surface can take in from average wet ground.</summary>
+        /// <summary>
+        /// Designer 2026-12-16: kg a day that one m² (× intake) of any tissue that takes things in can take in: roots from the ground (all
+        /// its nutrients and water together), a mouth from the body it eats. One rate for both; set by the rooted founder's roots.
+        /// </summary>
+        public static float IntakePerArea
+        {
+            get
+            {
+                if (_inReference) return 0f;   // (while the yardstick itself is built: the rooted founder takes nothing in above the ground)
+                Reference();
+                float sum = _waterUptakePerArea;
+                for (int k = 0; k < Count; k++) sum += _uptakePerArea[k];
+                return sum;
+            }
+        }
+        static bool _inReference;
+
+        /// <summary>kg of water a day one m² (× intake) of soil-taking surface can take in from average wet ground.</summary>
         public static float WaterUptakePerArea { get { Reference(); return _waterUptakePerArea; } }
     }
 
@@ -491,6 +512,11 @@ namespace Evolution.Creatures
             return Vector2.Distance(p, a + ab * t);
         }
 
+        /// <summary>
+        /// Designer 2026-12-16: intake tissue in the ground, through the one intake step (<see cref="IntakeKg"/>): its buried surface takes in
+        /// kg a day by the one rate against the ground's hardness, and the ground gives what it holds (water by how wet it is, each
+        /// mineral by how rich the cells are, in the shares the rate is made of). Bodies whose intake shares a cell share what is there.
+        /// </summary>
         void SoilUptake(float days)
         {
             var w = _sim.world;
@@ -498,29 +524,38 @@ namespace Evolution.Creatures
             int n = w.CellCount;
             if (_claim.Length != n) _claim = new float[n];
             float area = w.CellArea;
-            // Water: wet ground gives each body what its soil surface can take (rain keeps refilling it).
-            foreach (var c in _rooted)
+            float per = Mathf.Max(1e-9f, Soil.IntakePerArea);
+            // Each body's intake in the ground today (kg of whatever the ground holds), the same step as any intake.
+            if (_groundKg.Length < _rooted.Count) _groundKg = new float[_rooted.Count * 2];
+            for (int r = 0; r < _rooted.Count; r++)
+                _groundKg[r] = IntakeKg(_rooted[r], true, GroundHardnessAt(_rooted[r].pos), BiteScale(_rooted[r]), days);
+            // Water: wet ground gives its share of the intake (rain keeps refilling it).
+            for (int r = 0; r < _rooted.Count; r++)
             {
+                var c = _rooted[r];
                 int i = CreatureNutrition.WaterIndex;
                 int cell = w.CellOf(c.pos);
                 float wet = cell >= 0 ? Mathf.Clamp(w.water[cell] / Mathf.Max(0.1f, 0.5f * (s.waterRange.x + s.waterRange.y)), 0f, 1.5f) : 0f;
-                float can = c.form.soilUptake * Toughness(c) * Soil.WaterUptakePerArea * wet * days;
+                float can = _groundKg[r] * Soil.WaterUptakePerArea / per * wet;
                 float room = Mathf.Max(0f, c.form.storeCapacity[i] - c.stores[i]);
                 c.stores[i] += Mathf.Min(can, room);
             }
             if (!s.soilNutrients || !w.HasNutrients)
             {
-                // No soil chemistry: the ground gives every mineral the body can take.
-                foreach (var c in _rooted)
+                // No soil chemistry: the ground gives every mineral's share of the intake.
+                for (int r = 0; r < _rooted.Count; r++)
+                {
+                    var c = _rooted[r];
                     for (int k = 0; k < Soil.Count; k++)
                     {
                         int i = CreatureNutrition.IndexOf(Soil.Nutrients[k]);
                         if (i < 0) continue;
-                        c.stores[i] = Mathf.Min(c.form.storeCapacity[i], c.stores[i] + c.form.soilUptake * Toughness(c) * Soil.UptakePerArea(k) * days);
+                        c.stores[i] = Mathf.Min(c.form.storeCapacity[i], c.stores[i] + _groundKg[r] * Soil.UptakePerArea(k) / per);
                     }
+                }
                 return;
             }
-            // Minerals: each body claims what it can take and has room for from the cells its soil tissue reaches; bodies sharing
+            // Minerals: each body claims its share of the intake it has room for from the cells it reaches; bodies sharing
             // a scarce cell share it in proportion to their claims.
             for (int k = 0; k < Soil.Count; k++)
             {
@@ -530,21 +565,22 @@ namespace Evolution.Creatures
                 float perKg = Soil.PoolPerKg(k, s);
                 float rich = WorldMap.RichSoilLevel(nut);
                 System.Array.Clear(_claim, 0, n);
-                foreach (var c in _rooted)
+                for (int r = 0; r < _rooted.Count; r++)
                 {
-                    float want = Want(c, k, i, days, perKg, rich, out int cells);
+                    float want = Want(_rooted[r], _groundKg[r], k, i, perKg, rich, out int cells);
                     if (want <= 0f) continue;
                     foreach (int cell in _cells) _claim[cell] += want / cells;
                 }
-                foreach (var c in _rooted)
+                for (int r = 0; r < _rooted.Count; r++)
                 {
-                    float want = Want(c, k, i, days, perKg, rich, out int cells);
+                    var c = _rooted[r];
+                    float want = Want(c, _groundKg[r], k, i, perKg, rich, out int cells);
                     if (want <= 0f) continue;
-                    float got = 0f, per = want / cells;
+                    float got = 0f, each0 = want / cells;
                     foreach (int cell in _cells)
                     {
                         float pool = w.Available(cell, nut) * area * s.maxPoolTakePerTick;
-                        float share = _claim[cell] > 0f ? Mathf.Min(per, per * Mathf.Min(1f, pool / _claim[cell])) : 0f;
+                        float share = _claim[cell] > 0f ? Mathf.Min(each0, each0 * Mathf.Min(1f, pool / _claim[cell])) : 0f;
                         got += w.Take(cell, nut, share / area) * area;
                     }
                     c.stores[i] = Mathf.Min(c.form.storeCapacity[i], c.stores[i] + got / perKg);
@@ -559,9 +595,11 @@ namespace Evolution.Creatures
                 }
             }
         }
+        float[] _groundKg = new float[0];
 
-        /// <summary>Soil kg body <paramref name="c"/> wants of ground nutrient k today (fills <see cref="_cells"/> with its root cells).</summary>
-        float Want(Creature c, int k, int i, float days, float perKg, float rich, out int cells)
+        /// <summary>Soil kg body <paramref name="c"/> wants of ground nutrient k today: its share of its intake <paramref name="intakeKg"/>, by how
+        /// rich its cells are (fills <see cref="_cells"/> with the cells its intake tissue reaches).</summary>
+        float Want(Creature c, float intakeKg, int k, int i, float perKg, float rich, out int cells)
         {
             var w = _sim.world;
             w.Disk(c.pos, c.form.rootSpread * LengthScale(c), _cells);
@@ -571,7 +609,7 @@ namespace Evolution.Creatures
             float avail = 0f;
             foreach (int cell in _cells) avail += w.Available(cell, Soil.Nutrients[k]);
             avail /= cells;
-            float can = c.form.soilUptake * Toughness(c) * Soil.UptakePerArea(k) * Mathf.Clamp(avail / Mathf.Max(1e-9f, rich), 0f, 1.5f) * days;
+            float can = intakeKg * Soil.UptakePerArea(k) / Mathf.Max(1e-9f, Soil.IntakePerArea) * Mathf.Clamp(avail / Mathf.Max(1e-9f, rich), 0f, 1.5f);
             return Mathf.Min(can, room) * perKg;
         }
     }

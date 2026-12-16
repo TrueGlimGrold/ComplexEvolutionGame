@@ -44,6 +44,9 @@ namespace Evolution.World
         /// <summary>Per cell, how likely a cave system is there (0..1); null = the settings' <see cref="WorldSettings.caves"/> everywhere.
         /// Painted worlds blend their regions' chances (2026-12-07).</summary>
         public float[] caveChance;
+        /// <summary>Designer 2026-12-16: how hard the ground is in each cell (0 soft .. 1), from its block substances; null: soft soil everywhere.
+        /// Tissue that takes things in from the ground meets it as a mouth meets food.</summary>
+        public float[] groundHardness;
         /// <summary>Designer 2026-12-16, a painted world: each cell's share of each biome (blended over the border width, along the wandering
         /// borders), by <see cref="regionBiomes"/>; null in a world of one biome. The views draw each biome's life by these shares.</summary>
         [System.NonSerialized] public float[][] regionWeights;

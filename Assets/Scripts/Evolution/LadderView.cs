@@ -24,7 +24,7 @@ namespace Evolution.Sim
             public float magnify, low;
             public GameObject ground;
             public Mesh mesh;
-            public Color[] px;
+            public Color[] px, own;   // the colours drawn (blended at the edges) and its own
             public Texture2D tex;
             public Material mat;
             public CreatureViews view;
@@ -33,6 +33,68 @@ namespace Evolution.Sim
         readonly Transform _root;
         readonly List<Piece> _pieces = new List<Piece>();
         float _paintedAt = -999f;
+        float _each, _margin;
+
+        // ---- Designer 2026-12-16: the chunks of a step flow into each other, as one ground ----
+        // Each piece's ground goes on past its edges (a chunk wraps round). Near a seam a point is a smooth mix of the pieces on
+        // both sides (half and half on the seam itself), in height, colour and where bodies stand.
+
+        /// <summary>How wide the blend is on each side of a seam, as a share of a piece.</summary>
+        public const float BlendShare = 0.18f;
+
+        static float Soft(float inside, float m) => m <= 0f ? (inside >= 0f ? 1f : 0f) : Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((inside + m) / (2f * m)));
+
+        /// <summary>How much a piece counts at a point on screen (1 well inside it, ½ on its edge, 0 past the blend).</summary>
+        float Weight(Piece p, Vector2 s) =>
+            Soft(s.x - p.corner.x, _margin) * Soft(p.corner.x + _each - s.x, _margin) * Soft(s.y - p.corner.y, _margin) * Soft(p.corner.y + _each - s.y, _margin);
+
+        /// <summary>A point on screen in a piece's own ground; past its edges, its edge goes on (so each piece is continuous where it is blended).</summary>
+        static Vector2 Local(Piece p, Vector2 s)
+        {
+            var w = p.tile.sim.world;
+            float x0 = -w.extent * 0.5f, side = w.activeW * w.cellSize;
+            float e = Mathf.Min(side * 0.999f, side - 1e-4f);
+            return new Vector2(x0 + Mathf.Clamp((s.x - p.corner.x) / p.magnify, 0f, e), x0 + Mathf.Clamp((s.y - p.corner.y) / p.magnify, 0f, e));
+        }
+
+        static float OwnHeight(Piece p, Vector2 s) => (p.tile.sim.world.GroundHeight(Local(p, s)) - p.low) * p.magnify;
+
+        static Color OwnColour(Piece p, Vector2 s)
+        {
+            var w = p.tile.sim.world;
+            var q = Local(p, s);
+            float x0 = -w.extent * 0.5f;
+            int n = w.activeW;
+            int x = Mathf.Clamp(Mathf.FloorToInt((q.x - x0) / w.cellSize), 0, n - 1), z = Mathf.Clamp(Mathf.FloorToInt((q.y - x0) / w.cellSize), 0, n - 1);
+            return p.own[z * n + x];
+        }
+
+        /// <summary>The ground's height on screen at a point: the pieces there, blended.</summary>
+        float Height(Vector2 s)
+        {
+            float sum = 0f, ws = 0f;
+            foreach (var p in _pieces)
+            {
+                if (p.tile.sim == null) continue;
+                float wt = Weight(p, s);
+                if (wt <= 1e-4f) continue;
+                sum += wt * OwnHeight(p, s); ws += wt;
+            }
+            return ws > 0f ? sum / ws : 0f;
+        }
+
+        Color Colour(Vector2 s)
+        {
+            Color sum = default; float ws = 0f;
+            foreach (var p in _pieces)
+            {
+                if (p.tile.sim == null || p.own == null) continue;
+                float wt = Weight(p, s);
+                if (wt <= 1e-4f) continue;
+                sum += wt * OwnColour(p, s); ws += wt;
+            }
+            return ws > 0f ? sum / ws : sum;
+        }
 
         public TiledWorld.Tile Top { get; private set; }
         public int Step { get; private set; }
@@ -60,6 +122,7 @@ namespace Evolution.Sim
             Top = top; Step = step;
             int g = Mathf.CeilToInt(Mathf.Sqrt(chunks.Count) - 1e-4f);
             float each = ShownSide / g;
+            _each = each; _margin = chunks.Count > 1 ? BlendShare * each : 0f;
             for (int i = 0; i < chunks.Count; i++)
             {
                 var t = chunks[i];
@@ -74,13 +137,14 @@ namespace Evolution.Sim
                 };
                 p.low = float.MaxValue;
                 for (int z = 0; z < w.activeH; z++) for (int x = 0; x < w.activeW; x++) p.low = Mathf.Min(p.low, w.height[z * w.size + x]);
-                BuildGround(p);
                 p.view = new CreatureViews(_root) { magnify = p.magnify };
                 var pc = p;
                 p.view.placeAt = q => At(pc, q);
                 _pieces.Add(p);
             }
+            foreach (var p in _pieces) BuildGround(p);   // (once every piece is there: their edges blend)
             _paintedAt = -999f;
+            Paint();
         }
 
         /// <summary>Where a point of a piece's own ground is on screen.</summary>
@@ -89,8 +153,8 @@ namespace Evolution.Sim
             var w = p.tile.sim.world;
             float x0 = -w.extent * 0.5f, side = w.activeW * w.cellSize;
             float lx = Mod(q.x - x0, side), lz = Mod(q.y - x0, side);
-            float h = (w.GroundHeight(new Vector2(x0 + lx, x0 + lz)) - p.low) * p.magnify;
-            return new Vector3(p.corner.x + lx * p.magnify, h, p.corner.y + lz * p.magnify);
+            var s = new Vector2(p.corner.x + lx * p.magnify, p.corner.y + lz * p.magnify);
+            return new Vector3(s.x, Height(s), s.y);   // (standing on the blended ground)
         }
 
         /// <summary>The height of the ground on screen under a point (for the camera).</summary>
@@ -102,7 +166,7 @@ namespace Evolution.Sim
                 if (s.x < p.corner.x || s.y < p.corner.y || s.x >= p.corner.x + each || s.y >= p.corner.y + each) continue;
                 var w = p.tile.sim.world;
                 float x0 = -w.extent * 0.5f;
-                return (w.GroundHeight(new Vector2(x0 + (s.x - p.corner.x) / p.magnify, x0 + (s.y - p.corner.y) / p.magnify)) - p.low) * p.magnify;
+                return Height(s);   // (the blended ground)
             }
             return 0f;
         }
@@ -118,7 +182,7 @@ namespace Evolution.Sim
             for (int x = 0; x <= n; x++)
             {
                 var q = new Vector2(x0 + Mathf.Min(x, n - 0.001f) * w.cellSize, x0 + Mathf.Min(z, n - 0.001f) * w.cellSize);
-                float h = (w.GroundHeight(q) - p.low) * p.magnify;
+                float h = Height(new Vector2(p.corner.x + x * w.cellSize * p.magnify, p.corner.y + z * w.cellSize * p.magnify));   // (the blended ground: designer 2026-12-16)
                 verts[z * cw + x] = new Vector3(p.corner.x + x * w.cellSize * p.magnify, h, p.corner.y + z * w.cellSize * p.magnify);
                 uv[z * cw + x] = new Vector2((float)x / n, (float)z / n);
             }
@@ -154,12 +218,14 @@ namespace Evolution.Sim
             float now = Time.realtimeSinceStartup;
             if (now - _paintedAt < 0.5f) return;
             _paintedAt = now;
+            // Each piece's own colours first, then every texel the blend of the pieces there (designer 2026-12-16: one ground).
             foreach (var p in _pieces)
             {
                 if (p.tile.sim == null) continue;
                 var w = p.tile.sim.world;
                 var soil = w.SoilColours;
                 int n = w.activeW;
+                if (p.own == null || p.own.Length != n * n) p.own = new Color[n * n];
                 for (int z = 0; z < n; z++)
                 for (int x = 0; x < n; x++)
                 {
@@ -167,12 +233,28 @@ namespace Evolution.Sim
                     var c = GroundLook.Natural(w, p.tile.sim.settings, soil[cell], cell, p.tile.sim.Day, out float snow);
                     if (w.openWater[cell]) c = new Color(0.25f, 0.45f, 0.65f);
                     c.a = snow;
-                    p.px[z * n + x] = c;
+                    p.own[z * n + x] = c;
+                }
+            }
+            foreach (var p in _pieces)
+            {
+                if (p.tile.sim == null || p.own == null) continue;
+                var w = p.tile.sim.world;
+                int n = w.activeW;
+                float texel = w.cellSize * p.magnify;
+                for (int z = 0; z < n; z++)
+                for (int x = 0; x < n; x++)
+                {
+                    var s = new Vector2(p.corner.x + (x + 0.5f) * texel, p.corner.y + (z + 0.5f) * texel);
+                    p.px[z * n + x] = _margin > 0f && Weight(p, s) < 0.999f ? Colour(s) : p.own[z * n + x];
                 }
                 p.tex.SetPixels(p.px);
                 p.tex.Apply();
             }
         }
+
+        /// <summary>Bodies drawn on the step shown (whole rigs and far stand-in shapes).</summary>
+        public int Drawn { get { int n = 0; foreach (var p in _pieces) if (p.view != null) n += p.view.RigCount + p.view.ImpostorCount; return n; } }
 
         public void Sync(Camera cam, float detailDistance, float drawDistance)
         {
@@ -189,7 +271,7 @@ namespace Evolution.Sim
         public string Describe()
         {
             if (Top == null || _pieces.Count == 0) return "";
-            int bodies = 0, ins = 0, forms = 0;
+            int bodies = 0, ins = 0, forms = 0, eating = 0, fighting = 0, breeding = 0, moving = 0;
             var seen = new HashSet<CreatureForm>();
             foreach (var p in _pieces)
                 foreach (var c in p.tile.Pop.creatures)
@@ -198,9 +280,16 @@ namespace Evolution.Sim
                     if (c.Visitor) { ins++; continue; }
                     bodies++;
                     if (seen.Add(c.form)) forms++;
+                    // (designer 2026-12-16: what the bodies on this step are doing right now)
+                    if (c.activity == CreatureActivity.Eat && c.state == CreatureState.Acting && !c.form.rooted) eating++;
+                    else if (c.activity == CreatureActivity.Attack) fighting++;
+                    else if (c.activity == CreatureActivity.Reproduce) breeding++;
+                    else if (c.state == CreatureState.Moving) moving++;
                 }
             string side = Side < 0.01f ? $"{Side * 1000f:0.#} mm" : Side < 1f ? $"{Side * 100f:0.#} cm" : $"{Side:0.#} m";
-            return $"{side} {(_pieces.Count > 1 ? $"× {_pieces.Count} chunks side by side" : "(the biome's tile)")}: {bodies} bodies, {forms} forms" + (ins > 0 ? $", {ins} stand-ins of bigger bodies" : "");
+            string doing = eating + fighting + breeding + moving > 0 ? $" — now: {eating} eating, {fighting} attacking, {breeding} breeding, {moving} on the move" : "";
+            return $"{side} {(_pieces.Count > 1 ? $"× {_pieces.Count} chunks side by side" : "(the biome's tile)")}: {bodies} bodies, {forms} forms" + (ins > 0 ? $", {ins} stand-ins of bigger bodies" : "") + doing
+                   + $"; day {(_pieces.Count > 0 ? _pieces[0].tile.sim.Day : 0f):0.#} here";
         }
 
         public void Clear()

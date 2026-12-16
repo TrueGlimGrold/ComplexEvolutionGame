@@ -117,6 +117,17 @@ namespace Evolution.EditorTools
                         var steps = LadderView.Steps(ft);
                         var lines = new List<string>();
                         for (int s = 0; s < steps.Count; s++) { view.Show(ft, s); view.Sync(null, 50f, 800f); lines.Add(view.Describe()); }
+                        // Designer 2026-12-16: the 4 chunks of a step flow into each other: across the seams the ground is continuous.
+                        view.Show(ft, 0);
+                        float half = LadderView.ShownSide * 0.5f, eps = 0.05f, worst = 0f, rough = 0f;
+                        for (int k = 1; k < 20; k++)
+                        {
+                            float along = -half + k * LadderView.ShownSide / 20f;
+                            worst = Mathf.Max(worst, Mathf.Abs(view.GroundAt(new Vector2(-eps, along)) - view.GroundAt(new Vector2(eps, along))));
+                            worst = Mathf.Max(worst, Mathf.Abs(view.GroundAt(new Vector2(along, -eps)) - view.GroundAt(new Vector2(along, eps))));
+                            rough = Mathf.Max(rough, Mathf.Abs(view.GroundAt(new Vector2(-half * 0.5f - eps, along)) - view.GroundAt(new Vector2(-half * 0.5f + eps, along))));
+                        }
+                        Check(worst <= Mathf.Max(0.05f, 2f * rough), $"the 4 chunks blend into one ground: the largest step across a seam {worst:0.###} m on screen (inside a chunk {rough:0.###})");
                         view.Clear(); Object.DestroyImmediate(go);
                         Check(steps.Count == 2 && steps[0].Count == TiledWorld.Varieties && steps[1].Count == 1 && lines.All(l => l.Length > 0),
                               $"the ladder view shows every step, bottom to top: {string.Join(" | ", lines)}");
@@ -195,6 +206,27 @@ namespace Evolution.EditorTools
                     float relay0 = ft.lastCopyDay;
                     for (int d = 0; d < 31; d++) { tw.Advance(1f); Again(); }
                     Check(ft.lastCopyDay > relay0 && chunk.saved.lastFrame >= 0 && chunk.saved.Newest.Count > 0, $"256 the squares are set again each month from the chunk, whose bodies are kept as monthly frames to show (last on day {ft.lastCopyDay:0})");
+                    {
+                        // Designer 2026-12-16: the ladder on screen shows its bodies living: a watched ladder never sleeps, its lowest
+                        // step's bodies are drawn, and between looks they move, eat and age.
+                        var go = new GameObject("ladder watch test");
+                        var view = new LadderView(go.transform);
+                        tw.watched = ft;
+                        ft.asleep = true;   // (as a steady tile would be)
+                        view.Show(ft, 0); view.Sync(null, 50f, 800f);
+                        int drawn = view.Drawn;
+                        var low = LadderView.Steps(ft)[0];
+                        var seenAt = low.SelectMany(x => x.Pop.creatures.Where(c => !c.dead)).ToDictionary(c => c, c => (c.pos, c.age, c.eatenKg, c.energy));
+                        float day0 = low[0].sim.Day;
+                        for (int i = 0; i < 5; i++) { tw.Advance(0.2f); view.Show(ft, 0); view.Sync(null, 50f, 800f); }
+                        int changed = seenAt.Count(kv => !kv.Key.dead && ((kv.Key.pos - kv.Value.pos).sqrMagnitude > 1e-10f || kv.Key.eatenKg != kv.Value.eatenKg || kv.Key.energy != kv.Value.energy));
+                        string line = view.Describe();
+                        view.Clear(); Object.DestroyImmediate(go);
+                        tw.watched = null;
+                        Check(!ft.asleep && low[0].sim.Day > day0 && drawn > 0 && changed > 0,
+                              $"the ladder on screen runs as it is watched (awake {!ft.asleep}; its lowest step a day on: {low[0].sim.Day - day0:0.##} days; {drawn} bodies drawn, {changed} of {seenAt.Count} moved, ate or spent energy): {line}");
+                        Again();
+                    }
                     // Saves keep the chunk.
                     cp = chunk.Pop;
                     string json = JsonUtility.ToJson(tw.ToSave(5));

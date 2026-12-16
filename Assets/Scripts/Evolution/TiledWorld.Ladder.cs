@@ -213,7 +213,11 @@ namespace Evolution.Sim
                 float wantSide = SideOf(want[0]), onSide = SideOf(on);
                 bool same = on == top ? want[0] == top : want[0] != top && Mathf.Abs(wantSide - onSide) < 0.01f * onSide;
                 // Designer 2026-12-14: it climbs only after 20 years here without reaching 20 (coming down is at once).
-                if (!same && wantSide > onSide && on.crowdedDay.TryGetValue(room.species, out var crowded) && on.sim.Day - crowded < StayYears * EvolutionSim.DaysPerYear) same = true;
+                if (!same && wantSide > onSide && CrowdedOn(on, room.species, out var crowded) && on.sim.Day - crowded < StayYears * EvolutionSim.DaysPerYear)
+                {
+                    same = true;
+                    if (on != top) keep.AddRange(ScaleChunks(top, onSide).Where(x => !keep.Contains(x)));   // (designer 2026-12-16: and its chunks stay with it)
+                }
                 if (same) continue;
                 // From each chunk of its scale that holds it, its share, to every chunk of the scale it goes to.
                 var from = on == top ? new List<Tile> { top } : ScaleChunks(top, onSide).Where(x => x.Pop.creatures.Any(b => !b.dead && !b.Visitor && x.Pop.SpeciesOf(b.form) == room.species)).ToList();
@@ -241,6 +245,16 @@ namespace Evolution.Sim
         /// <summary>Designer 2026-12-14: years a species must spend on its piece without reaching 20 before it may climb.</summary>
         public const float StayYears = 20f;
 
+        /// <summary>When a species last crowded a piece. Designer 2026-12-16: found by its name, since each piece keeps its own record of the
+        /// same species (the one moved down was marked with the piece above's).</summary>
+        static bool CrowdedOn(Tile on, Species sp, out float day)
+        {
+            if (on.crowdedDay.TryGetValue(sp, out day)) return true;
+            day = float.MinValue; bool found = false;
+            foreach (var kv in on.crowdedDay) if (kv.Key != null && sp != null && kv.Key.name == sp.name) { day = Mathf.Max(day, kv.Value); found = true; }
+            return found;
+        }
+
         /// <summary>
         /// Designer 2026-12-14: as soon as a species has more than 20 bodies on a piece of a ladder (the tile or a chunk), it moves down
         /// a scale (a chunk an eighth the side): 20 of its bodies go on it, the rest are the state of the squares. Never onto ground
@@ -259,8 +273,8 @@ namespace Evolution.Sim
                 foreach (var g in crowds)
                 {
                     float len = g.Max(c => c.form.Length * CreaturePopulation.LengthScale(c));
-                    if (smallest) { StandFor(piece, g.ToList()); moved = true; continue; }
-                    if (small < 2f * len) { piece.crowdedDay[g.Key] = piece.sim.Day; StandFor(piece, g.ToList()); moved = true; continue; }   // (too big for a smaller scale: 20 simulated, the rest stood for)
+                    if (smallest) { StandFor(piece, g.ToList()); top.Pop.filledUp = true; moved = true; continue; }
+                    if (small < 2f * len) { piece.crowdedDay[g.Key] = piece.sim.Day; StandFor(piece, g.ToList()); top.Pop.filledUp = true; moved = true; continue; }   // (too big for a smaller scale: 20 simulated, the rest stood for)
                     var chunks = EnsureScale(top, small);   // (designer 2026-12-15: the scale below is 4 chunks side by side)
                     piece.crowdedDay[g.Key] = piece.sim.Day;
                     foreach (var chunk in chunks) chunk.crowdedDay[g.Key] = chunk.sim.Day;

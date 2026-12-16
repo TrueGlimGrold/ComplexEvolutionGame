@@ -129,6 +129,17 @@ namespace Evolution.World
                 for (int i = 0; i < k; i++) { sum += w[i][c]; ch += w[i][c] * maps[i].settings.caves; }
                 map.caveChance[c] = sum > 1e-6f ? ch / sum : whole.caves;
             }
+            // Ground hardness (designer 2026-12-16): blended the same way (soft soil where a biome has none).
+            if (maps.Any(mp => mp.groundHardness != null))
+            {
+                map.groundHardness = new float[n];
+                for (int c = 0; c < n; c++)
+                {
+                    float sum = 0f, hh = 0f;
+                    for (int i = 0; i < k; i++) { sum += w[i][c]; hh += w[i][c] * (maps[i].groundHardness != null && c < maps[i].groundHardness.Length ? maps[i].groundHardness[c] : 0f); }
+                    map.groundHardness[c] = sum > 1e-6f ? hh / sum : 0f;
+                }
+            }
             float jx = (seed % 1000) * 0.37f, jz = (seed % 777) * 0.53f;
             for (int c = 0; c < n; c++)
             {

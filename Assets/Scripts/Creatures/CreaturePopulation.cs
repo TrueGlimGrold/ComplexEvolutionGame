@@ -418,7 +418,7 @@ namespace Evolution.Creatures
             if (pumpTrials) PumpTrials(days);
             if (!arrived)
             {
-                if (moversArrive && _sim.Years >= s.creatureArrivalYear && Mathf.Max(creatures.Count, ladderBodies) >= s.creatureArrivalMinBodies)
+                if (moversArrive && _sim.Years >= s.creatureArrivalYear && (Mathf.Max(creatures.Count, ladderBodies) >= s.creatureArrivalMinBodies || filledUp))
                 {
                     arrived = true;
                     Arrive(s.initialCreatures, "The first");
@@ -428,7 +428,7 @@ namespace Evolution.Creatures
             {
                 // Every body that eats died out: after a while, a new group of the moving founder wanders in from outside the map.
                 if (returnYear < 0f) returnYear = _sim.Years + s.creatureReturnYears;
-                else if (_sim.Years >= returnYear && Mathf.Max(creatures.Count, ladderBodies) >= s.creatureArrivalMinBodies)
+                else if (_sim.Years >= returnYear && (Mathf.Max(creatures.Count, ladderBodies) >= s.creatureArrivalMinBodies || filledUp))
                 {
                     returnYear = -1f;
                     arrivals++;

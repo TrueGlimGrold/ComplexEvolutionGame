@@ -84,6 +84,7 @@ namespace Evolution.Sim
         bool SyncLadder(Camera cam)
         {
             if (LadderOn && (Tiles == null || LadderTop == null)) SetLadder(false);
+            if (Tiles != null) Tiles.watched = LadderOn ? LadderTop : null;   // (designer 2026-12-16: a ladder on screen never sleeps)
             if (!LadderOn) return false;
             _ladderView ??= new LadderView(transform);
             _ladderView.Show(LadderTop, LadderStepShown);

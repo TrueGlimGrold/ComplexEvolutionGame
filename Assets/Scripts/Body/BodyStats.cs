@@ -48,7 +48,7 @@ namespace Evolution.Body
             float hi = Mathf.Lerp(sunFacing[(r0 + 1) * SunCols + c0], sunFacing[(r0 + 1) * SunCols + c1], fc);
             return Mathf.Lerp(lo, hi, fr);
         }
-        /// <summary>m² × water absorption of every outer surface below the ground with tissue that takes things in (intake: roots).</summary>
+        /// <summary>m² × intake of every outer surface below the ground with tissue that takes things in (roots); the same measure as <see cref="intakeArea"/> above it.</summary>
         public float soilUptake;
         /// <summary>m² × water absorption of outer surfaces above ground (skin drinking dew, leaves taking rain).</summary>
         public float surfaceWater;
@@ -247,7 +247,7 @@ namespace Evolution.Body
                             float lc = ea * (1f - buried) * t.GetAbsorption(Nutrient.Sunlight);
                             st.lightCapture += lc;
                             if (lc > 0f) AddSunFacing(st, s, L, lc, buried);
-                            if (TakesSoil(t)) st.soilUptake += ea * buried * t.GetAbsorption(Nutrient.Water);   // only tissue that takes things in (roots), not skin that soaks up rain
+                            if (TakesSoil(t)) st.soilUptake += ea * buried * t.intake;   // only tissue that takes things in (roots), not skin that soaks up rain; by its intake, as a mouth (designer 2026-12-16)
                             st.surfaceWater += ea * (1f - buried) * t.GetAbsorption(Nutrient.Water);
                         }
                         if (outer)

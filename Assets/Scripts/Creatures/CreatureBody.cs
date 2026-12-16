@@ -26,8 +26,11 @@ namespace Evolution.Creatures
         public float lifespanDays, regen;
         /// <summary>W per degree lost through its surface and layers, and how far its own upkeep lifts it above the air (raw).</summary>
         public float heatConductance, warmthRaw;
-        /// <summary>kg a day it eats of tissue of hardness 0 (0: it can't eat); its trial measures it once run.</summary>
+        /// <summary>kg a day its intake surface above the ground takes in of tissue of hardness 0, for its choices (0: it can't eat); designer
+        /// 2026-12-16: its surface × the one intake rate (<see cref="CreaturePopulation.IntakeKg"/>), as its intake tissue in the ground.</summary>
         public float biteRate;
+        /// <summary>m² × intake of its intake surface above the ground (designer 2026-12-16).</summary>
+        public float intakeArea;
         /// <summary>Hardness of the tissue it takes food in with (its intake tissue): against the hardness of what it eats.</summary>
         public float intakeHardness;
         /// <summary>Share of a food's stored energy its digesting tissue gets out.</summary>
@@ -48,7 +51,7 @@ namespace Evolution.Creatures
 
         /// <summary>kg a day it can take from tissue of the given hardness: its intake tissue's hardness against it.</summary>
         public float BiteRateAgainst(float tissueHardness) =>
-            biteRate * Mathf.Clamp(intakeHardness / (tissueHardness + 1f), 0.1f, 2f);
+            biteRate * CreaturePopulation.HardnessFactor(intakeHardness, tissueHardness);
 
         const float EyeRef = 0.12f, DefaultEyeRadius = 0.018f;
 
@@ -70,7 +73,9 @@ namespace Evolution.Creatures
             Tissue gut = DigestingTissue(g, m), intake = null; float most = 0f;
             for (int t = 0; t < g.tissues.Count && t < m.volume.Length; t++)
                 if (g.tissues[t].intake > 0f && m.volume[t] > most) { most = m.volume[t]; intake = g.tissues[t]; }
-            b.biteRate = m.canEat ? 10f * Mathf.Pow(Mathf.Max(0f, m.gutVolume) / 0.0367f, 2f / 3f) : 0f;
+            // Designer 2026-12-16: a mouth takes in by its surface at the same rate per m² as roots (kg a day of the body it eats).
+            b.intakeArea = m.canEat ? m.intakeArea : 0f;
+            b.biteRate = b.intakeArea > 0f ? b.intakeArea * Soil.IntakePerArea : 0f;
             b.intakeHardness = (intake ?? gut)?.hardness ?? 0f;
             b.digestEfficiency = gut != null ? CreatureNutrition.CarbEfficiency(gut) : 0f;
 

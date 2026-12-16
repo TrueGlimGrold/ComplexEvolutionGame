@@ -824,7 +824,7 @@ namespace Evolution.Creatures
             float hardness = 0f;
             var mix = cell >= 0 ? _sim.SquareMix(cell, out _, out hardness) : null;
             if (mix == null) { FinishMeal(c, null); return; }
-            float want = c.form.body.BiteRateAgainst(hardness) * vigor * days;
+            float want = IntakeKg(c, false, hardness, vigor, days);   // (the one intake step)
             var food = _squareFoodT ??= new float[CreatureNutrition.Count];
             var total = new float[CreatureNutrition.Count];
             float kg = 0f, energy = 0f;
@@ -918,7 +918,7 @@ namespace Evolution.Creatures
             var s = _sim.settings;
             var w = _sim.world;
             int cell = w.CellOf(c.aim.place);
-            float want = c.form.body.BiteRateAgainst(FilmHardness) * vigor * days;
+            float want = IntakeKg(c, false, FilmHardness, vigor, days);   // (the one intake step)
             float kg = 0f;
             if (cell >= 0)
             {
@@ -949,7 +949,7 @@ namespace Evolution.Creatures
         {
             var s = _sim.settings;
             var m = c.aim.carcass;
-            float kg = Mathf.Min(m.kg, c.form.body.BiteRateAgainst(m.form.body.OuterHardness * 0.5f) * vigor * days);
+            float kg = Mathf.Min(m.kg, IntakeKg(c, false, m.form.body.OuterHardness * 0.5f, vigor, days));   // (the one intake step)
             if (kg <= 0f) { FinishMeal(c, null); return; }
             GainBody(c, m.form, kg);
             m.kg -= kg;
@@ -1023,7 +1023,7 @@ namespace Evolution.Creatures
             float buried = o.form.stats?.buriedShare ?? 0f;
             if (PullsOut(c, o)) buried = 0f;   // step 227a: it pulls harder than the body is anchored, so it can reach its buried part too
             float reachable = Mathf.Max(0f, o.growth - buried) * o.form.body.mass;   // an eater above the ground can't reach the rest
-            float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), c.form.body.BiteRateAgainst(o.form.body.OuterHardness) * vigor * days);
+            float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), IntakeKg(c, false, o.form.body.OuterHardness, vigor, days));   // (the one intake step)
             if (kg <= 0f) { FinishMeal(c, null); return; }
             // Step 270: what a body holds is in its tissue (an eater gets it with the meat, as always). Storage tissue holds no more,
             // but an eater that can't reach it (too high, under too hard a cover, underground) can't eat that share of the body: each

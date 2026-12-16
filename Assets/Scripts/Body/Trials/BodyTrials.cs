@@ -1350,37 +1350,23 @@ namespace Evolution.Body.Trials
             return x;
         }
 
-        /// <summary>Calibration of the bite trial to this engine's kg a day (fixed by the moving founder; see AttackTrialTests).</summary>
-        public static float BiteScale = 0.355f;
-
         /// <summary>
-        /// Step 227: the bite trial. The intake section's hits on the ball are bites; each takes from it in proportion to its energy
-        /// times how much harder the intake is than the ball's tissue (soft: hardness 0). The best lane's kg a second, scaled, is
-        /// the body's bite, and its hits a second its bites a second.
+        /// Step 227 / designer 2026-12-16: the trial's hits of the intake section on the ball give its bites a second (how often it takes
+        /// a mouthful, for the animation). How much it takes in is not measured here: every tissue that takes things in (roots in
+        /// the ground, a mouth above it) takes in by its surface, the same rate per m² (<see cref="Creatures.Soil.IntakePerArea"/>).
         /// </summary>
         void MeasureBite(StageRun a)
         {
             int m = _t.mouthSection;
             if (m < 0) return;
-            var g = _t.graph;
-            float intake = 0f;
-            foreach (var l in g.sections[m].layers) if (g.tissues[l.tissue].intake > 0f || g.tissues[l.tissue].type == TissueType.Gut) intake = Mathf.Max(intake, g.tissues[l.tissue].hardness);
-            if (intake <= 0f) intake = g.Outer(g.sections[m]).hardness;
-            float bestRate = 0f, bestBites = 0f;
+            float bestBites = 0f;
             for (int i = 0; i < a.lanes.Count; i++)
             {
                 if (a.lanes[i].broken || (int)a.specs[i].tag != m) continue;
-                float kg = 0f; int n = 0;
-                foreach (var h in a.hits[i])
-                {
-                    if (h.section != m || h.impulse * h.speed <= 1e-6f) continue;
-                    kg += 0.5f * _t.partMass[_t.partOf[m]] * h.speed * h.speed * intake / (intake + 1f);
-                    n++;
-                }
-                float rate = kg / Mathf.Max(0.1f, a.seconds);
-                if (rate > bestRate) { bestRate = rate; bestBites = n / Mathf.Max(0.1f, a.seconds); }
+                int n = 0;
+                foreach (var h in a.hits[i]) if (h.section == m && h.impulse * h.speed > 1e-6f) n++;
+                bestBites = Mathf.Max(bestBites, n / Mathf.Max(0.1f, a.seconds));
             }
-            Card.biteKgPerDay = bestRate * BiteScale;
             Card.bitesPerSecond = bestBites;
         }
 

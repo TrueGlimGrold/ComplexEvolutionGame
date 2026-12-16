@@ -359,11 +359,13 @@ namespace Evolution.World
             {
                 if (_blocks == null) return;
                 int S = _blocks.substances.Count;
+                m.groundHardness = new float[n];   // (designer 2026-12-16: what intake tissue in the ground meets)
                 for (int c = 0; c < n; c++)
                 for (int si = 0; si < S; si++)
                 {
                     var sb = _blocks.substances[si];
                     float k = _conc[c * S + si];
+                    m.groundHardness[c] += k * sb.hardness;
                     int i = sb.slot * n + c;
                     m.available[i] *= 1f + sb.amount * k * S;
                     m.release[i] *= 1f + sb.amount * k * S * (1f - sb.hardness);

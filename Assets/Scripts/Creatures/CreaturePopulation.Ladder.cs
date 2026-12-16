@@ -208,6 +208,9 @@ namespace Evolution.Creatures
         /// <summary>The living bodies of this piece's whole ladder (a tile and its chunks; set by the tiled world each day): what the
         /// movers' arrival counts, since crowds live on the smaller scales.</summary>
         public int ladderBodies;
+        /// <summary>Designer 2026-12-16: a species on this ladder has filled its piece (past 20 bodies where it could go no smaller, the rest
+        /// stood for): life has spread, whatever the bodies simulated number.</summary>
+        public bool filledUp;
         /// <summary>Designer 2026-12-14: light the smaller scales' leaves take (0 to 1), up to the height they stand (m).</summary>
         public float groundShade, groundShadeHeight;
         /// <summary>Designer 2026-12-15: how much slower (and smaller-bited) the bodies that move are here, after this biome was rewound

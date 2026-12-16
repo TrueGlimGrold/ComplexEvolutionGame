@@ -30,7 +30,7 @@ namespace Evolution.Creatures
         /// <summary>Its trial results. Step 227: once measured, its bite (kg a day) is the bite trial's.</summary>
         public Body.Trials.AbilityCard ability { get => _ability; set { _ability = value; ApplyBite(); senses = null; } }
         [NonSerialized] Body.Trials.AbilityCard _ability;
-        public static bool MeasuredBite = true;
+        public static bool MeasuredBite = false;   // (designer 2026-12-16: intake comes from the intake surface, never the attack trial)
 
         /// <summary>
         /// Step 227b: the force (N) wind of <paramref name="speed"/> m/s puts on it: air pressure (½ ρ v², ρ = 1.2) on the side it

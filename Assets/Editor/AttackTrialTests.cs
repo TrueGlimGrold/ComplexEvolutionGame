@@ -36,9 +36,10 @@ namespace Evolution.EditorTools
                 var mf = CreatureForm.FromGraph(Founders.Mover());
                 float oldBite = mf.body.biteRate;
                 mf.ability = mover;
-                Check(mover.biteKgPerDay > 0f && mover.bitesPerSecond > 0f, $"227 the bite trial: {mover.bitesPerSecond:0.##} bites a second, {mover.biteKgPerDay:0.###} kg a day (worked out from its gut it was {oldBite:0.###}; the form now bites {mf.body.biteRate:0.###})");
+                Check(mover.bitesPerSecond > 0f && Mathf.Approximately(mf.body.biteRate, oldBite), $"227 the bite trial gives only how often it takes a mouthful ({mover.bitesPerSecond:0.##} a second); what it takes in stays its intake surface's ({mf.body.biteRate:0.###} kg a day)");
                 var df = OldBodies.Default();
-                sb.AppendLine($"  info the old default body bites {def.biteKgPerDay:0.###} kg a day measured, {df.body.biteRate:0.###} worked out");
+                var rf = Founders.RootedForm();
+                sb.AppendLine($"  info intake, one rate per m² for roots and mouths ({Soil.IntakePerArea:0.###} kg a day): the moving founder's mouth {mf.body.biteRate:0.###} kg a day ({mf.body.mass:0.##} kg body), the old default body's {df.body.biteRate:0.###} ({df.body.mass:0.##} kg); the rooted founder's roots {rf.soilUptake * Soil.IntakePerArea:0.###} ({rf.body.mass:0.##} kg)");
                 bool clip = mover.clips.ContainsKey("attack");
                 Check(clip && mover.Best.cooldown > 0f, $"226 the best hit is kept as an attack clip with its numbers (clip {(clip ? "kept" : "missing")})");
 

@@ -305,6 +305,7 @@ namespace Evolution.Sim
             _awake.Clear();
             foreach (var t in list)
             {
+                if (t.asleep && t == watched) Wake(t);   // (designer 2026-12-16: a ladder on screen runs)
                 if (t.asleep)
                 {
                     t.sim.SkipDays(d);
@@ -330,7 +331,7 @@ namespace Evolution.Sim
                 var t = _awake[i];
                 t.pressureDays += d;
                 CrowdDown(t);   // (a species past 20 on a piece moves down a scale at once)
-                t.Pop.ladderBodies = LadderBodies(t);
+                t.Pop.ladderBodies = StoodForBodies(t);   // (designer 2026-12-16: the bodies the ladder stands for, so the movers come once life has spread)
                 if (Mathf.FloorToInt(t.sim.Day / EvolutionSim.DaysPerYear) == _yearBefore[i])
                 {
                     // A crowd checks its ladder at once (designer 2026-12-12): its bodies doubled since the last check.
@@ -353,6 +354,8 @@ namespace Evolution.Sim
 
         /// <summary>Living bodies of a tile and its chunks.</summary>
         static int LadderBodies(Tile t) => t.Pop.Bodies + t.rungs.Sum(r => r.Pop.Bodies);
+        /// <summary>The bodies a tile's ladder stands for: its own, and each chunk's times the copies of it its ground holds.</summary>
+        static int StoodForBodies(Tile t) => t.Pop.Bodies + Mathf.RoundToInt(Mathf.Min(1e9f, t.rungs.Sum(r => r.Pop.Bodies * Mathf.Max(1f, r.Pop.standsFor))));
         /// <summary>Ladders checked early because their bodies doubled.</summary>
         public int crowdChecks;
         readonly List<Tile> _chunks = new List<Tile>();
@@ -597,7 +600,7 @@ namespace Evolution.Sim
             t.formsSeen = p.FormsMade;
             int keep = Mathf.Max(2, settings.tileStableYears);
             while (t.yearCounts.Count > keep) { t.yearCounts.RemoveAt(0); t.yearForms.RemoveAt(0); }
-            if (!settings.tileFastForward || t.yearCounts.Count < keep) return;
+            if (!settings.tileFastForward || t.yearCounts.Count < keep || t == watched) return;   // (the watched ladder stays awake)
             if (p.moversArrive && !p.arrived) return;   // the movers are still to come here
             int lo = t.yearCounts.Min(), hi = t.yearCounts.Max();
             if (hi - lo > Mathf.Max(2f, 0.1f * (float)t.yearCounts.Average())) return;
@@ -616,6 +619,9 @@ namespace Evolution.Sim
 
         /// <summary>Tiles asleep right now.</summary>
         public int Asleep => tiles.Count(t => t.asleep);
+
+        /// <summary>Designer 2026-12-16: the tile whose ladder is on screen. It never sleeps (its rungs keep running while they are watched).</summary>
+        public Tile watched;
 
         int Poisson(float mean)
         {
