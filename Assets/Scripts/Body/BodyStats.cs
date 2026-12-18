@@ -330,6 +330,9 @@ namespace Evolution.Body
         /// Step 216: the spine: from the root, the first child that continues the body (a tube with the root's label, else the
         /// thickest, attached at its parent's end). Its length and the thickest radius along it are the body's length and radius.
         /// </summary>
+        /// <summary>Designer 2026-12-17: a ball's length along the spine is its width (else the distance between its two ends, about nothing).</summary>
+        public static bool BallLengthIsWidth = false;
+
         public static List<int> Spine(BodyGraph g, out float length, out float radius)
         {
             var spine = new List<int>();
@@ -350,7 +353,12 @@ namespace Evolution.Body
                 if (next < 0) break;
                 spine.Add(next); seen.Add(next);
             }
-            foreach (int i in spine) { length += g.sections[i].Length; radius = Mathf.Max(radius, g.sections[i].MaxRadius); }
+            foreach (int i in spine)
+            {
+                var sec = g.sections[i];
+                length += BallLengthIsWidth && sec.shape == SectionShape.Blob ? 2f * sec.MaxRadius : sec.Length;   // (designer 2026-12-17: a ball is as long as it is wide)
+                radius = Mathf.Max(radius, sec.MaxRadius);
+            }
             return spine;
         }
 

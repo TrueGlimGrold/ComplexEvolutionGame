@@ -521,6 +521,7 @@ namespace Evolution.Sim
         void KeepFilming()
         {
             if (Tiles == null) return;
+            Tiles.ShowLayer(LadderOn ? ShownChunks : null);   // (designer 2026-12-17: by layer turns, the layer on screen stays loaded)
             if (!Watching) { if (Tiles.filming) Tiles.StopFilming(); return; }
             if (Tiles.filming) return;
             Tiles.StartFilming();

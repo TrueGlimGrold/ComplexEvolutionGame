@@ -135,6 +135,8 @@ namespace Evolution.Creatures
         public bool thoughtReady;
         /// <summary>Body temperature, C (air plus its own body heat, plus any shivering).</summary>
         public float bodyTemperature = 20f;
+        /// <summary>Designer 2026-12-17 (cold-blooded): the pace its life runs at, 0..1, from how far its core is below the core temperature (1: warm enough).</summary>
+        [System.NonSerialized] public float pace = 1f;
         /// <summary>Eaten offspring on their way through its gut (only those that resist digestion).</summary>
         /// <summary>What it ate (kg) by <see cref="FoodKind"/>.</summary>
         public readonly float[] dietKg = new float[FoodKinds.Count];
@@ -1097,6 +1099,7 @@ namespace Evolution.Creatures
             var w = _sim.world;
             var f = c.form;
             cold = heat = 0f;
+            c.pace = 1f;
             int cell = w.CellOf(c.pos);
             float air = InCave(c) ? w.TemperatureAt(Pos3(c), _sim.Day) : cell >= 0 ? w.Temperature(cell, _sim.Day) : s.flatWorldTemperature;   // a cave keeps its year-round mean
             // Phase 21 (step 197): a swimming body is in the water: steady through the day, and drifting to 4 C the deeper it swims.
@@ -1130,10 +1133,21 @@ namespace Evolution.Creatures
                 float tau = capacity / g;                                                           // days for its core to follow the air
                 float felt = swing / Mathf.Sqrt(1f + 4f * Mathf.PI * Mathf.PI * tau * tau);        // the part of the day's swing that reaches it
                 int wi = CreatureNutrition.WaterIndex;
+                float paceSum = 0f, coreSum = 0f;
                 foreach (float phase in DayPhases)
                 {
                     float a = air + felt * phase;
                     float net = made - g * (s.coreTemperature - a);                                 // heat a day it must shed (+) or is short of (-)
+                    if (net < 0f && s.coldBlooded)
+                    {
+                        // Designer 2026-12-17: cold-blooded, it does not burn energy to keep warm: its core settles where its own heat
+                        // balances what it loses (the air plus made over its conductance), and its life runs slower the colder that is.
+                        float core = a + made / g;
+                        paceSum += Mathf.Pow(2f, (core - s.coreTemperature) / Mathf.Max(0.1f, s.coldPaceDegrees));
+                        coreSum += core;
+                        continue;
+                    }
+                    paceSum += 1f; coreSum += s.coreTemperature;
                     if (net < 0f) { coldCost += 0.25f * days * -net; continue; }
                     float shed = 0.25f * days * net;
                     if (s.creatureNutrition && c.stores != null && wi >= 0 && s.evaporationEnergyPerKg > 0f)
@@ -1146,6 +1160,7 @@ namespace Evolution.Creatures
                     if (shed > 0f) heatCost += shed;
                 }
                 body = s.coreTemperature;
+                if (s.coldBlooded) { c.pace = paceSum / DayPhases.Length; body = coreSum / DayPhases.Length; }
             }
             else
             foreach (float phase in DayPhases)

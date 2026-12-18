@@ -1,10 +1,11 @@
 {
-    "savedAt": "2026-12-07 10:37",
-    "biome": "",
-    "year": 25.087438583374025,
-    "trees": 213,
-    "creatures": 20,
-    "species": 1,
-    "seed": 516745250,
+    "savedAt": "2026-12-16 22:13",
+    "biome": "Biome 1",
+    "year": 50.05825424194336,
+    "bodies": 0,
+    "trees": 0,
+    "creatures": 0,
+    "species": 0,
+    "seed": 502809515,
     "worldCells": 64
 }

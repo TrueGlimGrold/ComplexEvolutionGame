@@ -67,7 +67,7 @@ namespace Evolution.Sim
         float CellFor(float side) => Mathf.Clamp(settings.cellSize, side / 100f, side / 10f);
 
         /// <summary>The side of a piece of ground (m).</summary>
-        static float SideOf(Tile t) { var w = t.sim.world; return w.activeW * w.cellSize; }
+        static float SideOf(Tile t) { if (t.sim == null) return t.heldSide; var w = t.sim.world; return w.activeW * w.cellSize; }   // (a layer kept as seeds: its side when kept)
 
         /// <summary>Designer 2026-12-16: the top of every ladder: 1 mm doubled 20 times (1048.6 m). Bodies start small, low on it; the top gives room to grow and shows the bigger world.</summary>
         public const int TopLevel = 20;
@@ -184,14 +184,14 @@ namespace Evolution.Sim
             return Mathf.Max(2, Mathf.RoundToInt(t.sim.settings.bodiesPerSquare * area / (SquareCells * SquareCells * settings.cellSize * settings.cellSize)));
         }
 
-        float ActiveArea(Tile t) { var w = t.sim.world; return w.activeW * w.activeH * w.CellArea; }
+        float ActiveArea(Tile t) { if (t.sim == null) return t.heldArea; var w = t.sim.world; return w.activeW * w.activeH * w.CellArea; }
 
         /// <summary>Step 263: how many copies of a chunk the ground above holds (the tile itself stands for itself: designer 2026-12-11,
         /// each biome is simulated apart, the painted world only shows it).</summary>
         void SetStandsFor(Tile top)
         {
             top.Pop.standsFor = 1f;
-            foreach (var r in top.rungs) r.Pop.standsFor = Mathf.Max(1f, ActiveArea(top) / GroundOf(r));   // (a scale's 4 chunks share its ground)
+            foreach (var r in top.rungs) { r.heldStandsFor = Mathf.Max(1f, ActiveArea(top) / GroundOf(r)); if (r.Pop != null) r.Pop.standsFor = r.heldStandsFor; }   // (a scale's 4 chunks share its ground)
         }
 
         /// <summary>
@@ -628,9 +628,21 @@ namespace Evolution.Sim
         {
             float topDays = Mathf.Max(0f, top.sim.Day - top.lastCopyDay);
             top.lastCopyDay = top.sim.Day;
-            CollectStandIns(top, topDays);   // (what the stand-ins met since the last pass goes up; they are drawn again below)
+            if (!LayerTurns) CollectStandIns(top, topDays);   // (what the stand-ins met since the last pass goes up; they are drawn again below. By layer turns: in each layer's turn)
             var layers = new List<EvolutionSim.SquareLayer>();
             foreach (var r in top.rungs)
+            {
+                var l = r.sim == null ? r.held?.square : SquareLayerOf(r);   // (a layer kept as seeds: as it was at the end of its turn)
+                if (l != null) layers.Add(l);
+            }
+            top.sim.SetSquareLayers(layers);
+            if (!LayerTurns) PlaceStandIns(top);
+        }
+
+        /// <summary>A chunk as the state of the squares one rung up: its standing kg per m², how fast it grows back, what it is made of
+        /// and how much weight its bodies take before they are crushed (null: nothing standing on it).</summary>
+        EvolutionSim.SquareLayer SquareLayerOf(Tile r)
+        {
             {
                 var l = new EvolutionSim.SquareLayer { source = r, food = new float[CreatureNutrition.Count] };
                 float kg = 0f, area = Mathf.Max(1e-12f, ActiveArea(r)), regrow = 0f, rn = 0f;
@@ -648,17 +660,15 @@ namespace Evolution.Sim
                     crush.Add(((c.form.ability?.crushMass ?? 0f) * Mathf.Max(0.05f, c.growth), m));
                     if (r.saved.regrow.TryGetValue(c.form, out var g)) { regrow += g * m; rn += m; }
                 }
-                if (kg <= 0f) continue;
+                if (kg <= 0f) return null;
                 for (int i = 0; i < l.food.Length; i++) l.food[i] /= kg;
                 l.energyPerKg /= kg; l.hardness /= kg;
                 l.capPerM2 = kg / area / SharersOf(r);   // (designer 2026-12-15: each of a scale's 4 chunks lies on a quarter of the ground)
                 l.regrowPerDay = rn > 0f ? regrow / rn : DefaultRegrow;
                 crush.Sort((a, b) => a.m.CompareTo(b.m));
                 foreach (var (m, k) in crush) l.crush.Add((m, k / kg));
-                layers.Add(l);
+                return l;
             }
-            top.sim.SetSquareLayers(layers);
-            PlaceStandIns(top);
         }
         /// <summary>Step 256: the chunk's bodies now, kept as the frame of this month; how fast they grew back since the last frame.</summary>
         void RecordFrame(Tile r)
@@ -751,6 +761,8 @@ namespace Evolution.Sim
             {
                 if (!byForm.TryGetValue(kv.Key, out var l) || l.Count == 0) continue;
                 float kg = kv.Value * area * days;
+                kg = Mathf.Min(kg, PressureLeft(r, kv.Key));   // (designer 2026-12-17: no more than its standing food and its regrowth over the turn)
+                SpendPressure(r, kv.Key, kg);
                 sv.bittenKg += kg;
                 for (int guard = 0; kg > 1e-5f && guard < 4 * l.Count; guard++)
                 {

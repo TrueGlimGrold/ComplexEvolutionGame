@@ -24,7 +24,7 @@ namespace Evolution.Sim
         /// <summary>The side of a new tile's ground, in cells (it is made twice as big each time its life fills it).</summary>
         int TileCells => SquareCells * MaxSquares;
 
-        public class Tile
+        public partial class Tile
         {
             public string biome;
             /// <summary>Designer 2026-12-16: a chunk's looping pictures of its last days (not saved: made again as it runs).</summary>
@@ -277,7 +277,7 @@ namespace Evolution.Sim
         /// <summary>Every body on the world's tiles, copies of their chunks' bodies included (what is shown).</summary>
         public IEnumerable<Creature> AllBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.Pop.creatures.Where(c => !c.dead));
         /// <summary>Phase 31: the bodies that live (no copies): the tiles' own and their chunks'.</summary>
-        public IEnumerable<Creature> LivingBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor));
+        public IEnumerable<Creature> LivingBodies => tiles.Where(t => t.sim != null).SelectMany(t => t.rungs.Prepend(t)).Where(t => t.sim != null).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor));
 
         /// <summary>
         /// Runs every tile, one day at a time, with migration and growth between days. Phase 31 (step 260): the biomes take turns of
@@ -286,6 +286,7 @@ namespace Evolution.Sim
         /// </summary>
         public void Advance(float days)
         {
+            if (LayerTurns) { AdvanceLayers(days); return; }   // (designer 2026-12-17: one layer at a time)
             float span = Mathf.Max(1f, settings.biomeTurnDays);
             if (span > 1.001f) { AdvanceTurns(days, span); return; }
             while (days > 1e-4f)
@@ -379,9 +380,11 @@ namespace Evolution.Sim
         readonly List<int> _yearBefore = new List<int>();
 
         /// <summary>Living bodies of a tile and its chunks.</summary>
-        static int LadderBodies(Tile t) => t.Pop.Bodies + t.rungs.Sum(r => r.Pop.Bodies);
+        static int LadderBodies(Tile t) => t.Pop.Bodies + t.rungs.Sum(BodiesOf);
+        /// <summary>A piece's living bodies, loaded or kept as seeds.</summary>
+        static int BodiesOf(Tile r) => r.sim != null ? r.Pop.Bodies : r.held?.bodies ?? 0;
         /// <summary>The bodies a tile's ladder stands for: its own, and each chunk's times the copies of it its ground holds.</summary>
-        static int StoodForBodies(Tile t) => t.Pop.Bodies + Mathf.RoundToInt(Mathf.Min(1e9f, t.rungs.Sum(r => r.Pop.Bodies * Mathf.Max(1f, r.Pop.standsFor))));
+        static int StoodForBodies(Tile t) => t.Pop.Bodies + Mathf.RoundToInt(Mathf.Min(1e9f, t.rungs.Sum(r => BodiesOf(r) * Mathf.Max(1f, r.sim != null ? r.Pop.standsFor : r.heldStandsFor))));
         /// <summary>Ladders checked early because their bodies doubled.</summary>
         public int crowdChecks;
         readonly List<Tile> _chunks = new List<Tile>();

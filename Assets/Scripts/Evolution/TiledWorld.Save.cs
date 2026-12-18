@@ -71,9 +71,27 @@ namespace Evolution.Sim
             groundCells = t.sim.world.size,
             cellSize = t.sim.world.cellSize,
             activeCells = t.sim.world.activeW,
-            rungs = t.rungs.Select(c => JsonUtility.ToJson(SaveTile(c))).ToArray(),
+            rungs = t.rungs.Select(c => c.heldText ?? JsonUtility.ToJson(SaveTile(c))).ToArray(),   // (a layer kept as seeds is its record already)
             variety = t.variety, blockLevel1 = t.blockLevel + 1, relief = t.relief,
         };
+
+        /// <summary>Measures keeping each piece of a ladder as text and making it again: per layer, the text size and the time each way (for tests).</summary>
+        public string MeasureHold(Tile top)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var layer in Scales(top))
+                foreach (var r in layer)
+                {
+                    if (r == top || r.sim == null) continue;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    string json = JsonUtility.ToJson(SaveTile(r));
+                    long save = sw.ElapsedMilliseconds; sw.Restart();
+                    var n = LoadTile(JsonUtility.FromJson<TileSave>(json), tiles[0].Pop);
+                    long load = sw.ElapsedMilliseconds;
+                    sb.AppendLine($"     layer {BlockLevelOf(SideOf(r)) + 1} variety {r.variety}: {r.Pop.Bodies} bodies, {r.Pop.forms.Count} forms, text {json.Length / 1024} KB, save {save} ms, load {load} ms");
+                }
+            return sb.ToString();
+        }
 
         /// <summary>A tile back from its record (its ground made again from its map seed).</summary>
         Tile LoadTile(TileSave r, Evolution.Creatures.CreaturePopulation shareTrials = null)

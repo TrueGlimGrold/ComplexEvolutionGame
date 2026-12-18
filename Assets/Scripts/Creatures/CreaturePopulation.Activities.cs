@@ -43,6 +43,7 @@ namespace Evolution.Creatures
         /// can be done for every body on all cores before they act.</summary>
         bool TickStart(Creature c, float days)
         {
+            days *= c.pace;   // (designer 2026-12-17: a cold-blooded body short of heat lives its whole life slower; 1 when warm enough)
             var s = _sim.settings;
             c.woken = false;   // (its turn: whatever woke it is answered now)
             var body = c.form.body;
@@ -77,6 +78,7 @@ namespace Evolution.Creatures
         /// <summary>The rest of a body's day: acting on what it decided, then its metabolism, health and age.</summary>
         void TickEnd(Creature c, float days)
         {
+            days *= c.pace;
             var s = _sim.settings;
             var body = c.form.body;
             float diet = c.tickDiet;
@@ -1024,6 +1026,7 @@ namespace Evolution.Creatures
             if (PullsOut(c, o)) buried = 0f;   // step 227a: it pulls harder than the body is anchored, so it can reach its buried part too
             float reachable = Mathf.Max(0f, o.growth - buried) * o.form.body.mass;   // an eater above the ground can't reach the rest
             float kg = Mathf.Min(Mathf.Min(mass * _sim.settings.livingBitePerDay * days, reachable), IntakeKg(c, false, o.form.body.OuterHardness, vigor, days));   // (the one intake step)
+            if (_sim.settings.crowdHoldsPrey) kg *= Mathf.Clamp01(_sim.settings.upkeepAlone / Mathf.Max(1e-3f, Crowding(c)));   // (designer 2026-12-17: its own crowd holds its prey back)
             if (kg <= 0f) { FinishMeal(c, null); return; }
             // Step 270: what a body holds is in its tissue (an eater gets it with the meat, as always). Storage tissue holds no more,
             // but an eater that can't reach it (too high, under too hard a cover, underground) can't eat that share of the body: each

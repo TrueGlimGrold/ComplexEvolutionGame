@@ -63,8 +63,14 @@ namespace Evolution.Creatures
         /// Step 207c (designer, 2026-12-09): how long it lives grows in proportion to its mass: its tissues' lifespan times its mass
         /// over <see cref="LifespanReferenceKg"/> (a body of that mass lives as long as its tissues; twice as heavy, twice as long).
         /// </summary>
-        public float Lifespan => LifespanByMass ? body.lifespanDays * Mathf.Max(1e-3f, body.mass) / LifespanReferenceKg : body.lifespanDays;
+        public float Lifespan => !LifespanByMass ? body.lifespanDays
+            : LifespanMassPower == 1f ? body.lifespanDays * Mathf.Max(1e-3f, body.mass) / LifespanReferenceKg
+            : body.lifespanDays * Mathf.Pow(Mathf.Max(1e-12f, body.mass) / LifespanReferenceKg, LifespanMassPower);   // (designer 2026-12-17: tried with the fourth root of its mass)
         public static bool LifespanByMass = true;
+        /// <summary>Cached: how well its intake tissue takes in each nutrient from the ground (Soil.GroundAsFood).</summary>
+        [NonSerialized] public float[] intakeEfficiency;
+        /// <summary>The power of its mass its lifespan goes with (1: in proportion; 0.25: the fourth root, 16 times lighter lives half as long).</summary>
+        public static float LifespanMassPower = 1f;
         public static float LifespanReferenceKg = 8f;   // about the founders' mass (still 8.7 kg, mover 7.8 kg): they live as long as their tissues, as before
         /// <summary>Step 207a: its parent, while its own trials wait until one of its bodies has young (null: followed).</summary>
         [NonSerialized] public CreatureForm trialsParent;

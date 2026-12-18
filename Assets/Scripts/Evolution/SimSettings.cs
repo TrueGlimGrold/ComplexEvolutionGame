@@ -65,6 +65,10 @@ namespace Evolution.Sim
         public bool standIns = true;
         [Tooltip("Designer 2026-12-15: each smaller scale runs for turns, not time: each day of the world, a chunk runs the share of a day that its longest life is of the longest life on its ladder, so every scale takes about the same turns (and lifetimes) per pass. What it hands up is per day, so it stays the same kind of number.")]
         public bool rungsByTurns = true;
+        [Tooltip("Designer 2026-12-17: the evolution scene's ladder runs one layer at a time: each layer (its 4 chunks) runs a turn as long as layerTurnLives of its longest-lived body's lives, up to layerTurnYears, smallest first, then the top; the other layers are kept as seeds (their ground from its map seed, their bodies and forms as a compact record) until their turn. What a layer did is handed to the others between turns (what is taken from a layer is capped by its standing food and its regrowth).")]
+        public bool layerTurns = true;
+        [Range(1f, 100f)] public float layerTurnLives = 20f;
+        [Range(0.1f, 50f)] public float layerTurnYears = 20f;
         [Tooltip("Designer 2026-12-15: a biome whose rooted bodies are all grazed away goes back to its last good point (saved every 10 years), with its grazers a step slower each time, until a run where both last.")]
         public bool rewindGrazedBare = false;   // (designer 2026-12-15: a tuning aid only, never part of the game)
         [Tooltip("Designer 2026-12-15, tuned: the moving founder of a world is blended this share toward the rooted founder (0.6: the least where grazers and plants both last in the evolving biomes).")]
@@ -155,6 +159,10 @@ namespace Evolution.Sim
         public float creatureHeatLimit = 42f;
         [Tooltip("Designer 2026-12-11: every body's core aims for this temperature (C): each degree its body (the air plus the heat its tissues keep in) is below or above it costs energy at the rate its temperature trial measured. 0: the old comfortable range (creatureColdLimit to creatureHeatLimit).")]
         public float coreTemperature = 37f;
+        [Tooltip("Designer 2026-12-17: every body is cold-blooded: short of heat, its core is colder than coreTemperature and it lives slower (moves, eats, spends and grows slower) instead of burning energy to keep warm.")]
+        public bool coldBlooded = false;
+        [Tooltip("Cold-blooded: degrees below the core temperature at which a body runs at half pace (it halves again every as many degrees).")]
+        [Range(2f, 30f)] public float coldPaceDegrees = 10f;
         [Tooltip("Energy (game units, close to MJ) a kg of a body takes to warm one degree (water: 0.0042).")]
         public float heatCapacityPerKg = 0.0035f;
         [Tooltip("Energy (game units, close to MJ) a kg of water carries off as it is given off to cool a body (water: 2.4).")]
@@ -299,6 +307,8 @@ namespace Evolution.Sim
         [Range(0f, 1f)] public float upkeepPerSimilar = 0.05f;
         [Range(1f, 10f)] public float upkeepCrowdedMax = 3f;
         [Range(1f, 30f)] public float crowdingRecheckDays = 5f;
+        [Tooltip("Designer 2026-12-17: the crowd holds its prey back: what a body takes from a living body falls as its own crowd (the bodies like it nearby) grows: by upkeepAlone over its crowding.")]
+        public bool crowdHoldsPrey = false;
 
         [Header("Creature brains")]
         [Tooltip("Creatures choose what to do (wander, seek leaves, seek bark, drink) with an evolvable neural network.")]

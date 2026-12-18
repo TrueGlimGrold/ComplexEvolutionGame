@@ -113,7 +113,7 @@ namespace Evolution.Sim
         {
             var mine = tiles.Where(t => t.biome == biome && t.sim != null).ToList();
             if (mine.Count == 0) return;
-            var bodies = mine.SelectMany(t => t.rungs.Prepend(t)).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor)).ToList();
+            var bodies = mine.SelectMany(t => t.rungs.Prepend(t)).Where(t => t.sim != null).SelectMany(t => t.Pop.creatures.Where(c => !c.dead && !c.Visitor)).ToList();
             int rooted = bodies.Count(c => c.form.rooted), movers = bodies.Count - rooted;
             if (rooted > 0)
             {
@@ -141,7 +141,7 @@ namespace Evolution.Sim
             int blended = 0;
             var rootedBody = Evolution.Body.Founders.Rooted();
             foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
-                foreach (var pc in t.rungs.Prepend(t)) blended += pc.Pop.BlendGrazers(rootedBody, slow);
+                foreach (var pc in t.rungs.Prepend(t).Where(x => x.sim != null)) blended += pc.Pop.BlendGrazers(rootedBody, slow);
             rewinds++;
             biomeLog.Add($"Year {Years:0}: {biome} was grazed bare; it goes back to its last good point, its {blended} grazers made {slow:P0} more like the rooted founder.");
             MeasureNow();
@@ -155,7 +155,7 @@ namespace Evolution.Sim
                 if (t.sim == null) continue;
                 float slow = _grazerSlow.TryGetValue(t.biome, out var v) ? v : 0f;
                 t.Pop.grazerSlow = slow;
-                foreach (var r in t.rungs) r.Pop.grazerSlow = slow;
+                foreach (var r in t.rungs) if (r.Pop != null) r.Pop.grazerSlow = slow;
             }
         }
         // ---- Designer 2026-12-14: every biome is a shifting biome ----
@@ -228,9 +228,12 @@ namespace Evolution.Sim
             float crawl = settings.crawlSecondsPerDay;
             var forms = new List<CreatureForm>();
             foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
-                foreach (var pop in new[] { t.Pop }.Concat(t.rungs.Select(r => r.Pop)))
+            {
+                foreach (var r in t.rungs) if (r.sim == null && r.held != null) forms.AddRange(r.held.speciesTypes);   // (a layer kept as seeds: each species' commonest form, as it ended its turn)
+                foreach (var pop in new[] { t.Pop }.Concat(t.rungs.Where(r => r.sim != null).Select(r => r.Pop)))
                     foreach (var g in pop.creatures.Where(c => !c.dead && !c.Visitor).GroupBy(c => pop.SpeciesOf(c.form)))
                         if (g.Key != null) forms.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
+            }
             float sum = 0f;
             for (int i = 0; i < forms.Count; i++)
             {
