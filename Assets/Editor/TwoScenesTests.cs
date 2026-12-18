@@ -92,6 +92,21 @@ namespace Evolution.EditorTools
                 Check(world.tiles.All(x => world.LevelOf(x.biome) != null && world.LevelOf(x.biome).Own), "and stands at the version it was kept at");
                 for (int d = 0; d < 5; d++) world.Advance(1f);
                 Check(world.LivingBodies.Any() && File.GetLastWriteTimeUtc(path) == stamp, "the world runs on, and its saves are never written by it");
+                // ---- Designer 2026-12-18: the current world, favourites judged together ----
+                var lay3 = EvolutionHUD.LaidOut(new List<string> { "a", "b", "c" }, 4); var lay5 = EvolutionHUD.LaidOut(new List<string> { "a", "b", "c", "d", "e" }, 4);
+                Check(lay3.size == 2 && new[] { "a", "b", "c" }.All(k => lay3.cells.Any(c => lay3.biomes[c] == k)) && lay5.size == 4 && new[] { "a", "b", "c", "d", "e" }.All(k => lay5.cells.Any(c => lay5.biomes[c] == k)),
+                      "the current world lays its biomes out side by side, each with squares of its own (3 on 2 × 2, 5 on 4 × 4)");
+                var bs = new[] { "99-1", "Test marsh" };
+                sb.AppendLine("       bodies per biome: " + string.Join(", ", bs.Select(b => $"{b} {world.tiles.Where(t => t.biome == b && t.sim != null).Sum(t => TiledWorld.FormCounts(t).Sum(x => x.bodies))}")));
+                float ownSum = bs.Sum(world.Diversity), setSum = bs.Sum(world.SetDiversity);
+                Check(bs.All(b => world.SetDiversity(b) <= world.Diversity(b) + 1e-4f) && setSum < ownSum,
+                      $"a biome's part of the world's diversity counts its species against every biome's: the two share their species, so they score less together ({setSum:0.00}) than alone ({ownSum:0.00}); {string.Join(", ", bs.Select(b => $"{b}: alone {world.Diversity(b):0.00}, together {world.SetDiversity(b):0.00}, tiles {world.tiles.Count(t => t.biome == b)} loaded {world.tiles.Count(t => t.biome == b && t.sim != null)}"))}");
+                ws.judgeAcrossBiomes = true; world.settings.judgeAcrossBiomes = true;
+                var first = File.GetLastWriteTimeUtc(Path.Combine(folder, "99-1.json"));
+                int filesBefore = Directory.GetFiles(folder, "*.json").Length;
+                for (int y = 0; y < TiledWorld.ShiftCycleYears + 2; y++) world.BiomeYear();
+                Check(File.GetLastWriteTimeUtc(path) == stamp && File.GetLastWriteTimeUtc(Path.Combine(folder, "99-1.json")) == first && Directory.GetFiles(folder, "*.json").Length >= filesBefore,
+                      $"judged together, a kept change is a new version and no save is written over ({world.shiftsKept} kept, {world.shiftsUndone} undone; {Directory.GetFiles(folder, "*.json").Length - filesBefore} new versions)");
                 // Its views: life drawn by the same blend as the ground.
                 var go = new GameObject("two scenes test");
                 var views = new TileViews(go.transform, world, ground.world, 3);

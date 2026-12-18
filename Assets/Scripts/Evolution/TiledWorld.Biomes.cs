@@ -172,20 +172,21 @@ namespace Evolution.Sim
         /// </summary>
         void ShiftAllYear(string only)
         {
+            System.Func<string, float> score = settings.judgeAcrossBiomes ? (System.Func<string, float>)SetDiversity : Diversity;   // (designer 2026-12-18: favourites judged together)
             var biomes = tiles.Select(t => t.biome).Distinct().Where(b => only == null || b == only).ToList();
             var due = new List<string>();
             foreach (var b in biomes)
             {
                 var lv = LevelOf(b);
                 if (lv == null) continue;
-                if (!_tries.TryGetValue(b, out var st)) { _tries[b] = (lv.Clone(), 0, Diversity(b)); StartTry(b, lv); continue; }
+                if (!_tries.TryGetValue(b, out var st)) { _tries[b] = (lv.Clone(), 0, score(b)); StartTry(b, lv); continue; }
                 st.years++;
                 _tries[b] = st;
                 if (st.years >= ShiftCycleYears) due.Add(b);
             }
             if (due.Count == 0) return;
             var rise = new Dictionary<string, float>();
-            foreach (var kv in _tries) rise[kv.Key] = Diversity(kv.Key) - kv.Value.start;
+            foreach (var kv in _tries) rise[kv.Key] = score(kv.Key) - kv.Value.start;
             foreach (var b in due)
             {
                 var st = _tries[b];
@@ -207,7 +208,7 @@ namespace Evolution.Sim
                     biomeLog.Add($"Year {Years:0}: {b} undid {lv.shifts.LastOrDefault()} (diversity {mine:+0.00;-0.00}; the others {typical:+0.00;-0.00} on average).");
                     levels[b] = lv = st.kept.Clone();
                 }
-                _tries[b] = (st.kept, 0, Diversity(b));
+                _tries[b] = (st.kept, 0, score(b));
                 StartTry(b, lv);
             }
         }
@@ -223,25 +224,57 @@ namespace Evolution.Sim
         /// A biome's diversity: for each of its species (by its most common form), how unlike it is to the most alike other species
         /// living in the biome (1 = unlike all of them), added up. More species count, but only as far as they differ.
         /// </summary>
-        public float Diversity(string biome)
+        public float Diversity(string biome) => Unlikeness(SpeciesTypes(biome), null);
+
+        /// <summary>
+        /// Designer 2026-12-18, a world of favourite biomes judged together: a biome's part of the world's diversity. For each of its species,
+        /// how unlike it is to the most alike other species living anywhere in the world (1 = unlike all of them), added up. A biome
+        /// scores more as its species grow in number and grow apart from every other biome's.
+        /// </summary>
+        public float SetDiversity(string biome)
+        {
+            var mine = SpeciesTypes(biome);
+            var others = new List<CreatureForm>();
+            foreach (var b in tiles.Select(t => t.biome).Distinct()) if (b != biome) others.AddRange(SpeciesTypes(b));
+            return Unlikeness(mine, others);
+        }
+
+        /// <summary>Each form's unlikeness to the most alike of the others in its list and in <paramref name="also"/>, added up.</summary>
+        float Unlikeness(List<CreatureForm> forms, List<CreatureForm> also)
         {
             float crawl = settings.crawlSecondsPerDay;
-            var forms = new List<CreatureForm>();
-            foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
-            {
-                foreach (var r in t.rungs) if (r.sim == null && r.held != null) forms.AddRange(r.held.speciesTypes);   // (a layer kept as seeds: each species' commonest form, as it ended its turn)
-                foreach (var pop in new[] { t.Pop }.Concat(t.rungs.Where(r => r.sim != null).Select(r => r.Pop)))
-                    foreach (var g in pop.creatures.Where(c => !c.dead && !c.Visitor).GroupBy(c => pop.SpeciesOf(c.form)))
-                        if (g.Key != null) forms.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
-            }
             float sum = 0f;
             for (int i = 0; i < forms.Count; i++)
             {
                 float closest = 0f;
-                for (int j = 0; j < forms.Count; j++) if (j != i) { closest = Mathf.Max(closest, CreaturePopulation.Likeness(forms[i], forms[j], crawl)); if (closest >= 0.999f) break; }
+                for (int j = 0; j < forms.Count && closest < 0.999f; j++) if (j != i) closest = Mathf.Max(closest, CreaturePopulation.Likeness(forms[i], forms[j], crawl));
+                if (also != null) for (int j = 0; j < also.Count && closest < 0.999f; j++) closest = Mathf.Max(closest, CreaturePopulation.Likeness(forms[i], also[j], crawl));
                 sum += 1f - closest;
             }
             return sum;
+        }
+
+        /// <summary>Each species living in a biome, by its most common form (a layer kept as seeds: as it ended its turn).</summary>
+        readonly Dictionary<string, List<CreatureForm>> _typesSeen = new Dictionary<string, List<CreatureForm>>();
+
+        List<CreatureForm> SpeciesTypes(string biome)
+        {
+            var forms = new List<CreatureForm>();
+            if (!tiles.Any(t => t.biome == biome && t.sim != null)) return _typesSeen.TryGetValue(biome, out var seen) ? seen : forms;   // (a biome kept as text while another runs: its species as it last ran)
+            foreach (var t in tiles.Where(t => t.biome == biome && t.sim != null))
+            {
+                foreach (var r in t.rungs) if (r.sim == null && r.held != null) forms.AddRange(r.held.speciesTypes);   // (a layer kept as seeds: each species' commonest form, as it ended its turn)
+                foreach (var pop in new[] { t.Pop }.Concat(t.rungs.Where(r => r.sim != null).Select(r => r.Pop)))
+                    foreach (var g in pop.creatures.Where(c => !c.dead && !c.Visitor && !c.standIn).GroupBy(c => (object)pop.SpeciesOf(c.form) ?? c.form))   // (a body not yet given a species: its form stands for one)
+                        forms.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
+            }
+            // (one species on several pieces of the ladder is one species: a form just like one already counted is left out)
+            float crawl = settings.crawlSecondsPerDay;
+            var distinct = new List<CreatureForm>();
+            foreach (var f in forms) if (!distinct.Any(d => d == f || CreaturePopulation.Likeness(f, d, crawl) >= 0.999f)) distinct.Add(f);
+            forms = distinct;
+            _typesSeen[biome] = forms;
+            return forms;
         }
         /// <summary>Step 213c: every so often Shifting's change is judged; it stays only if Shifting is now the most unique biome.</summary>
         void ShiftingYear()
@@ -355,9 +388,10 @@ namespace Evolution.Sim
         /// Designer 2026-12-16: a biome of the player's own is kept as its version, "N-V" (shown N:V).</summary>
         void KeepLevel(string biome)
         {
-            if (!settings.keepBiomeLevels) return;
             var lv = LevelOf(biome);
             if (lv == null) return;
+            if (settings.judgeAcrossBiomes) { if (lv.Own) WriteBiome(biome, VersionFile(lv.lineage, lv.version)); return; }   // (designer 2026-12-18: a favourite in the world gets a new version; no save is written over)
+            if (!settings.keepBiomeLevels) return;
             WriteBiome(biome, lv.Own ? VersionFile(lv.lineage, lv.version) : BiomeLibrary.SafeFileName(lv.Name));
         }
 

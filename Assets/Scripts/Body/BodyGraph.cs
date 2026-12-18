@@ -253,7 +253,8 @@ namespace Evolution.Body
 
         // ---------------- Checks (step 142: every mutation must keep the body buildable) ----------------
 
-        public const float MinRadius = 0.0005f, MinLength = 0.001f, MaxSize = 200f;
+        // (designer 2026-12-18: no size floors - these only keep a section from vanishing to nothing, a micrometre and two)
+        public const float MinRadius = 0.000001f, MinLength = 0.000002f, MaxSize = 200f;
 
         /// <summary>Null if the body can be built, otherwise what is wrong with it.</summary>
         public string Problem() => Problem(true);

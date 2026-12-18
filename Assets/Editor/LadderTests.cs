@@ -299,8 +299,9 @@ namespace Evolution.EditorTools
                     var down = Held(ct);
                     int inDown = down?.Pop.creatures.Count(c => !c.dead) ?? 0;
                     var downScale = down != null ? TiledWorld.ScaleChunks(ct, down.sim.world.activeW * down.sim.world.cellSize) : new List<TiledWorld.Tile>();
-                    Check(before > CreaturePopulation.RungBodies && onTile == 0 && down != null && inDown == CreaturePopulation.RungBodies && downScale.Count == TiledWorld.Varieties && downScale.All(x => x.Pop.creatures.Count(c => !c.dead && !c.Visitor) == CreaturePopulation.RungBodies) && cw.crowdMoves > 0,
-                          $"a species past 20 bodies on the tile ({before}) moves down a scale at once: {inDown} on a {(down != null ? down.sim.world.activeW * down.sim.world.cellSize : 0f):0.##} m chunk, {onTile} left on the {ct.sim.world.activeW * ct.sim.world.cellSize:0.#} m tile");
+                    int inScale = downScale.Sum(x => x.Pop.creatures.Count(c => !c.dead && !c.Visitor));
+                    Check(before > CreaturePopulation.RungBodies && onTile == 0 && down != null && downScale.Count == TiledWorld.Varieties && inScale == before && downScale.All(x => x.Pop.creatures.Count(c => !c.dead && !c.Visitor) >= before / TiledWorld.Varieties - 1) && cw.crowdMoves > 0,
+                          $"a species past 20 bodies on the tile ({before}) moves down a scale at once, all of it, divided between its 4 chunks ({inScale} in all, none copied): {inDown} on a {(down != null ? down.sim.world.activeW * down.sim.world.cellSize : 0f):0.##} m chunk, {onTile} left on the {ct.sim.world.activeW * ct.sim.world.cellSize:0.#} m tile");
                 }
                 // ---- Designer 2026-12-16: every layer from 1 mm up exists; a species under 20 on its layer for 20 years moves up as it is ----
                 {

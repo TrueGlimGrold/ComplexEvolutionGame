@@ -321,7 +321,7 @@ namespace Evolution.Sim
                     top.climbed.Remove(g.Key);   // (it crowded: the room rule holds it again)
                     piece.crowdedDay[g.Key] = piece.sim.Day;
                     foreach (var chunk in chunks) chunk.crowdedDay[g.Key] = chunk.sim.Day;
-                    MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunks, top, false, 1f / SharersOf(piece));
+                    MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunks, top, true);   // (designer 2026-12-18: the whole population leaves, divided between the chunks below, none copied)
                     crowdMoves++;
                     moved = true;
                 }
@@ -500,8 +500,35 @@ namespace Evolution.Sim
             }
             // The rest are the state of the squares from now on.
             foreach (var c in bodies) if (!c.dead) { c.dead = true; c.deathCause = CreaturePopulation.LeftCause; }
+            if (asTheyAre) MoveSeeds(sp, from, tos);   // (designer 2026-12-18: the whole species leaves: its seeds and waiting births go with it)
         }
 
+
+        /// <summary>A species' dormant seeds and waiting births on one piece go to the chunks it moved to, divided between them, each where it
+        /// lay laid onto that chunk's ground.</summary>
+        static void MoveSeeds(Species sp, Tile from, IList<Tile> tos)
+        {
+            var fp = from.Pop; var fw = from.sim.world;
+            float fx0 = -fw.extent * 0.5f, fromW = fw.activeW * fw.cellSize, fromH = fw.activeH * fw.cellSize;
+            int k = 0;
+            foreach (var list in new[] { fp.dormantSeeds, fp.waiting })
+            {
+                bool dormant = list == fp.dormantSeeds;
+                for (int i = list.Count - 1; i >= 0; i--)
+                {
+                    var b = list[i];
+                    if (b.parentForm == null || fp.SpeciesOf(b.parentForm) != sp) continue;
+                    list.RemoveAt(i);
+                    var to = tos[k++ % tos.Count]; var tw = to.sim.world;
+                    float tx0 = -tw.extent * 0.5f, toW = tw.activeW * tw.cellSize, toH = tw.activeH * tw.cellSize;
+                    var local = new Vector2(Mod(b.pos.x - fx0, fromW), Mod(b.pos.y - fx0, fromH));
+                    b.pos = new Vector2(tx0 + Mod(local.x, toW), tx0 + Mod(local.y, toH));
+                    b.parentForm = to.Pop.MirrorForm(b.parentForm, fp);
+                    b.host = null; b.day = to.sim.Day - (from.sim.Day - b.day);   // (as long waiting there as here)
+                    (dormant ? to.Pop.dormantSeeds : to.Pop.waiting).Add(b);
+                }
+            }
+        }
 
         /// <summary>Designer 2026-12-11: the tile's square states, from each of its chunks: its standing kg per m², how fast it grows back,
         /// what it is made of, and how much weight each of its bodies takes before it is crushed.</summary>

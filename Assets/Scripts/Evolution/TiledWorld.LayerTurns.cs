@@ -62,7 +62,7 @@ namespace Evolution.Sim
         /// <summary>Bodies kept on a held layer as stand-in samples for the smaller layers.</summary>
         const int SampleBodies = 32;
 
-        class LayerTurn { public Tile top; public List<Tile> pieces; public bool isTop; public float turn; }
+        class LayerTurn { public Tile top; public List<Tile> pieces; public bool isTop; public float turn; public bool pending; }
 
         class LayerRound
         {
@@ -92,6 +92,14 @@ namespace Evolution.Sim
                 if (_round == null) StartRound();
                 if (_round.turns.Count == 0) { _round = null; break; }
                 var e = _round.turns[_round.index];
+                if (e.pending && _round.turnDone <= 0f)
+                {
+                    // (a layer bare when the round began: bodies may have come down to it since; its length is set now, or it is passed by)
+                    e.pending = false;
+                    if (e.pieces.All(BareOf)) { _round.index++; if (_round.index >= _round.turns.Count) { EndRound(); _round = null; } continue; }
+                    e.turn = TurnOf(e.pieces.Max(LifeOf));
+                    _round.work += e.turn; _round.span = Mathf.Max(_round.span, e.turn);
+                }
                 if (_round.turnDone <= 0f) BeginTurn(e);
                 float left = e.turn - _round.turnDone;
                 float d = Mathf.Min(1f, Mathf.Min(left, _owedLayers * _round.work / _round.span));
@@ -113,7 +121,9 @@ namespace Evolution.Sim
             }
         }
 
-        /// <summary>The turns of a round: every ladder's layers smallest first, then its top; each as long as its bodies' lives say.</summary>
+        /// <summary>The turns of a round: every ladder's top, then its layers biggest first; each as long as its bodies' lives say.</summary>
+        float TurnOf(float life) => Mathf.Clamp(life * settings.layerTurnLives, 1f, settings.layerTurnYears * EvolutionSim.DaysPerYear);
+
         void StartRound()
         {
             _round = new LayerRound { startDay = Day };
@@ -123,14 +133,12 @@ namespace Evolution.Sim
             {
                 EnsureAllScales(top, SideOf(top));
                 foreach (var r in top.rungs.ToList()) HoldChunk(r);   // (every layer waits as seeds until its turn)
-                foreach (var layer in Scales(top))
+                foreach (var layer in Enumerable.Reverse(Scales(top)))   // (biggest first: a species crowding down lands on a layer still to run this round)
                 {
                     bool isTop = layer.Count == 1 && layer[0] == top;
+                    if (!isTop && layer.All(BareOf)) { _round.turns.Add(new LayerTurn { top = top, pieces = layer, pending = true }); continue; }
                     float life = isTop ? top.Pop.LongestLife() : layer.Max(LifeOf);
-                    bool bare = !isTop && layer.All(BareOf);
-                    if (bare) continue;   // (a layer with nothing on it only keeps time: its calendar is set at its next turn)
-                    float turn = Mathf.Clamp(life * settings.layerTurnLives, 1f, settings.layerTurnYears * EvolutionSim.DaysPerYear);
-                    _round.turns.Add(new LayerTurn { top = top, pieces = layer, isTop = isTop, turn = turn });
+                    _round.turns.Add(new LayerTurn { top = top, pieces = layer, isTop = isTop, turn = TurnOf(life) });
                 }
             }
             _round.span = _round.turns.Count > 0 ? _round.turns.Max(t => t.turn) : 1f;
@@ -168,7 +176,7 @@ namespace Evolution.Sim
                 MaybeRelay(top);
                 AdvanceAtPace(top, d);
                 top.pressureDays += d;
-                CrowdDownFrom(top, new List<Tile> { top }, false);   // (each day: a species past 20 keeps 20 simulated, the rest stood for; it goes down when the turn ends)
+                CrowdDownFrom(top, new List<Tile> { top }, false);   // (each day: a species past 20 goes down a scale at once; it runs there on that layer's next turn)
                 top.Pop.ladderBodies = StoodForBodies(top);
                 return;
             }
@@ -207,6 +215,7 @@ namespace Evolution.Sim
             {
                 CarryOver(e.top, _round.span, e.turn);
                 e.top.Pop.RemoveDead();
+                HoldIdle(e.top);
                 return;
             }
             foreach (var r in e.pieces)
@@ -216,6 +225,14 @@ namespace Evolution.Sim
                 r.Pop.RemoveDead();
             }
             foreach (var r in e.pieces) HoldChunk(r);
+            HoldIdle(e.top);
+        }
+
+        /// <summary>Every chunk of a ladder that is loaded but not running (one a crowd went down to) goes back to seeds, except the next turn's.</summary>
+        void HoldIdle(Tile top)
+        {
+            var next = _round != null && _round.index + 1 < _round.turns.Count ? _round.turns[_round.index + 1].pieces : null;
+            foreach (var r in top.rungs) if (r.sim != null && (next == null || !next.Contains(r))) HoldChunk(r);
         }
 
         /// <summary>
@@ -262,8 +279,8 @@ namespace Evolution.Sim
                 if (sp != null) h.species[sp.name] = (h.species.TryGetValue(sp.name, out var n) ? n : 0) + 1;
             }
             foreach (var g in p.creatures.Where(c => !c.dead && !c.Visitor && !c.standIn).GroupBy(c => c.form)) h.forms.Add((g.Key, g.Count()));
-            foreach (var g in p.creatures.Where(c => !c.dead && !c.Visitor && !c.standIn).GroupBy(c => p.SpeciesOf(c.form)))
-                if (g.Key != null) h.speciesTypes.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
+            foreach (var g in p.creatures.Where(c => !c.dead && !c.Visitor && !c.standIn).GroupBy(c => (object)p.SpeciesOf(c.form) ?? c.form))   // (a body not yet given a species: its form stands for one)
+                h.speciesTypes.Add(g.GroupBy(c => c.form).OrderByDescending(x => x.Count()).First().Key);
             var alive = p.creatures.Where(c => !c.dead && !c.Visitor && !c.standIn).ToList();
             for (int i = 0; i < alive.Count && h.sample.Count < SampleBodies; i++) h.sample.Add(alive[(i * 7919) % alive.Count]);
             h.rooms.AddRange(p.rooms);
@@ -524,7 +541,6 @@ namespace Evolution.Sim
                 {
                     float len = g.Max(c => c.form.Length * CreaturePopulation.LengthScale(c));
                     if (smallest || small < 2f * len) { piece.crowdedDay[g.Key] = piece.sim.Day; StandFor(piece, g.ToList()); top.Pop.filledUp = true; continue; }
-                    if (!atEnd) { StandFor(piece, g.ToList()); piece.crowdedNow.Add(g.Key); piece.crowdedDay[g.Key] = piece.sim.Day; continue; }   // (designer 2026-12-17: it goes down when its layer's turn ends)
                     var chunks = EnsureScale(top, small);
                     var loadedHere = chunks.Where(c => c.sim == null).ToList();
                     foreach (var c in loadedHere) UnholdChunk(c);
@@ -532,12 +548,11 @@ namespace Evolution.Sim
                     top.climbed.Remove(g.Key);
                     piece.crowdedDay[g.Key] = piece.sim.Day;
                     foreach (var chunk in chunks) chunk.crowdedDay[g.Key] = chunk.sim.Day;
-                    MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunks, top, false, 1f / SharersOf(piece));
+                    MoveSpecies(new SpeciesRoom { species = g.Key, room = small * small }, piece, chunks, top, true);   // (designer 2026-12-18: the whole population leaves, divided between the chunks below, none copied)
                     crowdMoves++;
                     SortRungs(top);
                     SetStandsFor(top);
-                    foreach (var c in chunks) if (!pieces.Contains(c)) HoldChunk(c);
-                    QueueTurn(top, chunks);   // (bodies came to a layer: it gets a turn this round, after the ones already coming)
+                    // (the chunks it went to stay loaded until this turn ends: the next crowd from here goes to them too)
                 }
                 piece.Pop.RemoveDead();
             }

@@ -53,6 +53,8 @@ namespace Evolution.Sim
         public bool decideOnAllCores = true;
         [Tooltip("Designer 2026-12-14: every biome is a shifting biome: each tries a small change for 20 years and keeps it if its diversity (species, counted by how different they are) rose more than the other biomes' did, otherwise goes back. Off: the hardening biomes and one Shifting biome.")]
         public bool allShifting = true;
+        [Tooltip("Designer 2026-12-18: a world of favourite biomes is judged together: a biome keeps a change only if its part of the whole world's diversity rose (its species, each counted by how unlike it is to every other species in every biome), so the favourites grow apart. Each kept change is a new version of that biome; no save is written over.")]
+        public bool judgeAcrossBiomes = false;
         [Tooltip("Designer 2026-12-14: a species with more than 20 bodies on a piece of the ladder moves down a scale at once (20 go on, the rest are the squares' state).")]
         public bool crowdDown = true;
         [Tooltip("Designer 2026-12-14: bodies take up ground: a birth needs a free spot for its grown footprint near its parent, or it fails.")]
@@ -67,8 +69,8 @@ namespace Evolution.Sim
         public bool rungsByTurns = true;
         [Tooltip("Designer 2026-12-17: the evolution scene's ladder runs one layer at a time: each layer (its 4 chunks) runs a turn as long as layerTurnLives of its longest-lived body's lives, up to layerTurnYears, smallest first, then the top; the other layers are kept as seeds (their ground from its map seed, their bodies and forms as a compact record) until their turn. What a layer did is handed to the others between turns (what is taken from a layer is capped by its standing food and its regrowth).")]
         public bool layerTurns = true;
-        [Range(1f, 100f)] public float layerTurnLives = 20f;
-        [Range(0.1f, 50f)] public float layerTurnYears = 20f;
+        [Range(1f, 100f)] public float layerTurnLives = 1f;   // (2026-12-18: turns of one life, up to a year, in rotation: the same time for every layer, and a species sent down runs within the year)
+        [Range(0.1f, 50f)] public float layerTurnYears = 1f;
         [Tooltip("Designer 2026-12-15: a biome whose rooted bodies are all grazed away goes back to its last good point (saved every 10 years), with its grazers a step slower each time, until a run where both last.")]
         public bool rewindGrazedBare = false;   // (designer 2026-12-15: a tuning aid only, never part of the game)
         [Tooltip("Designer 2026-12-15, tuned: the moving founder of a world is blended this share toward the rooted founder (0.6: the least where grazers and plants both last in the evolving biomes).")]

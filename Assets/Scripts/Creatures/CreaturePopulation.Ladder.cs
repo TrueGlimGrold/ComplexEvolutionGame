@@ -167,6 +167,7 @@ namespace Evolution.Creatures
         {
             var f = MirrorForm(from.form, fromPop);
             var c = Spawn(pos, from.energy, f);
+            SettleWhereItBreathes(c, from);
             born--; f.totalBorn--; var sp = SpeciesOf(f); if (sp != null) sp.totalBorn--;
             if (from.stores != null) System.Array.Copy(from.stores, c.stores, Mathf.Min(from.stores.Length, c.stores.Length));
             c.growth = from.growth; c.age = from.age; c.health = from.health; c.heading = from.heading; c.bornDay = from.bornDay;
@@ -248,10 +249,36 @@ namespace Evolution.Creatures
         public CreatureForm MirrorOf(CreatureForm local) { foreach (var kv in _mirror) if (kv.Value == local) return kv.Key; return null; }
 
         /// <summary>A body moves here from another chunk of the ladder as it is (no room is asked: it was living already).</summary>
+        /// <summary>A body coming from another piece of the ladder lands where it was on its own ground, laid onto this one; if it could
+        /// breathe there and cannot here (open water under a land body, dry ground under a water body), it is set at the nearest
+        /// cell where it can breathe (searched outwards up to 16 cells). The same for every body.</summary>
+        void SettleWhereItBreathes(Creature c, Creature from)
+        {
+            var w = _sim.world;
+            const float need = 1f;   // (enough to breathe)
+            if (Breathing.Supply(c, w) >= need) return;
+            var start = c.pos;
+            int c0 = w.CellOf(start);
+            if (c0 < 0) return;
+            for (int ring = 1; ring <= 16; ring++)
+                for (int dy = -ring; dy <= ring; dy++)
+                    for (int dx = -ring; dx <= ring; dx++)
+                    {
+                        if (Mathf.Max(Mathf.Abs(dx), Mathf.Abs(dy)) != ring) continue;
+                        var p = start + new Vector2(dx, dy) * w.cellSize;
+                        int cell = w.CellOf(p);
+                        if (cell < 0) continue;
+                        c.pos = p;
+                        if (Breathing.Supply(c, w) >= need) return;
+                    }
+            c.pos = start;   // (nowhere near to breathe: it stays where it landed)
+        }
+
         public Creature MoveIn(Creature from, CreaturePopulation fromPop, Vector2 pos)
         {
             var f = MirrorForm(from.form, fromPop);
             var c = Spawn(pos, from.energy, f);
+            SettleWhereItBreathes(c, from);
             born--; f.totalBorn--; var sp = SpeciesOf(f); if (sp != null) sp.totalBorn--;   // not a birth
             if (from.stores != null) System.Array.Copy(from.stores, c.stores, Mathf.Min(from.stores.Length, c.stores.Length));
             c.wounds = from.wounds != null ? (float[])from.wounds.Clone() : null;

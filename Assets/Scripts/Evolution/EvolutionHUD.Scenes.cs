@@ -173,6 +173,7 @@ namespace Evolution.Sim
                 _worldMap = new RegionMap(4, _kept[0].file);
                 _brush = _kept[0].file;
             }
+            CurrentWorldPicker();
             GUILayout.Label("<b>Brush</b>: choose a kept biome, then click or drag over the map.", _label);
             GUILayout.BeginHorizontal();
             int col = 0;
@@ -194,7 +195,7 @@ namespace Evolution.Sim
             GUILayout.EndHorizontal();
             PaintGrid(_worldMap, 300f);
             _worldMap.blend = IntRow("Border width", _worldMap.blend, 1, 16, $"{_worldMap.blend} cells");
-            _run.environmentEvolves = ToggleRow("The environment keeps evolving here (its saves are never changed)", _run.environmentEvolves);
+            _run.environmentEvolves = ToggleRow("The environment keeps evolving here: each biome keeps a change only if its species grew more unlike every other biome's (a kept change is a new version of it; no save is written over)", _run.environmentEvolves);
             GUILayout.EndScrollView();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("Back", _button, GUILayout.Width(80))) _menu = MenuScreen.Main;
@@ -208,6 +209,48 @@ namespace Evolution.Sim
             }
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
+        }
+
+        // ---- Designer 2026-12-18: the current world, a set of favourite biomes run against each other ----
+
+        const string CurrentWorldKey = "CurrentWorld";
+        HashSet<string> _current;
+
+        /// <summary>The kept biomes chosen as the current world (remembered between runs).</summary>
+        HashSet<string> CurrentWorld => _current ??= new HashSet<string>((PlayerPrefs.GetString(CurrentWorldKey, "")).Split('\n').Where(s => s.Length > 0));
+
+        void SaveCurrentWorld() { PlayerPrefs.SetString(CurrentWorldKey, string.Join("\n", _current)); PlayerPrefs.Save(); }
+
+        void CurrentWorldPicker()
+        {
+            GUILayout.Label("<b>Current world</b>: tick your favourite biomes, then lay them out side by side. As the world runs, each keeps a change to its ground or climate only if its species grew more unlike every other biome's, so your favourites grow apart.", _label);
+            var cur = CurrentWorld;
+            cur.RemoveWhere(f => _kept.All(k => k.file != f));   // (a save no longer kept drops out)
+            GUILayout.BeginHorizontal();
+            int col = 0;
+            foreach (var (file, shown) in _kept)
+            {
+                if (col > 0 && col % 3 == 0) { GUILayout.EndHorizontal(); GUILayout.BeginHorizontal(); }
+                bool on = GUILayout.Toggle(cur.Contains(file), " " + shown, GUILayout.Width(200));
+                if (on != cur.Contains(file)) { if (on) cur.Add(file); else cur.Remove(file); SaveCurrentWorld(); }
+                col++;
+            }
+            GUILayout.EndHorizontal();
+            GUI.enabled = cur.Count > 0;
+            if (GUILayout.Button($"Lay out the current world ({cur.Count} biome{(cur.Count == 1 ? "" : "s")})", _button, GUILayout.Width(260))) _worldMap = LaidOut(_kept.Where(k => cur.Contains(k.file)).Select(k => k.file).ToList(), _worldMap?.blend ?? 4);
+            GUI.enabled = true;
+            GUILayout.Space(6f);
+        }
+
+        /// <summary>The chosen biomes side by side on the smallest grid that gives each a square at least, each in one run of squares.</summary>
+        public static RegionMap LaidOut(List<string> files, int blend)
+        {
+            int n = 2;
+            while (n * n < files.Count && n < 8) n *= 2;
+            var m = new RegionMap(n, files[0]) { blend = blend };
+            int cells = n * n;
+            for (int i = 0; i < cells; i++) m.Paint(i % n, i / n, files[Mathf.Min(files.Count - 1, i * files.Count / cells)]);
+            return m;
         }
 
         static RegionMap Resized(RegionMap m, int n)

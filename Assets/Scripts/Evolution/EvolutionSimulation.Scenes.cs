@@ -45,6 +45,7 @@ namespace Evolution.Sim
             settings.evolvingBiomes = environmentEvolves;
             settings.allShifting = true;                 // (a change is kept only if diversity rose)
             settings.keepBiomeLevels = !InWorldScene;     // (the world scene never writes the saves)
+            settings.judgeAcrossBiomes = InWorldScene;    // (designer 2026-12-18: the current world's favourites judged together; kept changes are new versions)
             settings.biomeTiles = true;
             settings.scaleLadder = true;
         }

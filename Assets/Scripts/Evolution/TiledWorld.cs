@@ -460,6 +460,7 @@ namespace Evolution.Sim
         void Hold(Tile t)
         {
             if (t.heldText != null || t == tiles[0]) return;   // (the first tile holds the shared trial queue)
+            SpeciesTypes(t.biome);   // (its species are remembered for the world's diversity while it waits)
             t.heldText = JsonUtility.ToJson(SaveTile(t));
             t.sim = null;
             t.rungs.Clear();
