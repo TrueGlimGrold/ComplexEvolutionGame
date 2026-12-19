@@ -596,6 +596,7 @@ namespace Evolution.Sim
             new Vector2((c % size + 0.5f) * cellSize - extent * 0.5f, (c / size + 0.5f) * cellSize - extent * 0.5f);
 
         /// <summary>All cells whose centre lies within the disk (at least the cell under the centre).</summary>
+        int[] _diskStamp = new int[0]; int _diskMark;
         public void Disk(Vector2 center, float radius, List<int> cells)
         {
             cells.Clear();
@@ -606,14 +607,22 @@ namespace Evolution.Sim
             int z1 = Mathf.FloorToInt((center.y + radius + extent * 0.5f) / cellSize);
             if (wraps)
             {
-                // On a tile the disk wraps around its edges (each cell at most once).
+                // On a tile the disk wraps around its edges (each cell at most once). A disk wider than the tile both ways covers all of it:
+                // its cells are listed once, not once per wrap (a body much bigger than its piece used to take minutes a day here).
+                if (x1 - x0 + 1 >= 2 * activeW && z1 - z0 + 1 >= 2 * activeH)
+                {
+                    for (int z = 0; z < activeH; z++) for (int x = 0; x < activeW; x++) cells.Add(z * size + x);
+                    return;
+                }
+                if (_diskStamp.Length != CellCount) { _diskStamp = new int[CellCount]; _diskMark = 0; }
+                if (++_diskMark == int.MaxValue) { System.Array.Clear(_diskStamp, 0, _diskStamp.Length); _diskMark = 1; }
                 for (int z = z0; z <= z1; z++)
                 for (int x = x0; x <= x1; x++)
                 {
                     var off = new Vector2((x + 0.5f) * cellSize - extent * 0.5f, (z + 0.5f) * cellSize - extent * 0.5f);
                     if ((off - center).sqrMagnitude > r2) continue;
                     int wx = ((x % activeW) + activeW) % activeW, wz = ((z % activeH) + activeH) % activeH, c = wz * size + wx;
-                    if (!cells.Contains(c)) cells.Add(c);
+                    if (_diskStamp[c] != _diskMark) { _diskStamp[c] = _diskMark; cells.Add(c); }
                 }
             }
             else

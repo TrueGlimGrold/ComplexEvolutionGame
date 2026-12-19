@@ -181,7 +181,11 @@ namespace Evolution.Sim
                 return;
             }
             float worldPerRun = _round.span / Mathf.Max(1e-3f, e.turn);
-            RunAll(e.pieces, r => LayerChunkDay(r, d, worldPerRun), d);
+            // (the chunks run side by side; what touches their shared tile, its soil, is done one chunk at a time, in order, before and after)
+            var ran = new List<(Tile r, bool soil, int m0)>();
+            foreach (var r in e.pieces) ran.Add(BeforeChunkDay(r, d));
+            RunAll(ran.Where(x => x.r != null).Select(x => x.r).ToList(), r => AdvanceAtPace(r, d), d);
+            foreach (var x in ran) if (x.r != null) AfterChunkDay(x.r, d, worldPerRun, x.soil, x.m0);
             CrowdDownFrom(top, e.pieces, false);
             if (_round.turnDone + d - _round.lastRelay >= CopyRelayDays)
             {
@@ -190,10 +194,11 @@ namespace Evolution.Sim
             }
         }
 
-        /// <summary>One day of a chunk in its layer's turn (as a chunk's day by the old passes, without its turn share).</summary>
-        void LayerChunkDay(Tile r, float d, float worldPerRun)
+        /// <summary>One day of a chunk in its layer's turn (as a chunk's day by the old passes, without its turn share): what comes before its
+        /// bodies' day (a bare chunk only keeps time: no tile to run, null).</summary>
+        (Tile r, bool soil, int m0) BeforeChunkDay(Tile r, float d)
         {
-            if (Bare(r)) { r.sim.SkipDays(d); r.runDays += d; MeasureUp(r, d); return; }
+            if (Bare(r)) { r.sim.SkipDays(d); r.runDays += d; MeasureUp(r, d); return (null, false, 0); }
             r.runDays += d;
             ApplyPressure(r, d);
             ApplyUp(r, d);
@@ -201,7 +206,12 @@ namespace Evolution.Sim
             int m0 = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f));
             bool oneSoil = settings.oneSoil && r.top != null && r.top.sim.world.HasNutrients && r.sim.world.HasNutrients;
             if (oneSoil) SoilFromTop(r);
-            AdvanceAtPace(r, d);
+            return (r, oneSoil, m0);
+        }
+
+        /// <summary>What comes after a chunk's bodies' day in its layer's turn.</summary>
+        void AfterChunkDay(Tile r, float d, float worldPerRun, bool oneSoil, int m0)
+        {
             if (oneSoil) SoilToTop(r, d * worldPerRun, d);
             MeasureUp(r, d);
             if (Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) != m0 || r.saved.Newest == null) RecordFrame(r);

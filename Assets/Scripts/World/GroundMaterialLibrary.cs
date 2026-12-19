@@ -27,7 +27,22 @@ namespace Evolution.World
             _ => 0.3f,
         };
 
-        public static int SlotOf(Nutrient n) => System.Array.IndexOf(Elements, n);
+        public static int SlotOf(Nutrient n)
+        {
+            var t = _slotOf;
+            if (t == null)
+            {
+                // (a table by the element's number: Array.IndexOf on an enum array was most of the time roots took)
+                int max = 0;
+                foreach (Nutrient v in System.Enum.GetValues(typeof(Nutrient))) max = System.Math.Max(max, (int)v);
+                t = new int[max + 1];
+                for (int i = 0; i < t.Length; i++) t[i] = System.Array.IndexOf(Elements, (Nutrient)i);
+                _slotOf = t;
+            }
+            int k = (int)n;
+            return k >= 0 && k < t.Length ? t[k] : System.Array.IndexOf(Elements, n);
+        }
+        static int[] _slotOf;
 
         public static GroundKind KindOf(GroundType t) => t switch
         {

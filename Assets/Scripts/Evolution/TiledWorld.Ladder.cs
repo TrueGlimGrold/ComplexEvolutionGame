@@ -500,7 +500,11 @@ namespace Evolution.Sim
             }
             // The rest are the state of the squares from now on.
             foreach (var c in bodies) if (!c.dead) { c.dead = true; c.deathCause = CreaturePopulation.LeftCause; }
-            if (asTheyAre) MoveSeeds(sp, from, tos);   // (designer 2026-12-18: the whole species leaves: its seeds and waiting births go with it)
+            if (asTheyAre)
+            {
+                MoveSeeds(sp, from, tos);   // (designer 2026-12-18: the whole species leaves: its seeds and waiting births go with it)
+                from.Pop.tally.Remove(sp);   // (its births and deaths here went with it: the time this piece did not run is not carried over for bodies no longer here)
+            }
         }
 
 
@@ -910,9 +914,11 @@ namespace Evolution.Sim
             return most > 0f ? Mathf.Clamp(mine / most, 1e-3f, 1f) : 1f;
         }
 
-        void ChunkDay(Tile r, float d)
+        /// <summary>A chunk's day: what comes before its bodies' day (null: a bare chunk, which only keeps time). Its bodies' day runs beside the
+        /// other chunks'; what touches the shared tile (its soil) is done one chunk at a time, before (here) and after (<see cref="AfterChunkWorldDay"/>).</summary>
+        (Tile r, float world, float d, bool soil, int m0) BeforeChunkWorldDay(Tile r, float d)
         {
-            if (Bare(r)) { r.sim.SkipDays(d); r.runDays += d; MeasureUp(r, d); return; }   // (designer 2026-12-16: a layer with nothing on it only keeps time)
+            if (Bare(r)) { r.sim.SkipDays(d); r.runDays += d; MeasureUp(r, d); return (null, d, d, false, 0); }   // (designer 2026-12-16: a layer with nothing on it only keeps time)
             float world = d;
             d *= r.turnShare;   // (designer 2026-12-15: a scale runs for turns, not time; set in DayOf)
             if (r.catchUpDays > 0f) { d = Mathf.Max(d, Mathf.Min(world, r.catchUpDays)); r.catchUpDays -= d; }   // (designer 2026-12-16: catching up)
@@ -922,7 +928,11 @@ namespace Evolution.Sim
             int m0 = Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f));
             bool oneSoil = settings.oneSoil && r.top != null && r.top.sim.world.HasNutrients && r.sim.world.HasNutrients;
             if (oneSoil) SoilFromTop(r);
-            AdvanceAtPace(r, d);
+            return (r, world, d, oneSoil, m0);
+        }
+
+        void AfterChunkWorldDay(Tile r, float world, float d, bool oneSoil, int m0)
+        {
             if (oneSoil) SoilToTop(r, world, d);
             MeasureUp(r, d);   // (designer 2026-12-14: what it did to the life above, handed up)
             if (Mathf.FloorToInt(r.sim.Day / (EvolutionSim.DaysPerYear / 12f)) != m0 || r.saved.Newest == null) RecordFrame(r);

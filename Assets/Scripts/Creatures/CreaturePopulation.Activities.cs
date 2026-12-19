@@ -98,10 +98,13 @@ namespace Evolution.Creatures
             // Malnutrition, starvation, healing, old age.
             long tMeta = SimProfiler.Start();
             c.suffocation = 0f;
+            long tn = SimProfiler.Start();
             float malnutrition = s.creatureNutrition ? UseNutrients(c, days) : 0f;
+            SimProfiler.Stop(SimProfiler.Section.Nutrients, tn); tn = SimProfiler.Start();
             float suffocation = c.suffocation;
             float cold = 0f, heat = 0f;
             if (s.temperatureEffects) Thermoregulate(c, days, out cold, out heat);
+            SimProfiler.Stop(SimProfiler.Section.Thermo, tn);
             SimProfiler.Stop(SimProfiler.Section.Metabolism, tMeta);
             float starvation = 0f;
             if (c.energy < 0f)

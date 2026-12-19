@@ -348,7 +348,13 @@ namespace Evolution.Sim
             if (_chunks.Count > 0)
             {
                 var layers = _chunks.GroupBy(r => BlockLevelOf(SideOf(r))).OrderBy(g => g.Key).Select(g => g.ToList()).ToList();
-                for (int li = 0; li < layers.Count; li++) RunAll(layers[li], r => { ChunkDay(r, d); RecordClip(r); }, d, li == layers.Count - 1);
+                for (int li = 0; li < layers.Count; li++)
+                {
+                    var ran = layers[li].Select(r => BeforeChunkWorldDay(r, d)).ToList();
+                    RunAll(ran.Where(x => x.r != null).Select(x => x.r).ToList(), r => AdvanceAtPace(r, ran.First(x => x.r == r).d), d, li == layers.Count - 1);
+                    foreach (var x in ran) if (x.r != null) AfterChunkWorldDay(x.r, x.world, x.d, x.soil, x.m0);
+                    foreach (var r in layers[li]) RecordClip(r);
+                }
             }
             foreach (var t in _awake) { MaybeRelay(t); HandUp(t, d); }
             RunAll(_awake, t => AdvanceAtPace(t, d), d);

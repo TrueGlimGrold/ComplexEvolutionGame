@@ -139,6 +139,7 @@ namespace Evolution.Creatures
         int[] _entries = new int[0];
         float[] _claim = new float[0];
         float[] _absorb = new float[0], _crownGot = new float[0], _crownOpen = new float[0];
+        float[] _heightNow = new float[0]; int[] _tallFirst = new int[0];
         /// <summary>Phase 21 (step 199): heights (m) of the shade layers kept per cell.</summary>
         public static readonly float[] ShadeLayers = { 0f, 0.5f, 2f, 8f };
         // Per cell and layer: the share of the open sunlight that gets down to that height (1 where nothing stands above it).
@@ -172,8 +173,11 @@ namespace Evolution.Creatures
                 if (c.form.lightCapture > 0f && !InCave(c)) _catchers.Add(c); else { c.lightGained = 0f; c.lightShare = 0f; }
                 if (c.form.rooted && c.form.soilUptake > 0f) _rooted.Add(c);
             }
+            long tl = SimProfiler.Start();
             if (_catchers.Count > 0) Light(days); else if (_shade.Length > 0) System.Array.Fill(_shade, 1f);
+            SimProfiler.Stop(SimProfiler.Section.TakeLight, tl); tl = SimProfiler.Start();
             if (_rooted.Count > 0) SoilUptake(days);
+            SimProfiler.Stop(SimProfiler.Section.TakeSoil, tl);
             SimProfiler.Stop(SimProfiler.Section.Metabolism, t0);
         }
 
@@ -191,6 +195,7 @@ namespace Evolution.Creatures
             System.Array.Clear(_cellCount, 0, n);
             int m = _catchers.Count;
             if (_absorb.Length < m) { _absorb = new float[m * 2]; _crownGot = new float[m * 2]; _crownOpen = new float[m * 2]; }
+            if (_heightNow.Length < m) { _heightNow = new float[m * 2]; _tallFirst = new int[m * 2]; }
             // The shade layers each cell keeps (what a body senses of the light where it stands): each body's crown is the cells within
             // its spread, taking as much of the light falling there as its light-catching surface over the ground it covers.
             int total = 0;
@@ -209,8 +214,13 @@ namespace Evolution.Creatures
             int sum = 0;
             for (int cell = 0; cell < n; cell++) { _cellStart[cell] = sum; _cellFill[cell] = sum; sum += _cellCount[cell]; }
             if (_entries.Length < total) _entries = new int[total * 2];
-            for (int b = 0; b < m; b++)
+            // Each cell's bodies tallest first (ties: the earlier body in the list, so it is the same every run): the bodies are put in
+            // that order once, so every cell's list comes out in it.
+            for (int b = 0; b < m; b++) { _heightNow[b] = HeightNow(_catchers[b]); _tallFirst[b] = b; }
+            System.Array.Sort(_tallFirst, 0, m, System.Collections.Generic.Comparer<int>.Create((x, y) => { int k = _heightNow[y].CompareTo(_heightNow[x]); return k != 0 ? k : x.CompareTo(y); }));
+            for (int k = 0; k < m; k++)
             {
+                int b = _tallFirst[k];
                 var c = _catchers[b];
                 w.Disk(c.pos, c.form.spread * LengthScale(c), _cells);
                 foreach (int cell in _cells) _entries[_cellFill[cell]++] = b;
@@ -220,22 +230,13 @@ namespace Evolution.Creatures
             {
                 int s = _cellStart[cell], cnt = _cellCount[cell];
                 if (cnt == 0) continue;
-                // Tallest first (ties: the earlier body in the list, so it is the same every run).
-                for (int a = s + 1; a < s + cnt; a++)
-                {
-                    int key = _entries[a];
-                    float h = HeightNow(_catchers[key]);
-                    int j = a - 1;
-                    while (j >= s && HeightNow(_catchers[_entries[j]]) < h) { _entries[j + 1] = _entries[j]; j--; }
-                    _entries[j + 1] = key;
-                }
                 float through = 1f;
                 int layer = L - 1;
                 for (int a = s; a < s + cnt; a++)
                 {
                     int b = _entries[a];
                     // Shade layers: every layer above this body's height gets the light that was left before it.
-                    float hb = HeightNow(_catchers[b]);
+                    float hb = _heightNow[b];
                     while (layer >= 0 && ShadeLayers[layer] >= hb) { _shade[cell * L + layer] = through; layer--; }
                     _crownGot[b] += through * _absorb[b]; _crownOpen[b] += _absorb[b];   // where crowns overlap, the higher leaves take the light first
                     through *= 1f - _absorb[b];
@@ -596,6 +597,17 @@ namespace Evolution.Creatures
                 }
                 return;
             }
+            // (the cells each body's roots reach, and its crown, listed once for every nutrient)
+            int nr = _rooted.Count;
+            if (_rootOff.Length < nr + 1) { _rootOff = new int[nr * 2 + 1]; _crownOff = new int[nr * 2 + 1]; }
+            _rootCells.Clear(); _crownCells.Clear();
+            for (int r = 0; r < nr; r++)
+            {
+                var c = _rooted[r];
+                _rootOff[r] = _rootCells.Count; w.Disk(c.pos, c.form.rootSpread * LengthScale(c), _cells); _rootCells.AddRange(_cells);
+                _crownOff[r] = _crownCells.Count; w.Disk(c.pos, c.form.spread * LengthScale(c), _cells); _crownCells.AddRange(_cells);
+            }
+            _rootOff[nr] = _rootCells.Count; _crownOff[nr] = _crownCells.Count;
             // Minerals: each body claims its share of the intake it has room for from the cells it reaches; bodies sharing
             // a scarce cell share it in proportion to their claims.
             for (int k = 0; k < Soil.Count; k++)
@@ -608,18 +620,19 @@ namespace Evolution.Creatures
                 System.Array.Clear(_claim, 0, n);
                 for (int r = 0; r < _rooted.Count; r++)
                 {
-                    float want = Want(_rooted[r], _groundKg[r], k, i, perKg, rich, out int cells);
+                    float want = Want(_rooted[r], r, _groundKg[r], k, i, perKg, rich, out int cells);
                     if (want <= 0f) continue;
-                    foreach (int cell in _cells) _claim[cell] += want / cells;
+                    for (int q = _rootOff[r]; q < _rootOff[r + 1]; q++) _claim[_rootCells[q]] += want / cells;
                 }
                 for (int r = 0; r < _rooted.Count; r++)
                 {
                     var c = _rooted[r];
-                    float want = Want(c, _groundKg[r], k, i, perKg, rich, out int cells);
+                    float want = Want(c, r, _groundKg[r], k, i, perKg, rich, out int cells);
                     if (want <= 0f) continue;
                     float got = 0f, each0 = want / cells;
-                    foreach (int cell in _cells)
+                    for (int q = _rootOff[r]; q < _rootOff[r + 1]; q++)
                     {
+                        int cell = _rootCells[q];
                         float pool = w.Available(cell, nut) * area * s.maxPoolTakePerTick;
                         float share = _claim[cell] > 0f ? Mathf.Min(each0, each0 * Mathf.Min(1f, pool / _claim[cell])) : 0f;
                         got += w.Take(cell, nut, share / area) * area;
@@ -629,26 +642,28 @@ namespace Evolution.Creatures
                     float back = got * s.litterReturn;
                     if (back > 0f)
                     {
-                        w.Disk(c.pos, c.form.spread * LengthScale(c), _cells);
-                        float each = back / _cells.Count / area;
-                        foreach (int cell in _cells) w.Add(cell, nut, each);
+                        int c0 = _crownOff[r], cn = _crownOff[r + 1] - c0;
+                        float each = back / cn / area;
+                        for (int q = c0; q < c0 + cn; q++) w.Add(_crownCells[q], nut, each);
                     }
                 }
             }
         }
         float[] _groundKg = new float[0];
+        int[] _rootOff = new int[0], _crownOff = new int[0];
+        readonly List<int> _rootCells = new List<int>(), _crownCells = new List<int>();
 
         /// <summary>Soil kg body <paramref name="c"/> wants of ground nutrient k today: its share of its intake <paramref name="intakeKg"/>, by how
-        /// rich its cells are (fills <see cref="_cells"/> with the cells its intake tissue reaches).</summary>
-        float Want(Creature c, float intakeKg, int k, int i, float perKg, float rich, out int cells)
+        /// rich its cells are (the cells its intake tissue reaches, listed for rooted body <paramref name="r"/>).</summary>
+        float Want(Creature c, int r, float intakeKg, int k, int i, float perKg, float rich, out int cells)
         {
             var w = _sim.world;
-            w.Disk(c.pos, c.form.rootSpread * LengthScale(c), _cells);
-            cells = Mathf.Max(1, _cells.Count);
+            int r0 = _rootOff[r], rn = _rootOff[r + 1] - r0;
+            cells = Mathf.Max(1, rn);
             float room = Mathf.Max(0f, c.form.storeCapacity[i] - c.stores[i]);
             if (room <= 0f) return 0f;
             float avail = 0f;
-            foreach (int cell in _cells) avail += w.Available(cell, Soil.Nutrients[k]);
+            for (int q = r0; q < r0 + rn; q++) avail += w.Available(_rootCells[q], Soil.Nutrients[k]);
             avail /= cells;
             float can = intakeKg * Soil.UptakePerArea(k, c.form) / Mathf.Max(1e-9f, Soil.IntakePerArea) * Mathf.Clamp(avail / Mathf.Max(1e-9f, rich), 0f, 1.5f);
             return Mathf.Min(can, room) * perKg;
